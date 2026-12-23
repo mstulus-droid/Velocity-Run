@@ -25,7 +25,7 @@ Endless racer synthwave dalam 3D sungguhan (Three.js): selap-selip trafik, kombo
 - `src/render/*` dunia 3D; `src/fx.js` kanvas 2D di atasnya untuk percikan, pop, dan hitung mundur.
 
 ## Jebakan
-- Layar hitam sesudah rilis = browser mencampur modul lama dan baru (23 Des 2026: Cloudflare menyuruh browser menyimpan JS 4 jam). Dicegah `_headers` (`no-cache` untuk `/src` dan `/assets`) dan `?v=2` di import map. Sesudah push, cek `curl -I` pada `src/game.js`: `Cache-Control` harus `no-cache`, bukan `max-age=14400`.
+- Layar hitam sesudah rilis = browser mencampur modul lama dan baru (23 Des 2026: Cloudflare menyuruh browser menyimpan JS 4 jam). Dicegah `_headers`: `no-store` untuk `/src`, `private, no-cache` untuk `/assets`. `no-cache` saja ditimpa Cloudflare jadi 4 jam. Sesudah mengubahnya, cek `curl -I` pada `src/game.js`: tidak boleh `max-age=14400`. `?v=2` di import map hanya melewati salinan lama dari sebelum itu.
 - Menambah suara atau model: catat pembuat, lisensi, dan tautannya di `assets/CREDITS.txt`. Itu syarat CC BY, dan tautan KREDIT di layar judul membukanya. Nama mobil sengaja karangan; jangan pakai merek asli.
 - Format `.bin` dijelaskan di atas `loadCar` (`vehicles.js`). Grup material bodi: 0 cat, 1 trim dan kaca, 2 lampu belakang, 3 lampu depan; `world.js` menukar nomor 2 saat mengerem.
 - `keepRoadOpen()` di `game.js` menjamin selalu ada celah; jangan memunculkan mobil tanpa lewat `placeCar`.
