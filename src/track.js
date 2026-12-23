@@ -49,16 +49,23 @@ export function buildTrack() {
     } else addRoad(50, 30, 50, 0, rnd(60, 110));                                          // big climb
   }
   addRoad(40, 40, 40, 0, -lastY() / SEGLEN);       // level back out for the loop
-  if (track.segments.length % 2 === 1) addSegment(0, lastY()); // keep the count even
+  while (track.segments.length % 24) addSegment(0, lastY());   // lamps repeat every 24 segments, see road.js
 
   track.length = track.segments.length * SEGLEN;
+
+  // Tunnels: a few long stretches, away from the start.
+  const n = track.segments.length;
+  for (let i = 520; i < n - 300; i += 700 + ((Math.random() * 500) | 0)) {
+    const len = 90 + ((Math.random() * 70) | 0);
+    for (let k = i; k < Math.min(i + len, n - 200); k++) track.segments[k].tunnel = true;
+  }
 
   // Roadside dressing. Kind + side only; the renderer decides how they look.
   track.segments.forEach((s, i) => {
     const props = [];
-    if (i % 4 === 0) props.push({ side: i % 8 === 0 ? -1 : 1, kind: 'post' });
-    if (i % 9 === 4) props.push({ side: i % 18 < 9 ? -1 : 1, kind: 'palm' });
-    if (i % 13 === 7) props.push({ side: i % 26 < 13 ? -1 : 1, kind: 'sign' });
+    if (i % 12 === 0) props.push({ side: i % 24 === 0 ? -1 : 1, kind: 'post' });
+    if (i % 5 === 3) props.push({ side: i % 10 < 5 ? -1 : 1, kind: 'flora' });
+    if (i % 41 === 7) props.push({ side: i % 82 < 41 ? -1 : 1, kind: 'sign' });
     s.props = props;
   });
   return track;

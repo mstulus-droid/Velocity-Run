@@ -1,382 +1,345 @@
-// Low-poly vehicles built from primitives and merged into one geometry with
-// three material groups (body / dark trim / lights), so a car costs three draw
-// calls whatever its colour.
+// Cars. Every body is a model file (assets/cars/*.bin) split by material:
+// 0 paint, 1 trim (vertex colours), 2 tail lamps, 3 headlamps, 4 glass.
+// The player's car is an ordinary group with wheels that turn; traffic is
+// drawn instanced, one InstancedMesh per kind of vehicle.
 
 import * as THREE from 'three';
-import { CAR, COL } from '../config.js';
-import { placed, concat } from './geo.js';
+import { CAR, KINDS } from '../config.js';
+import { placed, tinted, concat, shared, softDot } from './geo.js';
+import { SKY_GLSL, skyUniforms, setSky } from './sky.js';
+import { pal } from './atmos.js';
 
-/** Pinch a geometry: scale x at each vertex by f(y, z), then re-light it. */
-function pinch(geo, f) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * f(p.getY(i), p.getZ(i)));
-  geo.computeVertexNormals();
-  return geo;
-}
-const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
-
-/** Merge [{geo, group}] into one geometry with a material group per part kind:
- *  0 body colour, 1 dark trim, 2 lights. */
-function mergeParts(parts) {
-  const byGroup = [0, 1, 2].map((grp) => parts.filter((p) => p.group === grp).map((p) => p.geo));
-  const merged = byGroup.map((list) => (list.length ? concat(list) : null));
-  const total = merged.reduce((n, g) => n + (g ? g.attributes.position.count : 0), 0);
-  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
-  const out = new THREE.BufferGeometry();
-  let off = 0;
-  merged.forEach((g, grp) => {
-    if (!g) return;
-    const n = g.attributes.position.count;
-    pos.set(g.attributes.position.array, off * 3);
-    nor.set(g.attributes.normal.array, off * 3);
-    uv.set(g.attributes.uv.array, off * 2);
-    out.addGroup(off, n, grp);
-    off += n;
-    g.dispose();
-  });
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return out;
-}
-
-/* ---------- shared materials ---------- */
-/**
- * What the bodywork reflects: a bright horizon, dark sky, and rows of street
- * lamps overhead. world.js rolls it over the cars as the road goes by.
- */
-function streetReflection() {
-  const W = 512, H = 256;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, H);
-  for (const [o, col] of [[0, '#0b0b16'], [0.36, '#2a2a40'], [0.485, '#b9b4d0'], [0.5, '#ffffff'], [0.515, '#3a3448'], [1, '#06060c']]) g.addColorStop(o, col);
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 8;
-  for (let i = 0; i < 10; i++) x.fillRect((i * W) / 10 + 8, H * (i % 2 ? 0.2 : 0.3), 22, 5);
-  const tex = new THREE.CanvasTexture(c);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-const envMap = streetReflection();
-/** One rotation shared by every reflective material. */
-export const envRoll = new THREE.Euler();
-const reflective = (mat) => { mat.envMapRotation = envRoll; return mat; };
-
-export const trimMat = reflective(new THREE.MeshPhongMaterial({ color: 0x0b0b16, shininess: 90, specular: 0x556677, envMap, combine: THREE.AddOperation, reflectivity: 0.3 }));
-export const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b3b).multiplyScalar(2.2), toneMapped: false });
-export const tailMatPlayer = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.neonSoft).multiplyScalar(2.4), toneMapped: false });
-export const brakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8080).multiplyScalar(3.2), toneMapped: false });
-export const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2c0).multiplyScalar(2.0), toneMapped: false });
-
-export function bodyMaterial(hex) {
-  return reflective(new THREE.MeshPhongMaterial({ color: hex, shininess: 70, specular: 0x7a6cdf, emissive: hex, emissiveIntensity: 0.06, envMap, combine: THREE.AddOperation, reflectivity: 0.26 }));
-}
-
-/* ---------- geometry ---------- */
-let carGeo = null, truckGeo = null, playerGeo = null;
-
-/**
- * A sports car in three reads: body-coloured tub with the belt line, a dark
- * glass cabin on top, and a body-coloured roof panel. Profiles are drawn in
- * (length, height) and extruded across the width; nose ends up at +z.
- */
-function carGeometry({ width, height, length, spoiler }) {
-  const L = length, H = height, W = width;
-  const LIFT = H * 0.16;   // ride height
-  const bev = W * 0.035;
-
-  // tub: nose (-L/2) → tail (+L/2), with the bonnet lower than the tail deck
-  const s = new THREE.Shape();
-  s.moveTo(-L * 0.5, 0);
-  s.lineTo(-L * 0.5, H * 0.30);
-  s.lineTo(-L * 0.44, H * 0.40);
-  s.lineTo(-L * 0.10, H * 0.46);   // bonnet
-  s.lineTo(-L * 0.04, H * 0.52);   // scuttle
-  s.lineTo(L * 0.46, H * 0.56);    // belt line back to the tail
-  s.lineTo(L * 0.5, H * 0.52);
-  s.lineTo(L * 0.5, 0);
-  s.closePath();
-  const body = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2 });
-  body.translate(0, 0, -W / 2);
-  body.rotateY(Math.PI / 2);
-  body.translate(0, LIFT, 0);
-  // shoulders lean in towards the glass, the nose narrows in plan
-  pinch(body, (y, z) => (1 - 0.13 * ramp(y, LIFT + H * 0.3, LIFT + H * 0.56)) * (1 - 0.12 * ramp(z, L * 0.22, L * 0.52)));
-
-  // cabin: dark glass wedge sitting on the belt line
-  const g = new THREE.Shape();
-  g.moveTo(-L * 0.06, H * 0.50);
-  g.lineTo(L * 0.06, H * 0.98);    // windscreen
-  g.lineTo(L * 0.28, H * 1.0);     // roof
-  g.lineTo(L * 0.44, H * 0.58);    // rear glass
-  g.closePath();
-  const glass = new THREE.ExtrudeGeometry(g, { depth: W * 0.84, bevelEnabled: false });
-  glass.translate(0, 0, -W * 0.42);
-  glass.rotateY(Math.PI / 2);
-  glass.translate(0, LIFT, 0);
-  pinch(glass, (y) => 1 - 0.26 * ramp(y, LIFT + H * 0.5, LIFT + H));
-
-  // roof panel in body colour over the flat part of the cabin
-  const roof = new THREE.BoxGeometry(W * 0.62, H * 0.05, L * 0.20);
-  roof.translate(0, LIFT + H * 1.0, -L * 0.17);
-
-  const wheelR = H * 0.27, wheelW = W * 0.17;
-  const wheel = () => new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 14);
-  const wx = W * 0.5 - wheelW * 0.3, wz = L * 0.31;
-  const lightZ = L * 0.5 + bev + 8;
-  const parts = [
-    { geo: body, group: 0 },
-    { geo: roof, group: 0 },
-    { geo: glass, group: 1 },
-    // dark rear bumper and number plate recess
-    { geo: placed(new THREE.BoxGeometry(W * 0.90, H * 0.15, 24), 0, LIFT + H * 0.06, -lightZ), group: 1 },
-    { geo: placed(new THREE.BoxGeometry(W * 0.26, H * 0.13, 22), 0, LIFT + H * 0.24, -lightZ), group: 1 },
-    // headlights (nose at +z)
-    { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), -W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
-    { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
-  ];
-  for (const sx of [-1, 1]) {
-    // flared arches over each wheel, and door mirrors
-    for (const z of [-wz, wz]) {
-      parts.push({ geo: placed(new THREE.TorusGeometry(wheelR * 1.16, W * 0.045, 6, 12, Math.PI), sx * W * (z > 0 ? 0.485 : 0.52), wheelR, z, 0, Math.PI / 2, 0), group: 0 });
-      // the player's wheels are separate meshes that steer and spin
-      if (!spoiler) parts.push({ geo: placed(wheel(), sx * wx, wheelR, z, 0, 0, Math.PI / 2), group: 1 });
+/* ---------- what the bodywork reflects ---------- */
+/** Renders the current city's sky into the light all standard materials use. */
+export class Surroundings {
+  constructor(renderer, scene) {
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.scene = scene;
+    this.room = new THREE.Scene();
+    this.uniforms = { ...skyUniforms(), uGround: { value: pal.ground } };
+    this.room.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: this.uniforms,
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: SKY_GLSL + `uniform vec3 uGround, uAmb; varying vec3 vP;
+        void main(){
+          vec3 d = normalize(vP);
+          vec3 c = sky(vec3(d.x, max(d.y, 0.), d.z)) * 1.15 + uAmb * .12;
+          gl_FragColor = vec4(mix(c, uGround * .35, smoothstep(.0, -.12, d.y)), 1.);
+        }`,
+    })));
+    // facades and lamps either side, long soft shapes that slide along the flanks
+    this.lamps = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.8), this.lamps);
+      m.position.set(s * 16, 9 + (i % 2) * 7, -24 + i * 16); m.rotation.y = Math.PI / 2;
+      this.room.add(m);
     }
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.12, H * 0.1, L * 0.035), sx * W * 0.5, LIFT + H * 0.62, L * 0.02), group: 0 });
+    this.target = null;
   }
-  // tail is at -z, lights sit just proud of the bevelled face: the player has
-  // a full-width light bar and exhausts, traffic a lamp on each side
-  if (!spoiler) {
-    for (const sx of [-1, 1]) parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.24, H * 0.13, 24), sx * W * 0.34, LIFT + H * 0.40, -lightZ), group: 2 });
-  } else {
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.86, H * 0.17, 20), 0, LIFT + H * 0.41, -lightZ), group: 1 });
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.80, H * 0.055, 30), 0, LIFT + H * 0.44, -lightZ), group: 2 });
-    for (const sx of [-1, 1]) {
-      parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.20, H * 0.05, 30), sx * W * 0.30, LIFT + H * 0.36, -lightZ), group: 2 });
-      parts.push({ geo: placed(new THREE.CylinderGeometry(H * 0.075, H * 0.075, 90, 12), sx * W * 0.26, LIFT + H * 0.07, -lightZ, Math.PI / 2), group: 1 });
-      parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.03, H * 0.035, L * 0.5), sx * W * 0.53, LIFT + H * 0.05, 0), group: 2 });   // side skirts
-    }
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.94, H * 0.06, L * 0.075), 0, LIFT + H * 0.86, -L * 0.45), group: 1 });
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.05, H * 0.26, L * 0.05), -W * 0.40, LIFT + H * 0.70, -L * 0.46), group: 1 });
-    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.05, H * 0.26, L * 0.05), W * 0.40, LIFT + H * 0.70, -L * 0.46), group: 1 });
+  render() {
+    setSky(this.uniforms);
+    this.lamps.color.copy(pal.lamp).multiplyScalar(2.4 * Math.min(1, pal.city + 0.3));
+    const old = this.target;
+    this.target = this.pmrem.fromScene(this.room, 0.01, 0.1, 100);
+    this.scene.environment = this.target.texture;
+    old?.dispose();
   }
-  return mergeParts(parts);
 }
 
-/** Tyre plus a pale five-spoke rim, axle along x. */
-function wheelMeshes() {
-  const R = CAR.height * 0.27, T = CAR.width * 0.18;
-  const tyre = placed(new THREE.CylinderGeometry(R, R, T, 20), 0, 0, 0, 0, 0, Math.PI / 2);
-  const rim = [];
-  for (let i = 0; i < 5; i++) rim.push(placed(new THREE.BoxGeometry(T * 1.06, R * 1.3, R * 0.2), 0, 0, 0, (i * Math.PI) / 5, 0, 0));
-  rim.push(placed(new THREE.CylinderGeometry(R * 0.2, R * 0.2, T * 1.1, 10), 0, 0, 0, 0, 0, Math.PI / 2));
-  const rubber = new THREE.MeshLambertMaterial({ color: 0x15131c });
-  const alloy = reflective(new THREE.MeshPhongMaterial({ color: 0x9a98ac, shininess: 80, envMap, combine: THREE.AddOperation, reflectivity: 0.3 }));
-  return { tyre, rim: concat(rim), rubber, alloy, R };
-}
-
-function truckGeometry({ truckWidth: W, truckHeight: H, truckLength: L }) {
-  const wheelR = H * 0.14, wheelW = W * 0.14;
-  const wheel = () => new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 12);
-  const wx = W * 0.5 - wheelW * 0.3;
-  // nose at +z: cab in front, cargo box behind it
-  const parts = [
-    { geo: placed(new THREE.BoxGeometry(W, H * 0.72, L * 0.66), 0, wheelR + H * 0.36 + 10, -L * 0.14), group: 0 },   // cargo box
-    { geo: placed(new THREE.BoxGeometry(W * 0.94, H * 0.5, L * 0.26), 0, wheelR + H * 0.25 + 10, L * 0.34), group: 0 }, // cab
-    { geo: placed(new THREE.BoxGeometry(W * 0.9, H * 0.22, 16), 0, wheelR + H * 0.36 + 10, L * 0.47 + 6), group: 1 },  // windscreen
-    { geo: placed(new THREE.BoxGeometry(W * 0.96, wheelR * 0.8, L * 0.9), 0, wheelR + 6, 0), group: 1 },              // chassis
-  ];
-  for (const z of [L * 0.36, -L * 0.16, -L * 0.36]) {
-    parts.push({ geo: placed(wheel(), -wx, wheelR, z, 0, 0, Math.PI / 2), group: 1 });
-    parts.push({ geo: placed(wheel(), wx, wheelR, z, 0, 0, Math.PI / 2), group: 1 });
-  }
-  parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.06, 16), -W * 0.34, wheelR + H * 0.08, -L * 0.47 - 4), group: 2 });
-  parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.06, 16), W * 0.34, wheelR + H * 0.08, -L * 0.47 - 4), group: 2 });
-  return mergeParts(parts);
-}
-
-/* ---------- blob shadow ---------- */
-let shadowTex = null;
-function shadowTexture() {
-  if (shadowTex) return shadowTex;
-  const S = 128;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.6, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = g; x.fillRect(0, 0, S, S);
-  shadowTex = new THREE.CanvasTexture(c);
-  return shadowTex;
-}
-const shadowMat = () => new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, fog: true });
-
-export function makeShadow(w, l) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.25, l * 1.1), shadowMat());
-  m.rotation.x = -Math.PI / 2;
-  m.position.y = 3;
-  m.renderOrder = 2;
+/** Street lamps sweeping over the paint as the car passes under them. */
+const sweep = { uRoll: { value: 0 }, uHead: { value: 0 }, uSweep: { value: new THREE.Color() } };
+export const sweepBy = (roll, heading, color) => { sweep.uRoll.value = roll; sweep.uHead.value = heading; sweep.uSweep.value.copy(color); };
+/** Traffic that comes between the camera and the player's car turns into a screen-door ghost. */
+export const ghosts = { uGhost: { value: 1 } };         // 0 = draw them solid (the mirror)
+const ghostly = (sh) => {
+  Object.assign(sh.uniforms, ghosts);
+  sh.vertexShader = `varying float vSee; uniform float uGhost;
+    #ifdef USE_INSTANCING
+      attribute float aSee;
+    #endif
+    ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    vSee = 1.;
+    #ifdef USE_INSTANCING
+      vSee = mix(1., aSee, uGhost);
+    #endif`);
+  sh.fragmentShader = `varying float vSee;
+    ` + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    if (vSee < .99) {
+      vec2 g = mod(floor(gl_FragCoord.xy), 4.), h = floor(g / 2.); g = mod(g, 2.);
+      float d = g.x * 2. + g.y * 3. - g.x * g.y * 4., e = h.x * 2. + h.y * 3. - h.x * h.y * 4.;     // 4x4 Bayer pattern
+      if (vSee < (d * 4. + e + .5) / 16.) discard;
+    }`);
+};
+const underLamps = (sh) => {
+  Object.assign(sh.uniforms, sweep);
+  sh.fragmentShader = 'uniform float uRoll, uHead; uniform vec3 uSweep;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    // the sun and the lamps are already in the reflected surroundings: keep only a trace of their direct glint
+    reflectedLight.directSpecular *= .04;
+    #ifdef USE_CLEARCOAT
+      clearcoatSpecularDirect *= .02;
+    #endif
+    {
+      vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+      if (rw.y > .05) {
+        float c = cos(uHead), s = sin(uHead);
+        vec2 r = vec2(rw.x * c - rw.z * s, rw.x * s + rw.z * c) / rw.y * 7.;       // metres on the plane the lamps hang in
+        float side = step(0., r.x) - .5;
+        float z = (r.y + uRoll) / 25. + side;
+        float lamp = smoothstep(.09, .0, abs(fract(z) - .5)) * smoothstep(3.4, .4, abs(abs(r.x) - 3.4));
+        reflectedLight.directSpecular += uSweep * lamp * 1.5;
+      }
+    }`);
+};
+const shiny = (opts, more) => {
+  const m = new (opts.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)(opts);
+  m.onBeforeCompile = (sh) => { underLamps(sh); more?.(sh); ghostly(sh); };
+  m.customProgramCacheKey = () => (more ? 'fleet' : 'own') + !!opts.clearcoat;
   return m;
-}
+};
 
-/* ---------- public factories ---------- */
-/* blinkers and the pool of light on the road, shared by all traffic */
-const blinkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a00).multiplyScalar(3), toneMapped: false });
-const poolMats = {};
-function poolMat(hex, opacity) {
-  return (poolMats[hex] ??= new THREE.MeshBasicMaterial({
-    map: glowTexture(), color: hex, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-  }));
-}
-function addLights(root, w, h, l) {
-  // userData.blink[0] is the driver's left, [1] the right; local +x is left
-  root.userData.blink = [1, -1].map((s) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w * 0.13, h * 0.26, l * 0.05), blinkMat);
-    m.position.set(s * w * 0.5, h * 0.5, -l * 0.49);
-    m.visible = false;
-    root.add(m);
-    return m;
-  });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, l * 1.1), poolMat(0xff2020, 0.8));
-  pool.rotation.x = -Math.PI / 2; pool.position.set(0, 6, -l * 0.8); pool.renderOrder = 3;
-  root.add(pool);
-  // wrong-way cars show their nose: white lamps and a long beam
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, l * 3), poolMat(0xfff0c0, 1));
-  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 7, l * 1.7); beam.renderOrder = 3; beam.visible = false;
-  root.add(beam);
-  root.userData.beam = beam;
-}
+const lampColor = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+const trimMat = shiny({ vertexColors: true, roughness: 0.5, metalness: 0.35, envMapIntensity: 0.9 });
+const glassMat = shiny({ color: 0x07090c, roughness: 0.16, metalness: 0.1, envMapIntensity: 1.5 });
+const headMat = new THREE.MeshBasicMaterial({ color: lampColor(0xfff4dc, 3) });
+headMat.onBeforeCompile = ghostly;
+export const tailMat = new THREE.MeshBasicMaterial({ color: lampColor(0xff1a12, 1.5) });
+export const brakeMat = new THREE.MeshBasicMaterial({ color: lampColor(0xff2a1c, 6) });
 
-export function makeTrafficCar(hex) {
-  if (!carGeo) carGeo = carGeometry({ width: CAR.width, height: CAR.height, length: CAR.length, spoiler: false });
-  const mesh = new THREE.Mesh(carGeo, [bodyMaterial(hex), trimMat, tailMat]);
-  const root = new THREE.Group();
-  root.add(mesh, makeShadow(CAR.width, CAR.length));
-  root.userData.body = mesh;
-  addLights(root, CAR.width, CAR.height, CAR.length);
-  return root;
-}
+/* ---------- model files ---------- */
+/**
+ * uint32 header length, JSON header, then for all vertices int16 positions
+ * (1/8 unit), int8 normals, uint8 linear colours, four values each, then the
+ * indices. The body has a group per material; each wheel is centred on its hub.
+ */
+const files = {};
+const loadModel = (name) => (files[name] ??= (async () => {
+  const res = await fetch(new URL(`../../assets/cars/${name}.bin`, import.meta.url));
+  if (!res.ok) throw new Error(`${name}.bin: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const hl = new DataView(buf).getUint32(0, true), n = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  const at = 4 + hl, V = n.verts;
+  const raw = new Int16Array(buf, at, V * 4), pos = new Float32Array(V * 3), col = new Uint8Array(V * 4);
+  const nor = new Int8Array(buf, at + V * 8, V * 4), rgb = new Uint8Array(buf, at + V * 12, V * 4);
+  for (let i = 0; i < V; i++) {
+    for (let k = 0; k < 3; k++) { pos[i * 3 + k] = raw[i * 4 + k] / 8; col[i * 4 + k] = rgb[i * 4 + k]; }
+    col[i * 4 + 3] = 255;
+  }
+  const P = new THREE.BufferAttribute(pos, 3), N = new THREE.BufferAttribute(nor, 4, true), C = new THREE.BufferAttribute(col, 4, true);
+  const index = new THREE.BufferAttribute(new (n.wide ? Uint32Array : Uint16Array)(buf, at + V * 16, n.idx), 1);
+  const part = ({ start, count }) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', P); g.setAttribute('normal', N); g.setAttribute('color', C);
+    g.setIndex(new THREE.BufferAttribute(index.array.subarray(start, start + count), 1));
+    return g;
+  };
+  const body = part(n.body);
+  for (const [s, c, m] of n.body.groups) if (c) body.addGroup(s, c, m);
+  // where its lamps are, for the glow around them
+  const middle = (m) => {
+    const g = n.body.groups.find((x) => x[2] === m); if (!g || !g[1]) return null;
+    let x = 0, y = 0, z = 0; for (let i = g[0]; i < g[0] + g[1]; i++) { const v = body.index.array[i]; x += Math.abs(pos[v * 3]); y += pos[v * 3 + 1]; z += pos[v * 3 + 2]; }
+    return { x: x / g[1], y: y / g[1], z: z / g[1] };
+  };
+  return { body, tail: middle(2), head: middle(3), wheels: n.wheels.map((w) => ({ ...w, geo: part(w) })) };
+})());
 
-export function makeTruck(hex) {
-  if (!truckGeo) truckGeo = truckGeometry(CAR);
-  const mesh = new THREE.Mesh(truckGeo, [bodyMaterial(hex), trimMat, tailMat]);
-  const root = new THREE.Group();
-  root.add(mesh, makeShadow(CAR.truckWidth, CAR.truckLength));
-  root.userData.body = mesh;
-  addLights(root, CAR.truckWidth, CAR.truckHeight, CAR.truckLength);
-  return root;
-}
+/* ---------- parts bolted onto the shared concept body ---------- */
+const box = (w, h, l, x, y, z, hex, rx = 0) => tinted(placed(new THREE.BoxGeometry(w, h, l), x, y, z, rx), hex);
+const KITS = {
+  plain: () => null,
+  sport: () => concat([box(900, 26, 190, 0, 640, -1190, 0x0a0a0c, 0.22), box(1190, 34, 240, 0, 92, 1210, 0x0a0a0c), box(40, 60, 1050, -600, 110, -60, 0x0a0a0c), box(40, 60, 1050, 600, 110, -60, 0x0a0a0c)]),
+  track: () => concat([
+    box(1210, 28, 280, 0, 905, -1230, 0x08080a, 0.16), box(16, 190, 330, -605, 880, -1230, 0x08080a), box(16, 190, 330, 605, 880, -1230, 0x08080a),
+    box(22, 330, 120, -330, 740, -1200, 0x141418), box(22, 330, 120, 330, 740, -1200, 0x141418),
+    box(1240, 30, 330, 0, 84, 1200, 0x08080a), box(46, 74, 1050, -606, 108, -60, 0x08080a), box(46, 74, 1050, 606, 108, -60, 0x08080a),
+  ]),
+};
+
+/* ---------- the player's car ---------- */
+const own = {};
+export const loadCar = (car) => (own[car.id] ??= loadModel(car.model ?? car.id).then((m) => {
+  const paint = shiny({ color: car.color, roughness: 0.42, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.25 });
+  const body = new THREE.Mesh(m.body, [paint, trimMat, tailMat, headMat, glassMat]);
+  body.castShadow = true;
+  const extra = KITS[car.kit]?.();
+  if (extra) { const k = new THREE.Mesh(extra, trimMat); k.castShadow = true; body.add(k); }
+  m.body.computeBoundingBox();
+  return {
+    body, tail: m.body.boundingBox.min.z, lamp: m.tail ?? { x: 400, y: 480 },
+    wheels: m.wheels.map((w) => {
+      const hub = new THREE.Group(), spin = new THREE.Mesh(w.geo, trimMat);
+      spin.castShadow = true;
+      hub.add(spin); hub.position.set(w.x, w.y, w.z);
+      return { hub, spin, front: w.front, r: w.r };
+    }),
+  };
+}));
 
 export function makePlayerCar() {
-  if (!playerGeo) playerGeo = carGeometry({ width: CAR.width, height: CAR.height, length: CAR.length, spoiler: true });
-  const root = new THREE.Group();
-  // the body rides on springs above wheels that stay on the road
-  const sprung = new THREE.Group();
-  root.add(sprung, makeShadow(CAR.width, CAR.length));
-  const W4 = wheelMeshes();
-  const own = {
-    body: new THREE.Mesh(playerGeo, [bodyMaterial(0xe6006a), trimMat, tailMatPlayer]),
-    wheels: [true, false].flatMap((front) => [-1, 1].map((sx) => makeWheel(
-      [new THREE.Mesh(W4.tyre, W4.rubber), new THREE.Mesh(W4.rim, W4.alloy)],
-      sx * CAR.width * (front ? 0.43 : 0.47), W4.R, CAR.length * 0.31 * (front ? 1 : -1), W4.R, front))),
-  };
-
-  // underglow — additive pink pool of light on the road
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(CAR.width * 1.9, CAR.length * 1.3), new THREE.MeshBasicMaterial({
-    map: glowTexture(), color: COL.neon, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
-  }));
-  glow.rotation.x = -Math.PI / 2; glow.position.y = 5; glow.renderOrder = 3;
-  root.add(glow);
-
-  // headlights sweeping the road ahead
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(CAR.width * 2.4, CAR.length * 5), poolMat(0xbfe8ff, 0.3));
-  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 6, CAR.length * 2.8); beam.renderOrder = 3;
-  root.add(beam);
-
+  const root = new THREE.Group(), sprung = new THREE.Group();      // the body rides on springs above wheels that stay on the road
+  const shadow = blob(CAR.width, CAR.length);
+  root.add(sprung, shadow);
   // nitro flames: two cones out the back, scaled by boost
-  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.cyan).multiplyScalar(2.6), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const flames = [];
-  for (const sx of [-0.26, 0.26]) {
-    // cone tip points down -y by default; tilt so it trails out behind (-z)
-    const f = new THREE.Mesh(new THREE.ConeGeometry(CAR.width * 0.09, CAR.length * 0.5, 10, 1, true), flameMat);
-    f.rotation.x = Math.PI / 2;
-    f.position.set(CAR.width * sx, CAR.height * 0.36, -CAR.length * 0.5 - CAR.length * 0.25);
-    f.scale.set(1, 0.001, 1);
-    sprung.add(f); flames.push(f);
-  }
-
-  // shield: translucent shell
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(CAR.length * 0.62, 20, 14), new THREE.MeshBasicMaterial({
-    color: COL.cyan, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, wireframe: true, toneMapped: false,
+  const flameMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uHot: { value: new THREE.Color() } },
+    vertexShader: 'varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform vec3 uHot; varying float vY; void main(){ gl_FragColor = vec4(mix(uHot, vec3(2.5), smoothstep(.55, 0., vY)) * (1. - vY) * 1.6, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  });
+  const flames = [-1, 1].map((s) => {
+    const f = new THREE.Mesh(placed(new THREE.ConeGeometry(70, 1500, 12, 1, true), 0, 750, 0), flameMat);
+    f.rotation.x = -Math.PI / 2; f.position.set(s * 300, 230, 0); f.layers.enable(0);
+    sprung.add(f);
+    return f;
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color() }, uT: shared.uT },
+    vertexShader: 'varying vec3 vN, vV, vP; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vP = position; vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
+    fragmentShader: `uniform vec3 uColor; uniform float uT; varying vec3 vN, vV, vP;
+      void main(){ float rim = pow(1. - abs(dot(vN, vV)), 2.4); float band = pow(.5 + .5 * sin(vP.z * 9. - uT * 6.), 8.);
+        gl_FragColor = vec4(uColor * (rim * .34 + band * .04), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   }));
-  shell.scale.set(0.62, 0.45, 1);
-  shell.position.y = CAR.height * 0.55;
-  shell.visible = false;
+  shell.scale.set(960, 780, 1750); shell.position.y = 380; shell.visible = false;
   root.add(shell);
-
-  root.userData = { sprung, glow, flames, shell };
-  wearCar(root, own);
-  root.userData.own = own;
+  root.userData = { sprung, shadow, flames, flameMat, shell, wheels: [], body: null };
   return root;
-}
-
-function makeWheel(meshes, x, y, z, r, front) {
-  const hub = new THREE.Group(), spin = new THREE.Group();
-  spin.add(...meshes);
-  hub.add(spin);
-  hub.position.set(x, y, z);
-  return { hub, spin, front, r };
 }
 
 /** Swap the player's bodywork and wheels; everything else on the car stays. */
 export function wearCar(root, car) {
   const u = root.userData;
   if (u.body) { u.sprung.remove(u.body); for (const w of u.wheels) root.remove(w.hub); }
-  u.body = car.body; u.wheels = car.wheels;
+  u.body = car.body; u.wheels = car.wheels; u.tail = car.tail; u.lamp = car.lamp;
   u.sprung.add(car.body);
   for (const w of car.wheels) root.add(w.hub);
+  for (const f of u.flames) f.position.z = car.tail + 30;
 }
 
-const paintedTrim = reflective(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x556677, envMap, combine: THREE.AddOperation, reflectivity: 0.22 }));
-const models = {};
-/**
- * A car model from assets/cars. File: uint32 header length, JSON header, then
- * for all vertices int16 positions (1/8 unit), int8 normals, uint8 linear
- * colours, four values each. The body has a group for paint, trim and glass,
- * tail lights and headlights; each wheel is centred on its own hub.
- */
-export const loadCar = (id) => (models[id] ??= (async () => {
-  const res = await fetch(new URL(`../../assets/cars/${id}.bin`, import.meta.url));
-  if (!res.ok) throw new Error(`${id}.bin: ${res.status}`);
-  const buf = await res.arrayBuffer();
-  const hl = new DataView(buf).getUint32(0, true), n = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-  const at = 4 + hl, V = n.verts;
-  const raw = new Int16Array(buf, at, V * 4), nor = new Int8Array(buf, at + V * 8, V * 4), col = new Uint8Array(buf, at + V * 12, V * 4);
-  const part = ({ start, count }) => {
-    const g = new THREE.BufferGeometry(), a = start * 4, b = (start + count) * 4;
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(raw.subarray(a, b), (v) => v / 8), 4));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a, b), 4, true));
-    g.setAttribute('color', new THREE.BufferAttribute(col.slice(a, b).map((v, i) => (i % 4 === 3 ? 255 : v)), 4, true));
-    return g;
-  };
-  const geo = part(n.body);
-  for (const [s, c, m] of n.body.groups) if (c) geo.addGroup(s, c, m);
-  return {
-    body: new THREE.Mesh(geo, [bodyMaterial(0xffffff), paintedTrim, tailMatPlayer, headMat]),
-    wheels: n.wheels.map((w) => makeWheel([new THREE.Mesh(part(w), paintedTrim)], w.x, w.y, w.z, w.r, w.front)),
-  };
-})());
-
-let glowTex = null;
-function glowTexture() {
-  if (glowTex) return glowTex;
-  const S = 128;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
+/* ---------- the dark patch under a car, where no light gets ---------- */
+let shadeMat = null;
+function shade() {
+  if (shadeMat) return shadeMat;
+  const S = 64, c = document.createElement('canvas'); c.width = S; c.height = S;
   const x = c.getContext('2d');
-  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g; x.fillRect(0, 0, S, S);
-  glowTex = new THREE.CanvasTexture(c);
-  return glowTex;
+  x.filter = 'blur(6px)'; x.fillStyle = '#000'; x.fillRect(12, 10, S - 24, S - 20);
+  return (shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.9 }));
 }
+const flat = () => placed(new THREE.PlaneGeometry(1.42, 1.22), 0, 0, 0, -Math.PI / 2);
+function blob(w, l) {
+  const m = new THREE.Mesh(flat(), shade());
+  m.scale.set(w, 1, l); m.position.y = 4; m.renderOrder = 2; m.layers.set(1);
+  return m;
+}
+
+/* ---------- car carrier: ramp at the back, tractor in front ---------- */
+function carrier() {
+  const { len: L } = KINDS.ramp, W = 1500, g = [[], [], [], [], []], dark = 0x17181c, steel = 0x3c3f46;
+  // deck: from the road at the tail up over the cab
+  const rise = 1180, run = L * 0.7, a = Math.atan2(rise, run), len = Math.hypot(rise, run), zMid = -L / 2 + run / 2;
+  for (const s of [-1, 1]) {
+    g[0].push(placed(new THREE.BoxGeometry(70, 130, len), s * W * 0.48, rise / 2 + 60, zMid, -a));                       // painted side rails
+    g[1].push(box(W * 0.34, 34, len, s * W * 0.25, rise / 2 + 50, zMid, steel, -a));                                    // two wheel tracks
+    for (let i = 1; i < 4; i++) g[1].push(box(60, rise * (i / 4), 60, s * W * 0.44, (rise * i) / 8, -L / 2 + (run * i) / 4, dark));
+    for (const z of [-L * 0.16, -L * 0.04, L * 0.34]) g[1].push(tinted(placed(new THREE.CylinderGeometry(230, 230, 200, 18), s * W * 0.41, 230, z, 0, 0, Math.PI / 2), 0x0c0c0e));
+    g[2].push(placed(new THREE.BoxGeometry(150, 70, 30), s * W * 0.42, 330, -L * 0.2));
+    g[3].push(placed(new THREE.BoxGeometry(200, 90, 20), s * W * 0.34, 420, L / 2 + 4));
+  }
+  for (let i = 0; i < 9; i++) { const f = (i + 0.5) / 9; g[1].push(box(W * 0.94, 26, 60, 0, rise * f + 66, -L / 2 + run * f, i % 2 ? 0xc9a400 : dark, -a)); }   // cross slats
+  g[1].push(box(W * 0.8, 160, L * 0.75, 0, 300, L * 0.1, dark));
+  g[0].push(placed(new THREE.BoxGeometry(W * 0.96, 1000, L * 0.2), 0, 760, L * 0.4));
+  g[4].push(placed(new THREE.BoxGeometry(W * 0.86, 330, 30), 0, 950, L / 2 - 5), placed(new THREE.BoxGeometry(W * 0.98, 280, L * 0.1), 0, 950, L * 0.42));
+  const parts = g.map((list) => concat(list.map((x) => (x.attributes.color ? x : tinted(x, 0xffffff)))));
+  const counts = parts.map((x) => x.attributes.position.count), all = concat(parts);
+  counts.reduce((at, n, m) => { all.addGroup(at, n, m); return at + n; }, 0);
+  return all;
+}
+
+/* ---------- traffic ---------- */
+const MAX = 36;
+const perCar = (sh, body) => {
+  sh.vertexShader = 'attribute vec3 aPaint; attribute vec3 aLamp; varying vec3 vPaint, vLamp; varying float vSide;\n'
+    + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPaint = aPaint; vLamp = aLamp; vSide = position.x;');
+  sh.fragmentShader = 'varying vec3 vPaint, vLamp; varying float vSide;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + body);
+};
+const fleetPaint = shiny({ color: 0xffffff, roughness: 0.34, metalness: 0.4, envMapIntensity: 1.1 }, (sh) => perCar(sh, 'diffuseColor.rgb *= vPaint;'));
+const fleetTail = new THREE.MeshBasicMaterial({ color: 0xffffff });
+// local +x is the car's left; aLamp = braking, left blinker, right blinker
+fleetTail.onBeforeCompile = (sh) => { ghostly(sh); perCar(sh, `diffuseColor.rgb = mix(vec3(1.3, .07, .04), vec3(5., .45, .25), vLamp.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(4., 1.5, .1), vSide > 0. ? vLamp.y : vLamp.z);`); };
+
+export class Fleet {
+  constructor(scene) {
+    this.kinds = {};
+    this.under = new THREE.InstancedMesh(flat(), shade(), MAX);
+    this.under.frustumCulled = false; this.under.renderOrder = 2; this.under.layers.set(1); this.under.count = 0;
+    scene.add(this.under);
+    this.ready = Promise.all(Object.keys(KINDS).map(async (kind) => {
+      const model = kind === 'ramp' ? { body: carrier(), tail: { x: 630, y: 330 }, head: { x: 510, y: 420 } } : await loadModel('t-' + kind), geo = model.body;
+      const paint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), lamp = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+      const see = new THREE.InstancedBufferAttribute(new Float32Array(MAX).fill(1), 1);
+      geo.setAttribute('aPaint', paint); geo.setAttribute('aLamp', lamp); geo.setAttribute('aSee', see);
+      const mesh = new THREE.InstancedMesh(geo, [fleetPaint, trimMat, fleetTail, headMat, glassMat], MAX);
+      mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+      scene.add(mesh);
+      this.kinds[kind] = { mesh, paint, lamp, see, tail: model.tail ?? { x: 440, y: 470 }, head: model.head ?? { x: 480, y: 480 } };
+    }));
+    this.m = new THREE.Matrix4(); this.c = new THREE.Color(); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ';
+  }
+  lamps(kind) { return this.kinds[kind] ?? { tail: { x: 440, y: 470 }, head: { x: 440, y: 470 } }; }
+  begin() { for (const k in this.kinds) this.kinds[k].mesh.count = 0; this.under.count = 0; }
+  /** @returns an Object3D posed like the car, to place lamps from (reused by the next call) */
+  add(kind, x, y, z, rx, ry, rz, paint, brake, left, right, ground = y, see = 1) {
+    const k = this.kinds[kind], o = this.o;
+    o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(1); o.updateMatrix();
+    if (!k || k.mesh.count >= MAX) return o;
+    const i = k.mesh.count++;
+    k.mesh.setMatrixAt(i, o.matrix);
+    this.c.set(paint); k.paint.setXYZ(i, this.c.r, this.c.g, this.c.b); k.lamp.setXYZ(i, brake, left, right); k.see.setX(i, see);
+    if (y - ground < 300 && this.under.count < MAX) {
+      const { len, halfW } = KINDS[kind];
+      this.under.setMatrixAt(this.under.count++, this.m.compose(this.o.position.clone().setY(ground + 4), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(halfW * 4350, 1, len)));
+    }
+    return o;
+  }
+  end() {
+    for (const k of Object.values(this.kinds)) if (k.mesh.count) k.mesh.instanceMatrix.needsUpdate = k.paint.needsUpdate = k.lamp.needsUpdate = k.see.needsUpdate = true;
+    this.under.instanceMatrix.needsUpdate = true;
+  }
+}
+const UP = new THREE.Vector3(0, 1, 0);
+
+/* ---------- glows: every lamp that shines at the camera, in one draw ---------- */
+export class Glows {
+  constructor(scene, max = 260) {
+    this.max = max; this.n = 0;
+    const quad = new THREE.PlaneGeometry(2, 2), geo = new THREE.InstancedBufferGeometry();
+    geo.index = quad.index; geo.attributes = { ...quad.attributes };
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.col = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+    geo.setAttribute('aAt', this.at); geo.setAttribute('aCol', this.col);
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, map: { value: softDot() }, uK: (this.strength = { value: 1 }) },
+      vertexShader: `uniform float uK; attribute vec4 aAt; attribute vec3 aCol; varying vec2 vUv; varying vec3 vCol; uniform vec2 uFogRange;
+        void main(){
+          vec4 mv = viewMatrix * vec4(aAt.xyz, 1.);
+          vCol = aCol * uK * smoothstep(500., 3400., -mv.z) * (1. - .8 * smoothstep(uFogRange.x, uFogRange.y, -mv.z)); vUv = uv;
+          mv.xy += position.xy * aAt.w * (1. + -mv.z / 60000.);
+          mv.z += 260.;                                         // in front of the lamp it belongs to
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol * texture2D(map, vUv).a, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
+    scene.add(this.mesh);
+  }
+  begin() { this.n = 0; }
+  add(x, y, z, size, r, g, b) {
+    if (this.n >= this.max) return;
+    this.at.setXYZW(this.n, x, y, z, size); this.col.setXYZ(this.n++, r, g, b);
+  }
+  /** Same, from a point in the space of a posed object. */
+  on(o, x, y, z, size, r, g, b) { V.set(x, y, z).applyMatrix4(o.matrix); this.add(V.x, V.y, V.z, size, r, g, b); }
+  end() { this.mesh.geometry.instanceCount = this.n; this.at.needsUpdate = this.col.needsUpdate = true; }
+}
+const V = new THREE.Vector3();

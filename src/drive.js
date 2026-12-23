@@ -15,6 +15,7 @@ const GEARS = [
 ];
 const SHIFT_T = 0.12;       // clutch time: no drive while it lasts
 const STEER_RATE = 2.1;     // sideways speed at full lock
+export const WALL_X = 1.29;  // where the car's side meets the barrier
 
 export const newDrive = () => ({
   steerS: 0, vx: 0, brakeP: 0, gear: 0, shiftT: 0, rpm: 0.2,
@@ -22,11 +23,14 @@ export const newDrive = () => ({
   drift: 0, driftT: 0, slip: 0, slipV: 0,   // drift: -1/0/1 direction; slip: body angle to the road, radians
   skid: 0,                  // 0..1, how loudly the tyres complain
   shifted: false, driftEnd: 0,
+  air: null,                // { y, vy, t } while the car is off the ground
+  wall: 0, wallSide: 0,     // how hard the barrier was hit this frame, and which one
 });
 
 /** Advance the car by dt. Leaves one-frame events in `shifted` and `driftEnd`. */
-export function drive(G, dt, { steer, brake, topSpeed, curve }) {
+export function drive(G, dt, { steer, brake, topSpeed, curve, stat }) {
   const cruise = G.diff.speed;
+  const flying = G.air !== null;
   const v0 = G.speed;
   G.shifted = false; G.driftEnd = 0;
   G.steerS += (steer - G.steerS) * Math.min(1, dt * 15);
@@ -34,7 +38,7 @@ export function drive(G, dt, { steer, brake, topSpeed, curve }) {
   const offroad = Math.abs(G.playerX) > 1.05;
 
   /* ---------- drift: brake and turn hard to break the rear loose, hold the steer to keep it ---------- */
-  if (!G.drift && brake && Math.abs(G.steerS) > 0.55 && G.speed > cruise * 0.45 && !offroad) {
+  if (!G.drift && brake && Math.abs(G.steerS) > 0.55 && !flying && G.speed > cruise * 0.45 && !offroad) {
     G.drift = Math.sign(G.steerS); G.driftT = 0;
   }
   if (G.drift) {
@@ -59,10 +63,11 @@ export function drive(G, dt, { steer, brake, topSpeed, curve }) {
 
   const x = G.speed / topSpeed;
   let a = 0;
-  if (x < 1) a = g.pull * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
+  if (x < 1) a = g.pull * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
   else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
+  if (flying) a = -0.05;                    // wheels off the ground: no drive, no brakes
   a *= 1 - G.brakeP;
-  a -= G.brakeP * (G.drift ? 0.3 : 1.45);
+  if (!flying) a -= G.brakeP * (G.drift ? 0.3 : 1.45);
   if (G.drift) a -= 0.1;
   if (offroad && rel > 0.42) a -= 1;
   G.speed = Math.max(G.speed + a * cruise * dt, Math.min(v0, cruise * 0.22));
@@ -71,15 +76,23 @@ export function drive(G, dt, { steer, brake, topSpeed, curve }) {
   /* ---------- tyres ---------- */
   const weather = zoneOf(G.level).weather;
   const wet = weather === 'rain' || weather === 'snow';
-  const grip = offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20;
+  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20) * stat.grip;
   const spd = Math.min(1, G.speed / topSpeed);
-  const turn = G.steerS * STEER_RATE * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
+  const turn = G.steerS * STEER_RATE * (0.7 + 0.3 * stat.grip) * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
   G.vx += (turn - G.vx) * Math.min(1, dt * grip);
   // bends throw the car outwards; a drift into the bend holds it on the line
   const push = curve * spd * spd * G.diff.pull * (G.drift && G.drift === Math.sign(curve) ? 0.45 : 1);
-  G.playerX = clamp(G.playerX + (G.vx - push) * dt, -1.9, 1.9);
+  G.playerX += (flying ? G.vx : G.vx - push) * dt;
+  // concrete barriers either side: the car rubs along them and bounces off
+  G.wall = 0;
+  if (Math.abs(G.playerX) > WALL_X) {
+    const side = Math.sign(G.playerX);
+    G.wall = Math.max(0.2, G.vx * side); G.wallSide = side;
+    G.playerX = side * WALL_X; G.vx = -side * Math.min(G.wall * 0.4, 0.7);
+    G.speed -= Math.min(G.speed, cruise * (0.05 * G.wall + 0.5 * dt));
+  }
 
-  G.skid = clamp(Math.max(
+  G.skid = flying ? 0 : clamp(Math.max(
     Math.abs(G.slip) * 2.4,
     G.brakeP > 0.8 && rel > 0.4 ? 0.75 : 0,
     rel < 0.2 && a > 0.4 ? 0.9 : 0,                 // wheelspin off the line

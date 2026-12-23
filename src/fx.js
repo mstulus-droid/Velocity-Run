@@ -130,10 +130,10 @@ export function drawFx({ countdown }) {
     ctx.globalAlpha = Math.min(1, p.life * 2);
     // punch in from oversized, then settle; never wider than the screen
     const punch = 1 + 0.6 * Math.max(0, 1 - p.age / 0.14) ** 2;
-    const px = Math.min(H * 0.028 * p.size, (W * 0.92) / (p.txt.length * 0.62));
-    ctx.font = `700 ${Math.round(px * punch)}px "JetBrains Mono",monospace`;
+    const px = Math.min(H * 0.034 * p.size, (W * 0.92) / (p.txt.length * 0.62));
+    ctx.font = `italic 800 ${Math.round(px * punch)}px "Exo 2",sans-serif`;
     ctx.fillStyle = p.c;
-    ctx.shadowColor = p.c; ctx.shadowBlur = 18;
+    ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 10;
     ctx.fillText(p.txt, p.sx * W, p.sy * H);
     ctx.shadowBlur = 0;
   }
@@ -148,7 +148,7 @@ export function drawFx({ countdown }) {
       ctx.globalAlpha = Math.min(1, frac * 2 + 0.3);
       ctx.translate(W / 2, H * 0.4); ctx.scale(sc, sc);
       ctx.textAlign = 'center';
-      ctx.font = `900 ${Math.round(H * 0.16)}px Outfit,sans-serif`;
+      ctx.font = `900 ${Math.round(H * 0.16)}px Orbitron,sans-serif`;
       ctx.fillStyle = n === 1 ? '#06ffa5' : '#ffbe0b';
       ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 30;
       ctx.fillText(n, 0, 0);

@@ -4,14 +4,13 @@
 //
 //   * GAME units — the ones the original pseudo-3D game ran in. `pos`, `SEGLEN`,
 //     `ROADW`, car speeds, collision windows. Every gameplay number below is
-//     untouched from the 2D version, so the game plays identically.
+//     still in the units of the 2D version.
 //   * RENDER units — what the Three.js scene uses. Lateral (x) and vertical (y)
 //     are the same as game units; the z axis is stretched by Z_STRETCH so that
 //     a car long enough to look like a car still matches the collision window
-//     it was tuned with. See ROAD.md-worthy note: the old renderer drew traffic
-//     as flat sprites, so length never had to agree with anything.
+//     it was tuned with.
 
-/* ---------- track / gameplay (unchanged from the 2D build; difficulty lives in levels.js) ---------- */
+/* ---------- track / gameplay (difficulty lives in levels.js) ---------- */
 export const SEGLEN = 200;          // length of one road segment, game units
 export const ROADW = 2200;          // half-width of the road, game units
 export const DRAW_DIST = 190;       // segments the game logic looks ahead (spawning)
@@ -23,7 +22,7 @@ export const Z_STRETCH = 3;               // game z → render z
 export const Y_SCALE = 0.35;              // hills are visual only; tame them so slopes read as roads
 export const SEG_R = SEGLEN * Z_STRETCH;  // one segment in render units
 export const ROAD_ROWS = DRAW_DIST;       // segments of road actually meshed
-export const BACK_ROWS = 10;              // rows kept behind the player (camera sits here)
+export const BACK_ROWS = 50;              // rows kept behind the player: the camera, and what the mirror shows
 export const CURVE_RAD = 0.0030;          // radians of heading per unit of `curve`, per segment
 
 // A fairly long lens: it keeps distant traffic legible (the 2D build's
@@ -41,53 +40,38 @@ export const CAM = {
 
 /* Car proportions, render units. A car long enough to look like a car is
    longer than the crash window (1.4 segments), so traffic is drawn slightly
-   ahead of its logical position — see VIS_OFFSET in render/world.js — which
+   ahead of its logical position — see visOffset in render/world.js — which
    puts the moment of visual contact exactly on the moment of the crash. */
 export const CAR = {
   width: 1150,
-  height: 620,
   length: 2600,
-  truckWidth: 1500,
-  truckHeight: 1450,
-  truckLength: 3400,
 };
 
-export const FOG = { near: 18000, far: 112000 };
 export const SKY_R = 160000;              // backdrop radius; camera far plane sits beyond it
 
-/* ---------- palette ---------- */
-export const COL = {
-  neon: 0xff006e,
-  neonSoft: 0xff2e86,
-  cyan: 0x00f5ff,
-  yellow: 0xffbe0b,
-  green: 0x06ffa5,
-  purple: 0xb829dd,
-  skyTop: 0x090318,
-  skyMid: 0x2b0a4e,
-  skyLow: 0x7a1360,
-  fog: 0x3a0c52,
-  ground: 0x1a0930,
-  groundGrid: 0x8324c9,
-  asphaltA: 0x241735,
-  asphaltB: 0x1c1029,
-  rumbleA: 0xc4105e,
-  rumbleB: 0x8d84b8,
-  slabSide: 0x14071f,
-  mountainFar: 0x240a44,
-  mountainNear: 0x160525,
-  building: 0x1b0733,
-};
+/* ---------- traffic ---------- */
+// what people actually drive: mostly white, silver, grey and black, some colour
+export const CAR_COLORS = [0xe8eaee, 0xe8eaee, 0xaab0b8, 0x5a6068, 0x16181c, 0x16181c, 0x8c1016, 0x12306e, 0x0f4a4a, 0xb8860b];
 
-export const CAR_COLORS = [0x00f5ff, 0xffbe0b, 0xb829dd, 0x06ffa5, 0xff8c42, 0x3b82f6];
+/** Traffic: half-width in lane units, length and height in render units, how common. */
+export const KINDS = {
+  sedan: { halfW: 0.27, len: 2600, h: 900, often: 5 },
+  taxi: { halfW: 0.27, len: 2650, h: 823, often: 2, color: 0xffb400 },
+  suv: { halfW: 0.28, len: 2650, h: 962, often: 4 },
+  pickup: { halfW: 0.28, len: 2720, h: 971, often: 2 },
+  van: { halfW: 0.29, len: 2750, h: 1539, often: 2 },
+  truck: { halfW: 0.34, len: 3400, h: 1866, big: true, color: 0x2f6b4f },
+  bus: { halfW: 0.34, len: 4608, h: 1426, big: true, color: 0xd8dbe0 },
+  ramp: { halfW: 0.34, len: 4400, h: 900, big: true, color: 0xd98a00 },   // car carrier with its ramp down
+};
 
 /* ---------- quality profiles ---------- */
 // Picked once at boot from the device, then downgraded automatically if the
 // frame rate can't hold up (see main.js).
 export const QUALITY = {
-  tinggi: { label: 'TINGGI', maxPixelRatio: 2, bloom: true, bloomStrength: 0.55, antialias: true, stars: 900, props: 46, weather: 700, buildings: 96, particles: true },
-  sedang: { label: 'SEDANG', maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.45, antialias: true, stars: 500, props: 34, weather: 420, buildings: 64, particles: true },
-  rendah: { label: 'RENDAH', maxPixelRatio: 1, bloom: false, bloomStrength: 0, antialias: false, stars: 260, props: 22, weather: 160, buildings: 36, particles: false },
+  tinggi: { maxPixelRatio: 2, bloom: true, bloomStrength: 0.42, antialias: true, stars: 900, props: 56, weather: 900, buildings: 150, particles: true, mirror: 0.5, shadow: 2048 },
+  sedang: { maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.36, antialias: true, stars: 500, props: 40, weather: 420, buildings: 96, particles: true, mirror: 0, shadow: 1024 },
+  rendah: { maxPixelRatio: 1, bloom: false, bloomStrength: 0, antialias: false, stars: 260, props: 26, weather: 160, buildings: 60, particles: false, mirror: 0, shadow: 0 },
 };
 export const QUALITY_ORDER = ['tinggi', 'sedang', 'rendah'];
 

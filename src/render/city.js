@@ -1,98 +1,117 @@
-// A neon city either side of the road: instanced boxes with a lit-window
-// texture, placed deterministically from the segment index so the same
-// buildings come back around every lap. Three height classes so the window
-// texture tiles at a sensible density on each.
+// Buildings either side of the road: one box, instanced, with the whole facade
+// in the shader (floors, windows, who is still awake, shop fronts, signs).
+// Placement comes from the segment index, so a building stays put while the
+// road window slides past it and comes back every lap.
 
 import * as THREE from 'three';
-import { ROADW, COL } from '../config.js';
+import { ROADW, SEGLEN, UNITS_PER_M } from '../config.js';
 import { path, ROWS, sample } from './path.js';
-import { pal } from './atmos.js';
+import { pal, zoneAtRow } from './atmos.js';
+import { G, ROLL_OUT } from '../game.js';
+import { ROUTE_LEN } from '../levels.js';
+import { track } from '../track.js';
+import { shared, hash, HEAD, FINISH } from './geo.js';
 
-const hash = (n) => { let x = (n * 374761393 + 668265263) | 0; x = (x ^ (x >>> 13)) * 1274126177; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
-
-function windowTexture() {
-  const W = 128, H = 256;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  x.fillStyle = '#12051f'; x.fillRect(0, 0, W, H);
-  const cols = 6, rows = 14, pw = W / cols, ph = H / rows;
-  const tints = ['#ffbe0b', '#00f5ff', '#ff2e86', '#fff2c0', '#b829dd'];
-  for (let r = 0; r < rows; r++) for (let cc = 0; cc < cols; cc++) {
-    const on = Math.random() < 0.42;
-    x.fillStyle = on ? tints[(Math.random() * tints.length) | 0] : '#1c0a2e';
-    x.globalAlpha = on ? 0.55 + Math.random() * 0.45 : 1;
-    x.fillRect(cc * pw + pw * 0.22, r * ph + ph * 0.25, pw * 0.56, ph * 0.5);
-  }
-  x.globalAlpha = 1;
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
+const STEP = 6;           // segments per building plot
 
 export class City {
   constructor(scene, quality) {
-    const tex = windowTexture();
-    const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.62, color: 0x7a5a98 });
-    const roofMat = new THREE.MeshLambertMaterial({ color: COL.building });
-    this.mat = mat;
-    this.classes = [];
-    const total = quality.buildings;
-    // (height in road half-widths, window repeat) per class
-    const specs = [[1.0, 2], [2.0, 4], [3.6, 7]];
-    for (const [h, rep] of specs) {
-      const geo = new THREE.BoxGeometry(1, 1, 1);
-      geo.translate(0, 0.5, 0);
-      // scale the side-face UVs so windows stay a constant size across classes
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.6, uv.getY(i) * rep);
-      const count = Math.max(4, Math.round(total / specs.length));
-      const mesh = new THREE.InstancedMesh(geo, [mat, mat, roofMat, roofMat, mat, mat], count);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      this.classes.push({ mesh, h, count, used: 0 });
-    }
-    this.m = new THREE.Matrix4();
-    this.q = new THREE.Quaternion();
-    this.s = new THREE.Vector3();
-    this.p = new THREE.Vector3();
+    this.max = quality.buildings;
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    geo.translate(0, 0.5, 0);
+    this.seed = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 2), 2);      // random, how lively
+    geo.setAttribute('aSeed', this.seed);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+      uniforms: { ...shared, uWin: { value: pal.win }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uMid: { value: pal.mid } },
+      vertexShader: `
+        attribute vec2 aSeed; varying vec3 vP, vN, vW; flat varying vec3 vSize; flat varying vec2 vSeed; varying float vDepth;
+        void main(){
+          vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+          vP = position * vSize; vSeed = aSeed;
+          vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz;
+          vN = normalize(mat3(instanceMatrix) * (normal / vSize));
+          vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: HEAD + `
+        varying vec3 vP, vN, vW; flat varying vec3 vSize; flat varying vec2 vSeed; uniform vec3 uWin, uEdge, uLow, uMid;
+        float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed.x * 91.7) * 43758.5453); }
+        void main(){
+          vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
+          float s = vSeed.x, kind = fract(s * 7.31);
+          vec3 stone = mix(vec3(.17, .16, .16), vec3(.27, .22, .19), fract(s * 3.7)) * (.7 + .5 * texture2D(uNoise, vec2(vP.x + vP.z, vP.y) / 5200.).g);
+          vec3 l = uAmb * (.55 + .45 * N.y) + uSunCol * .4 * max(dot(N, uSunDir), 0.) + uFlash * vec3(.4, .5, .7);
+          l += uLamp * .55 * exp(-vP.y / 2600.);                    // the street lights its lowest floors
+          if (abs(vN.y) > .5) { gl_FragColor = vec4(stone * .4 * l, 1.); }
+          else {
+            float along = abs(vN.x) > .5 ? vP.z + vSize.z * .5 : vP.x + vSize.x * .5, width = abs(vN.x) > .5 ? vSize.z : vSize.x;
+            float cw = kind > .55 ? 800. : 1050., n = max(1., floor(width / cw));
+            vec2 q = vec2(along / width * n, (vP.y - 1700.) / 1450.), id = floor(q), f = fract(q);
+            vec2 px = fwidth(q);
+            float fine = smoothstep(.9, .25, max(px.x, px.y));             // windows too small to resolve melt into an average
+            vec2 a = kind > .55 ? vec2(.04, .1) : vec2(.2, .24);            // glass front or a wall with windows
+            vec2 e = smoothstep(a - px, a + px, f) * smoothstep(a - px, a + px, 1. - f);
+            float win = e.x * e.y, area = (1. - 2. * a.x) * (1. - 2. * a.y);
+            float awake = .2 + .4 * vSeed.y * (.6 + .4 * h2(vec2(id.y, 3.)));
+            float who = h2(id + (abs(vN.x) > .5 ? 0. : 57.)), lit = step(1. - awake, who);
+            vec3 warm = mix(uWin, vec3(.75, .87, 1.), step(.82, h2(id + 9.)) + (kind > .8 ? .6 : 0.));
+            float room = .35 + .65 * h2(id + 21.); room *= mix(1.15, .55, f.y) * (.75 + .5 * step(.5, fract(f.x * 2. + who * 3.)));     // curtains, a lamp near the floor
+            float fres = pow(1. - abs(dot(N, V)), 3.);
+            vec3 glass = mix(vec3(.02, .025, .035), uLow * .5 + uMid * .4, .15 + .75 * fres);
+            vec3 pane = glass + warm * lit * room * 1.05;
+            vec3 avg = mix(stone * l, glass + warm * awake * .55, area);
+            vec3 c = mix(avg, mix(stone * l, pane, win), fine);
+            if (vP.y < 1700.) {                                            // shops at street level
+              float shop = floor(along / 1900.), sx = fract(along / 1900.), open = step(.15, h2(vec2(shop, 77.)));
+              float pane_ = smoothstep(.05, .07, sx) * smoothstep(.95, .93, sx) * smoothstep(80., 120., vP.y) * smoothstep(1230., 1200., vP.y);
+              float sign = smoothstep(.12, .14, sx) * smoothstep(.88, .86, sx) * smoothstep(1290., 1310., vP.y) * smoothstep(1590., 1570., vP.y);
+              vec3 tint = .55 + .45 * cos(6.2832 * (h2(vec2(shop, 5.)) + vec3(0., .33, .67)));
+              c = stone * l * .8 + open * (warm * pane_ * (.16 + .5 * h2(floor(vec2(along / 240., vP.y / 300.)))) + tint * sign * 1.2);
+            }
+            // a few towers wear a strip of light up their edge, and red lamps on top
+            float corner = min(along, width - along);
+            if (kind > .7) c += mix(uEdge, uWin, step(.85, kind)) * smoothstep(70., 40., corner) * step(1700., vP.y) * .9;
+            c += vec3(1.6, .05, .03) * smoothstep(60., 20., abs(vP.y - vSize.y + 60.)) * smoothstep(90., 30., corner) * step(15000., vSize.y) * step(.5, fract(uT * .6 + s));
+            gl_FragColor = vec4(c, 1.);
+          }
+          ${FINISH}
+        }`,
+    }), this.max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.s = new THREE.Vector3(); this.p = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0);
   }
 
-  update(t) {
-    this.mat.emissive.copy(pal.win);
-    this.mat.emissiveIntensity = 0.62 + 0.1 * Math.sin(t * 3);
-    for (const c of this.classes) c.used = 0;
-    // Slots every 3 rows; the segment index (not the row) seeds the hash so a
-    // building stays put while the window slides over it.
-    for (let i = 0; i < ROWS; i++) {
+  update() {
+    let n = 0;
+    const from = Math.max(0, (path.playerRow | 0) - 34);
+    for (let i = from; i < ROWS && n < this.max; i++) {
       const seg = path.segIndex[i];
-      if (seg % 3 !== 0) continue;
-      for (let side = -1; side <= 1; side += 2) {
-        const r = hash(seg * 2 + (side + 1) / 2);
-        if (r < 0.38) continue;                        // gap
-        const cls = this.classes[Math.min(2, Math.floor(hash(seg * 7 + side) * 3))];
-        if (cls.used >= cls.count) continue;
-        const lat = side * (3.6 + hash(seg * 11 + side) * 7);
-        const w = ROADW * (0.7 + hash(seg * 13 + side) * 1.3);
-        const d = ROADW * (0.55 + hash(seg * 17 + side) * 0.5);
-        const h = ROADW * cls.h * (0.75 + hash(seg * 19 + side) * 0.5);
-        const p = sample(i, lat, -2, ROADW);
-        this.p.set(p.x, p.y, p.z);
-        this.q.setFromAxisAngle(this.up, p.heading);
-        this.s.set(w, h, d);
-        this.m.compose(this.p, this.q, this.s);
-        cls.mesh.setMatrixAt(cls.used++, this.m);
+      if (seg % STEP) continue;
+      if (this.nearTunnel(seg)) continue;
+      const zone = zoneAtRow(i);
+      if (!zone.city) continue;
+      // the hospital's own plot, right of the road
+      const door = ((ROUTE_LEN + ROLL_OUT - G.distM) * UNITS_PER_M) / SEGLEN + path.playerRow - i;
+      for (const side of [-1, 1]) for (const back of [0, 1]) {
+        if (n >= this.max) break;
+        const k = seg * 4 + side + 1 + back;
+        if (hash(k) > zone.city * (back ? 0.8 : 0.72) || (zone.side === 'sea' && side < 0) || (side > 0 && Math.abs(door) < 22)) continue;
+        const w = ROADW * (1.3 + hash(k + 11) * 1.2), d = ROADW * (back ? 1.6 + hash(k + 17) : 1.15 + hash(k + 17) * 0.45);
+        const lat = side * (back ? 6.4 + hash(k + 5) * 5 : 3 + hash(k + 5) * 0.5 + w / ROADW / 2);
+        const tall = hash(k + 19) ** 2.4, h = ROADW * (back ? 4 + tall * 12 : 1.7 + tall * 6) * (0.55 + 0.45 * Math.min(1, zone.city));
+        const p = sample(i, lat, -4, ROADW);
+        this.m.compose(this.p.set(p.x, p.y, p.z), this.q.setFromAxisAngle(this.up, p.heading), this.s.set(w, h, d));
+        this.mesh.setMatrixAt(n, this.m);
+        this.seed.setXY(n++, hash(k + 23), hash(k + 29));
       }
     }
-    for (const c of this.classes) {
-      // park the unused instances out of sight
-      this.s.set(0.001, 0.001, 0.001);
-      this.m.compose(this.p.set(0, -1e6, 0), this.q.identity(), this.s);
-      for (let k = c.used; k < c.count; k++) c.mesh.setMatrixAt(k, this.m);
-      c.mesh.instanceMatrix.needsUpdate = true;
-    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = this.seed.needsUpdate = true;
+  }
+  nearTunnel(seg) {
+    const s = track.segments, n = s.length;
+    return s[seg].tunnel || s[(seg + 5) % n].tunnel || s[(seg + n - 5) % n].tunnel;
   }
 }

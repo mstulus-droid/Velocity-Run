@@ -1,231 +1,255 @@
-// Road + ground meshes, regenerated from the path every frame.
-//
-// The road is one non-indexed, vertex-coloured geometry made of parallel
-// strips (rumble, neon edge, asphalt, lane dashes, slab sides). Vertices are
-// not shared between strips so colours stay crisp. Positions refresh every
-// frame; colours only when the window crosses a segment boundary.
+// Road, barriers and the ground beside them, regenerated from the path every
+// frame. The surface itself (asphalt, paint, wheel tracks, puddles, the light
+// of lamps and headlights, reflections) is all in the shader: `vRoad` is the
+// place on the road, x in lane units (half-width = 1), y in track segments.
+// Every pattern along the road repeats within 24 segments, because the track
+// is a loop of a multiple of 24.
 
 import * as THREE from 'three';
-import { ROADW, COL } from '../config.js';
+import { ROADW, SEG_R } from '../config.js';
 import { path, ROWS } from './path.js';
+import { track } from '../track.js';
 import { pal } from './atmos.js';
+import { shared, HEAD, FINISH } from './geo.js';
 
-const QUADS = ROWS - 1;
+export const ROAD_TOP = 42;   // road surface above the ground
+export const WALL = 1.58;     // the barriers' inner face, lane units
+const WALL_H = 400;
+export const POST_EVERY = 12; // segments between lamp posts, alternating sides (track.js)
 
-/* each strip: near/far edge as {lat, up}; colour picked per segment */
-const altOf = (segIndex) => Math.floor(segIndex / 3) % 2 === 0;
-
-const asphaltA = new THREE.Color(COL.asphaltA), asphaltB = new THREE.Color(COL.asphaltB);
-const rumbleA = new THREE.Color(COL.rumbleA), rumbleB = new THREE.Color(COL.rumbleB);
-const edge = new THREE.Color(COL.neonSoft).multiplyScalar(1.25);  // > 1 so bloom picks it up
-const lane = new THREE.Color(COL.cyan).multiplyScalar(0.95);
-const side = new THREE.Color(COL.slabSide);
-const sideGlow = new THREE.Color(COL.neon).multiplyScalar(0.55);
-
-/** Pull this frame's zone colours into the strip colours. */
-function tint() {
-  asphaltA.copy(pal.asphalt); asphaltB.copy(pal.asphalt).multiplyScalar(0.72);
-  rumbleA.copy(pal.rumble);
-  edge.copy(pal.edge).multiplyScalar(1.25);
-  lane.copy(pal.lane).multiplyScalar(0.95);
-  sideGlow.copy(pal.edge).multiplyScalar(0.5);
+/** Strips of quads along the path: `lines` = [lat, up] of each lengthwise edge. */
+class Ribbon {
+  constructor(lines, material) {
+    this.lines = lines;
+    const n = lines.length, v = ROWS * n, idx = [];
+    this.pos = new Float32Array(v * 3); this.at = new Float32Array(v * 3);
+    for (let i = 0; i < ROWS - 1; i++) for (let k = 0; k < n - 1; k++) {
+      const a = i * n + k;
+      idx.push(a, a + 1, a + n + 1, a, a + n + 1, a + n);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aRoad', new THREE.BufferAttribute(this.at, 3).setUsage(THREE.DynamicDrawUsage));   // lat or up the profile, segment, tunnel
+    geo.setIndex(v > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : idx);
+    this.mesh = new THREE.Mesh(geo, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.layers.set(1);
+  }
+  update(inside) {
+    const n = this.lines.length, P = this.pos, A = this.at, s0 = path.segIndex[0];
+    let o = 0;
+    for (let i = 0; i < ROWS; i++) {
+      const h = path.heading[i], nx = -Math.cos(h) * ROADW, nz = Math.sin(h) * ROADW;     // the road's right, see path.js
+      for (let k = 0; k < n; k++, o += 3) {
+        const [lat, up, mark = lat] = this.lines[k];
+        P[o] = path.x[i] + nx * lat; P[o + 1] = path.y[i] + up; P[o + 2] = path.z[i] + nz * lat;
+        A[o] = mark; A[o + 1] = s0 + i; A[o + 2] = inside[i];
+      }
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.aRoad.needsUpdate = true;
+  }
 }
 
-const SLAB = 42;   // road slab thickness above the ground
+const VERT = `
+  attribute vec3 aRoad; varying vec3 vRoad, vW; varying float vDepth; varying vec4 vMir; uniform float uPlane;
+  void main(){
+    vRoad = aRoad; vW = position;
+    vec4 mv = viewMatrix * vec4(position, 1.);
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+    // where this spot's own mirror image sits in the reflection, hills included
+    vMir = projectionMatrix * viewMatrix * vec4(position.x, 2. * uPlane - position.y, position.z, 1.);
+  }`;
 
-const STRIPS = [
-  // slab sides: edge "a" is the bottom on the left, the top on the right (winding)
-  { a: { lat: -1.42, up: 0 }, b: { lat: -1.42, up: SLAB }, color: (alt, isA) => (isA ? side : sideGlow) },
-  { a: { lat: 1.42, up: SLAB }, b: { lat: 1.42, up: 0 }, color: (alt, isA) => (isA ? sideGlow : side) },
-  { a: { lat: -1.42, up: SLAB }, b: { lat: -1.06, up: SLAB }, color: (alt) => (alt ? rumbleA : rumbleB) },
-  { a: { lat: -1.06, up: SLAB }, b: { lat: -1.015, up: SLAB }, color: () => edge },
-  { a: { lat: -1.015, up: SLAB }, b: { lat: -0.352, up: SLAB }, color: (alt) => (alt ? asphaltA : asphaltB) },
-  { a: { lat: -0.352, up: SLAB }, b: { lat: -0.318, up: SLAB }, color: (alt) => (alt ? lane : asphaltB) },
-  { a: { lat: -0.318, up: SLAB }, b: { lat: 0.318, up: SLAB }, color: (alt) => (alt ? asphaltA : asphaltB) },
-  { a: { lat: 0.318, up: SLAB }, b: { lat: 0.352, up: SLAB }, color: (alt) => (alt ? lane : asphaltB) },
-  { a: { lat: 0.352, up: SLAB }, b: { lat: 1.015, up: SLAB }, color: (alt) => (alt ? asphaltA : asphaltB) },
-  { a: { lat: 1.015, up: SLAB }, b: { lat: 1.06, up: SLAB }, color: () => edge },
-  { a: { lat: 1.06, up: SLAB }, b: { lat: 1.42, up: SLAB }, color: (alt) => (alt ? rumbleA : rumbleB) },
-];
+/** Light falling on the road and what stands beside it. */
+const LIGHT = `
+  uniform vec4 uCar, uHunt; uniform float uLampsOn;
+  vec3 lampLight(vec2 at){
+    // posts at 0 (left) and 12 (right) of every 24 segments
+    vec2 l = vec2(at.x + .95, mod(at.y + 12., 24.) - 12.), r = vec2(at.x - .95, mod(at.y, 24.) - 12.);
+    l *= vec2(${ROADW}., ${SEG_R}.); r *= vec2(${ROADW}., ${SEG_R}.);
+    return uLamp * uLampsOn * (exp(-dot(l, l) / 9.5e6) + exp(-dot(r, r) / 9.5e6) + .1);
+  }
+  vec3 beam(vec2 at, vec4 car, float dir){
+    vec2 d = (at - car.xy) * vec2(${ROADW}., ${SEG_R}. * dir);
+    if (d.y < 500.) return vec3(0.);
+    float w = 620. + d.y * .2;
+    float two = exp(-pow((d.x - 330.) / w, 2.)) + exp(-pow((d.x + 330.) / w, 2.));
+    return vec3(1., .93, .82) * car.z * two * smoothstep(500., 2600., d.y) * exp(-d.y / 9000.) * .7;
+  }`;
 
 export class Road {
   constructor(scene) {
-    const verts = STRIPS.length * QUADS * 6;
-    this.pos = new Float32Array(verts * 3);
-    this.col = new Float32Array(verts * 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, toneMapped: false });
-    // asphalt: grain, darker polished wheel tracks, and puddles in the rain
-    this.ruv = new Float32Array(verts * 2);
-    geo.setAttribute('aRoad', new THREE.BufferAttribute(this.ruv, 2).setUsage(THREE.DynamicDrawUsage));
-    this.wet = { value: 0 };
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uGrain: { value: makeGrainTexture() }, uWet: this.wet, uSky: { value: pal.low } });
-      sh.vertexShader = 'attribute vec2 aRoad; varying vec2 vRoad;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRoad = aRoad;');
-      sh.fragmentShader = 'varying vec2 vRoad; uniform sampler2D uGrain; uniform float uWet; uniform vec3 uSky;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        if (abs(vRoad.x) < 1.42) {
-          float grain = texture2D(uGrain, vRoad * vec2(1.5, .5)).r;
-          diffuseColor.rgb *= .55 + .9 * grain;
-          float lane = abs(vRoad.x - .66 * clamp(floor(vRoad.x / .66 + .5), -1., 1.));
-          diffuseColor.rgb *= 1. - .22 * smoothstep(.07, .0, abs(lane - .17));
-          float pool = smoothstep(.5, .62, texture2D(uGrain, vRoad * vec2(.35, .045)).g);
-          diffuseColor.rgb += uSky * uWet * (.1 + .5 * pool);
-        }`);
+    this.uniforms = {
+      ...shared,
+      uAsphalt: { value: pal.asphalt }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uGround: { value: pal.ground }, uWin: { value: pal.win },
+      uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uCity: { value: 0 },
+      uCar: { value: new THREE.Vector4() }, uHunt: { value: new THREE.Vector4() }, uLampsOn: { value: 1 },
+      uMirror: { value: null }, uMirrorOn: { value: 0 }, uPlane: { value: ROAD_TOP },
     };
-    this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
-    scene.add(this.mesh);
-    this.lastBase = -1;
+    const make = (fragmentShader) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: HEAD + LIGHT + fragmentShader });
 
-    /* ground: two wide strips either side, textured with the scrolling grid */
-    const gverts = 2 * QUADS * 6;
-    this.gpos = new Float32Array(gverts * 3);
-    this.guv = new Float32Array(gverts * 2);
-    const ggeo = new THREE.BufferGeometry();
-    ggeo.setAttribute('position', new THREE.BufferAttribute(this.gpos, 3).setUsage(THREE.DynamicDrawUsage));
-    ggeo.setAttribute('uv', new THREE.BufferAttribute(this.guv, 2).setUsage(THREE.DynamicDrawUsage));
-    const gmat = new THREE.MeshBasicMaterial({ map: makeGridTexture(), fog: true, toneMapped: false });
-    // The texture is only a line mask; the shader paints it in zone colours and
-    // sends a wave of light down the grid towards the player.
-    this.uT = { value: 0 };
-    gmat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uLine: { value: pal.grid }, uBase: { value: pal.ground }, uT: this.uT });
-      sh.fragmentShader = 'uniform vec3 uLine, uBase; uniform float uT;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-        float line = texture2D(map, vMapUv).r;
-        float wave = pow(.5 + .5 * sin(vMapUv.y * .39270 + uT * 3.), 6.);
-        diffuseColor.rgb = mix(uBase, uLine, line * (.6 + .9 * wave)) + uLine * wave * .05;`);
-    };
-    this.ground = new THREE.Mesh(ggeo, gmat);
-    this.ground.frustumCulled = false;
-    scene.add(this.ground);
-  }
+    this.surface = new Ribbon([[-WALL, ROAD_TOP], [0, ROAD_TOP], [WALL, ROAD_TOP]], make(`
+      varying vec3 vRoad, vW; varying vec4 vMir;
+      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn; uniform sampler2D uMirror;
+      float line(float x, float at, float half_){ float w = fwidth(x); return smoothstep(half_ + w, max(half_ - w, 0.), abs(x - at)) * min(1., half_ / w * 1.6); }
+      void main(){
+        vec2 at = vRoad.xy; float x = abs(at.x);
+        vec3 V = normalize(cameraPosition - vW);
+        vec4 fine = texture2D(uNoise, vec2(at.x * ${(ROADW / 1200).toFixed(4)}, at.y * .5));
+        vec4 broad = texture2D(uNoise, vec2(at.x * .31, at.y / 24.));
+        float near = exp(-vDepth / 14000.);
+        vec3 c = uAsphalt * (.78 + (fine.r - .5) * .9 * near) * (.72 + .56 * broad.g);
+        // two polished tracks per lane, old repairs, a tar seam now and then
+        float lane = at.x - .66 * clamp(floor(at.x / .66 + .5), -1., 1.);
+        float track = smoothstep(.09, .02, abs(abs(lane) - .17));
+        c *= 1. - .2 * track;
+        float patch_ = step(.6, texture2D(uNoise, vec2(floor(at.x * 1.5 + 9.) * .13, floor(at.y / 6.) * .25)).b);
+        c *= 1. - .16 * patch_;
+        c *= 1. - .5 * line(fract(at.y / 12. + .3), .5, .0018);
+        c *= mix(1., .8 + .35 * fine.g, smoothstep(1.03, 1.1, x));
+        // paint, worn by the tyres
+        float worn = .5 + .5 * smoothstep(.3, .55, fine.g + .25 * broad.b);
+        float dash = step(fract(at.y / 8.), .36);
+        float paint = max(line(x, .335, .015) * dash, line(x, 1.025, .017)) * worn;
+        c = mix(c, vec3(.62, .62, .58), paint * .9);
+        // rumble strip on the shoulder
+        float ribs = smoothstep(.055, .045, abs(x - 1.11)) * near;
+        c *= 1. - ribs * .45 * step(.5, fract(at.y * 4.));
+        // grit, snow and sand gather along the walls
+        float drift = smoothstep(1.12, 1.56, x + (broad.b - .5) * .5);
+        c = mix(c, vec3(.55, .62, .68), uSnow * max(drift, smoothstep(.62, .3, track + .35 * broad.g) * .06));
+        c = mix(c, vec3(.36, .23, .14), uSand * drift * .8);
 
-  update(t) {
-    this.uT.value = t;
-    tint();
-    const P = this.pos, C = this.col;
-    const colorsDirty = path.baseIndex !== this.lastBase;
-    this.lastBase = path.baseIndex;
-    let v = 0;
+        vec3 heads = beam(at, uCar, 1.) + beam(at, uHunt, 1.);
+        // strips on the tunnel ceiling
+        vec3 light = uAmb * .62 + uSunCol * .16 + lampLight(at) * 1.25;
+        light = mix(light, vec3(1., .82, .6) * (.5 + .35 * smoothstep(1.4, .0, abs(fract(at.y / 4.) - .5) * 4.)), vRoad.z);
+        light += heads + uFlash * vec3(.5, .6, .8);
+        vec3 col = c * light;
+        // cat's eyes answer the headlights
+        vec2 eye = vec2((x - .335) * ${ROADW}., (fract(at.y / 8.) - .68) * 8. * ${SEG_R}.);
+        col += vec3(1., .85, .5) * smoothstep(34., 12., length(eye * vec2(1., .45))) * dot(heads, vec3(.7)) * 2.;
 
-    // per-row edge positions, computed once per row then reused by each strip
-    for (let s = 0; s < STRIPS.length; s++) {
-      const st = STRIPS[s];
-      for (let i = 0; i < QUADS; i++) {
-        const j = i + 1;
-        const h0 = path.heading[i], h1 = path.heading[j];
-        const nx0 = -Math.cos(h0), nz0 = Math.sin(h0);   // road "right", see path.js
-        const nx1 = -Math.cos(h1), nz1 = Math.sin(h1);
-        // near-left (a,i) near-right (b,i) far-right (b,j) far-left (a,j)
-        const ax0 = path.x[i] + nx0 * st.a.lat * ROADW, az0 = path.z[i] + nz0 * st.a.lat * ROADW, ay0 = path.y[i] + st.a.up;
-        const bx0 = path.x[i] + nx0 * st.b.lat * ROADW, bz0 = path.z[i] + nz0 * st.b.lat * ROADW, by0 = path.y[i] + st.b.up;
-        const ax1 = path.x[j] + nx1 * st.a.lat * ROADW, az1 = path.z[j] + nz1 * st.a.lat * ROADW, ay1 = path.y[j] + st.a.up;
-        const bx1 = path.x[j] + nx1 * st.b.lat * ROADW, bz1 = path.z[j] + nz1 * st.b.lat * ROADW, by1 = path.y[j] + st.b.up;
-        let o = v * 3;
-        // tri 1: a0 b0 b1
-        P[o++] = ax0; P[o++] = ay0; P[o++] = az0;
-        P[o++] = bx0; P[o++] = by0; P[o++] = bz0;
-        P[o++] = bx1; P[o++] = by1; P[o++] = bz1;
-        // tri 2: a0 b1 a1
-        P[o++] = ax0; P[o++] = ay0; P[o++] = az0;
-        P[o++] = bx1; P[o++] = by1; P[o++] = bz1;
-        P[o++] = ax1; P[o++] = ay1; P[o++] = az1;
-
-        if (colorsDirty) {
-          const alt = altOf(path.segIndex[i]);
-          const cEdgeA = st.color(alt, true), cEdgeB = st.color(alt, false);
-          let c = v * 3;
-          // slab sides shade their two edges differently; flat strips ignore the flag
-          for (let k = 0; k < 6; k++) {
-            const cc = (k === 0 || k === 3 || k === 5) ? cEdgeA : cEdgeB; // vertices on edge "a"
-            C[c++] = cc.r; C[c++] = cc.g; C[c++] = cc.b;
+        /* water: a film everywhere, puddles in the low spots */
+        float wet = uWet * (1. - vRoad.z * .7);
+        float puddle = smoothstep(.62 - .22 * wet, .72 - .16 * wet, broad.g * .6 + broad.b * .4 + track * .06) * smoothstep(.1, .8, wet);
+        float film = clamp(wet * (.45 + .4 * track) * (.6 + .8 * fine.b) + puddle, 0., 1.);
+        vec2 rip = (fine.ag - .5) * (1. - puddle * .75);
+        if (uRain > .01) {                                    // rings where drops land
+          vec2 q = vec2(at.x * 7., at.y * 1.9); vec2 id = floor(q); float ph = fract(sin(dot(id, vec2(12.98, 78.2))) * 43758.5);
+          float age = fract(uT * 1.6 + ph); vec2 o = fract(q) - .5 - (vec2(ph, fract(ph * 7.)) - .5) * .5;
+          rip += normalize(o + .001) * sin((length(o) - age * .4) * 50.) * smoothstep(.08, .0, abs(length(o) - age * .4)) * (1. - age) * uRain * near * 1.2;
+        }
+        float fres = pow(1. - clamp(V.y, 0., 1.), 4.);
+        float shine = film * (.05 + .95 * fres);
+        vec3 env = uLow * .55 + uFog * .25;
+        if (uMirrorOn > .5) {
+          vec2 uv = vMir.xy / vMir.w * .5 + .5;
+          float far = smoothstep(90000., 30000., vDepth);
+          vec3 m = vec3(0.);
+          // rough water smears lights up and down, hardly sideways
+          for (int i = 0; i < 5; i++) {
+            vec2 u = uv + vec2(rip.x * .012, rip.y * .03 + (float(i) - 2.) * .011 * (1.15 - puddle)) ;
+            m += texture2D(uMirror, vec2(u.x, 1. - u.y)).rgb;
           }
+          env = mix(env, m / 5., far);
         }
-        if (colorsDirty) {
-          const s0 = path.segIndex[i], la = st.a.lat, lb = st.b.lat;
-          let k = v * 2; const R = this.ruv;
-          R[k++] = la; R[k++] = s0; R[k++] = lb; R[k++] = s0; R[k++] = lb; R[k++] = s0 + 1;
-          R[k++] = la; R[k++] = s0; R[k++] = lb; R[k++] = s0 + 1; R[k++] = la; R[k++] = s0 + 1;
+        env = mix(env, vec3(.5, .4, .3) * .5, vRoad.z * .6);
+        col = mix(col * (1. - .35 * film), env, clamp(shine, 0., .92));
+        // the sun on the road
+        vec3 H = normalize(V + uSunDir); float spec = pow(clamp(normalize(H + vec3(rip.x, 0., rip.y) * .25).y, 0., 1.), mix(60., 260., film));
+        col += uSunCol * spec * (.12 + 1.6 * film) * (1. - vRoad.z);
+        gl_FragColor = vec4(col, 1.);
+        ${FINISH}
+      }`));
+    this.surface.mesh.renderOrder = 1;
+    scene.add(this.surface.mesh);
+
+    /* sun shadows on top of the finished surface */
+    this.shade = new THREE.Mesh(this.surface.mesh.geometry, new THREE.ShadowMaterial({ opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
+    this.shade.receiveShadow = true;
+    this.shade.frustumCulled = false; this.shade.renderOrder = 1.5; this.shade.layers.set(1);
+    // the road rebuilds only positions, and it is flat enough to call straight up its normal
+    const up = new Float32Array(ROWS * 3 * 3); for (let i = 1; i < up.length; i += 3) up[i] = 1;
+    this.surface.mesh.geometry.setAttribute('normal', new THREE.BufferAttribute(up, 3));
+    scene.add(this.shade);
+
+    /* concrete barriers with a line of light along the top; `x` runs up the inside and over */
+    const wallMat = make(`
+      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uEdge; uniform float uSnow, uCity;
+      void main(){
+        // u: 0 foot, 1 top inside, 2 top outside, 3 outer foot; the right-hand wall counts from 10
+        float side = vRoad.x > 5. ? 1. : -1., u = vRoad.x - 5. - 5. * side, s = vRoad.y;
+        vec2 at = vec2(side * 1.5, s);
+        vec4 n = texture2D(uNoise, vec2(s / 4., u * .35));
+        vec3 c = vec3(.34, .33, .33) * (.6 + .6 * n.g) * (.55 + .45 * smoothstep(0., .5, u));
+        c *= 1. - .55 * smoothstep(.02, .0, abs(fract(s / 3.) - .5) - .001);        // joints between the blocks
+        c = mix(c, vec3(.06), smoothstep(.5, .8, texture2D(uNoise, vec2(s / 24., u * .7)).b) * step(u, 1.) * smoothstep(.5, .2, abs(u - .4)) * .5);   // tyre marks
+        c = mix(c, vec3(.7, .76, .8), uSnow * smoothstep(.9, 1.1, u) * step(u, 2.));
+        vec3 l = uAmb * .7 + lampLight(at) * .9 + beam(vec2(mix(uCar.x, at.x, .45), s), uCar, 1.) * .55 + uFlash * vec3(.4, .5, .7);
+        l = mix(l, vec3(.55, .45, .33), vRoad.z);
+        vec3 col = c * l;
+        float led = smoothstep(.05, .02, abs(u - .86)) * step(u, 1.);
+        float shimmer = .8 + .2 * sin(s * .5236 - uT * 5.);
+        col = mix(col, uEdge * 1.7 * shimmer, led);
+        col += uEdge * .18 * smoothstep(.55, .0, abs(u - .86)) * step(u, 1.);
+        gl_FragColor = vec4(col, 1.);
+        ${FINISH}
+      }`);
+    this.walls = [-1, 1].map((s) => new Ribbon([[WALL, ROAD_TOP], [WALL + 0.012, ROAD_TOP + WALL_H], [WALL + 0.075, ROAD_TOP + WALL_H], [WALL + 0.1, 0]].map(([lat, up], u) => [s * lat, up, u + 5 + 5 * s]), wallMat));
+    for (const w of this.walls) { w.mesh.layers.set(0); scene.add(w.mesh); }
+
+    /* ground: pavement, sand, snow or sea */
+    const land = make(`
+      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uGround, uLow, uWin, uEdge; uniform float uSnow, uSand, uSea, uCity, uWet, uMirrorOn; uniform sampler2D uMirror;
+      void main(){
+        vec2 at = vRoad.xy; float x = abs(at.x);
+        vec3 V = normalize(cameraPosition - vW);
+        vec4 a = texture2D(uNoise, vec2(at.x * .9, at.y / 4.)), b = texture2D(uNoise, vec2(at.x * .06, at.y / 24.));
+        vec3 pave = uGround * (.7 + .6 * a.g);
+        float slab = max(step(.97, fract(at.x * 3.)), step(.96, fract(at.y)));
+        pave = mix(pave, uGround * 2.1 * (.8 + .4 * a.r) * (1. - .35 * slab), smoothstep(2.75, 2.7, x));
+        vec3 sand = uGround * (.55 + .9 * b.g) * (.85 + .3 * sin(at.x * 34. + b.b * 22. + a.g * 3.) * exp(-vDepth / 16000.));
+        vec3 snow = uGround * (.62 + .6 * b.g) + step(.985, a.r) * .4 * exp(-vDepth / 9000.);
+        vec3 c = mix(mix(pave, sand, max(uSand, uSea * .6)), snow, uSnow);
+        vec3 l = uAmb * .75 + uSunCol * .3 + lampLight(vec2(at.x * .85, at.y)) * smoothstep(4.5, 1.6, x) + uFlash * vec3(.5, .6, .8);
+        l += uWin * uCity * .22 * smoothstep(5.5, 2.5, x);
+        vec3 col = c * l;
+        float film = uWet * uCity * (.35 + .5 * smoothstep(.45, .65, b.g));
+        col = mix(col, uLow * .5 + uWin * .08, clamp(film * pow(1. - clamp(V.y, 0., 1.), 3.), 0., .7));
+        // the sea: swell, the sky at a glancing angle, the sun's road
+        float shore = 3.4 + .5 * b.b + .12 * sin(uT * .7 + at.y * .26);
+        float sea = uSea * smoothstep(shore, shore + .15, x);
+        if (sea > .001) {
+          vec2 p = vec2(at.x * .2, at.y * .055);          // seconds of swell, fixed to the coast
+          p.y = at.y / 24.;
+          vec4 w1 = texture2D(uNoise, p + uT * vec2(.006, .004)), w2 = texture2D(uNoise, p * 3.1 - uT * vec2(.009, -.007));
+          vec3 N = normalize(vec3((w1.a + w2.g - 1.) * .3, 1., (w1.g + w2.a - 1.) * .3));
+          float fr = pow(1. - clamp(dot(N, V), 0., 1.), 4.);
+          vec3 water = mix(uGround * .5, uFog * .85 + uLow * .1, clamp(.06 + fr * .9, 0., 1.)) * (.7 + .6 * w2.g);
+          water += uSunCol * pow(clamp(dot(N, normalize(V + uSunDir)), 0., 1.), 90.) * 1.5;
+          float foam = smoothstep(.22, .0, abs(x - shore - .1 - .1 * w1.g)) * smoothstep(.35, .6, w2.g);
+          col = mix(col, water + foam * (uAmb * .6 + .04), sea);
         }
-        v += 6;
-      }
-    }
-    this.mesh.geometry.attributes.position.needsUpdate = true;
-    if (colorsDirty) this.mesh.geometry.attributes.color.needsUpdate = this.mesh.geometry.attributes.aRoad.needsUpdate = true;
-
-    /* ground */
-    const GP = this.gpos, GU = this.guv;
-    const GRID = 2;            // grid cell = 2 segments along the road
-    const LATCELL = ROADW;     // and one road half-width across
-    let g = 0, u = 0;
-    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
-      const inner = sideIdx === 0 ? -1.42 : 1.42;
-      const outer = sideIdx === 0 ? -22 : 22;
-      for (let i = 0; i < QUADS; i++) {
-        const j = i + 1;
-        const h0 = path.heading[i], h1 = path.heading[j];
-        const nx0 = -Math.cos(h0), nz0 = Math.sin(h0), nx1 = -Math.cos(h1), nz1 = Math.sin(h1);
-        const y0 = path.y[i] - 2, y1 = path.y[j] - 2;
-        const s0 = path.segIndex[i], s1 = s0 + 1;   // unwrapped for a seamless v
-        const v0 = s0 / GRID, v1 = s1 / GRID;
-        const ax0 = path.x[i] + nx0 * inner * ROADW, az0 = path.z[i] + nz0 * inner * ROADW;
-        const bx0 = path.x[i] + nx0 * outer * ROADW, bz0 = path.z[i] + nz0 * outer * ROADW;
-        const ax1 = path.x[j] + nx1 * inner * ROADW, az1 = path.z[j] + nz1 * inner * ROADW;
-        const bx1 = path.x[j] + nx1 * outer * ROADW, bz1 = path.z[j] + nz1 * outer * ROADW;
-        const ua = inner * ROADW / LATCELL, ub = outer * ROADW / LATCELL;
-        GP[g++] = ax0; GP[g++] = y0; GP[g++] = az0; GU[u++] = ua; GU[u++] = v0;
-        GP[g++] = bx0; GP[g++] = y0; GP[g++] = bz0; GU[u++] = ub; GU[u++] = v0;
-        GP[g++] = bx1; GP[g++] = y1; GP[g++] = bz1; GU[u++] = ub; GU[u++] = v1;
-        GP[g++] = ax0; GP[g++] = y0; GP[g++] = az0; GU[u++] = ua; GU[u++] = v0;
-        GP[g++] = bx1; GP[g++] = y1; GP[g++] = bz1; GU[u++] = ub; GU[u++] = v1;
-        GP[g++] = ax1; GP[g++] = y1; GP[g++] = az1; GU[u++] = ua; GU[u++] = v1;
-      }
-    }
-    this.ground.geometry.attributes.position.needsUpdate = true;
-    this.ground.geometry.attributes.uv.needsUpdate = true;
+        gl_FragColor = vec4(col, 1.);
+        ${FINISH}
+      }`);
+    this.ground = [-1, 1].map((s) => new Ribbon([[s * (WALL + 0.09), 0], [s * 3, 0], [s * 7, 0], [s * 30, 0]], land));
+    for (const g of this.ground) scene.add(g.mesh);
+    this.inside = new Float32Array(ROWS);
   }
-}
 
-/** r: fine asphalt speckle; g: soft blotches that become puddles. Tiles. */
-function makeGrainTexture() {
-  const S = 256, px = new Uint8Array(S * S * 4);
-  const wave = Array.from({ length: 14 }, () => [(1 + Math.random() * 5) | 0, ((Math.random() * 11) | 0) - 5, Math.random() * 6.28]);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    let b = 0;
-    for (const [a, c, ph] of wave) b += Math.sin(((a * x + c * y) / S) * Math.PI * 2 + ph);
-    const i = (y * S + x) * 4;
-    px[i] = 128 + (Math.random() - 0.5) * 150 + b * 3;
-    px[i + 1] = 128 + b * 16;
-    px[i + 3] = 255;
+  /** car, hunt: {lat, row, on} of what has its headlights on; mirror: reflection texture or null */
+  update({ car, hunt, mirror, plane, rain, lamps }) {
+    const u = this.uniforms, s0 = path.segIndex[0];
+    for (let i = 0; i < ROWS; i++) this.inside[i] = track.segments[path.segIndex[i]].tunnel ? 1 : 0;
+    u.uWet.value = pal.wet; u.uRain.value = rain; u.uSnow.value = pal.snow; u.uSand.value = pal.sand; u.uSea.value = pal.sea; u.uCity.value = pal.city;
+    u.uCar.value.set(car.lat, s0 + car.row, car.on, 0);
+    u.uHunt.value.set(hunt?.lat ?? 0, s0 + (hunt?.row ?? 0), hunt?.on ?? 0, 0);
+    u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? 1 : 0;
+    u.uPlane.value = plane; u.uLampsOn.value = lamps;
+    this.surface.update(this.inside);
+    for (const r of [...this.walls, ...this.ground]) r.update(this.inside);
   }
-  const tex = new THREE.DataTexture(px, S, S);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true; tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/** Grid line mask: white lines on black, tiled by UV. */
-function makeGridTexture() {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = S; c.height = S;
-  const x = c.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, S, S);
-  x.strokeStyle = '#fff';
-  x.lineWidth = 5;
-  x.beginPath();
-  x.moveTo(0, 2.5); x.lineTo(S, 2.5);
-  x.moveTo(2.5, 0); x.lineTo(2.5, S);
-  x.stroke();
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  return tex;
 }

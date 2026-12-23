@@ -13,7 +13,7 @@ mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: ['--use-angle=' + (process.env.ANGLE ?? 'd3d11'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
 const errors = [];

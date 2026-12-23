@@ -1,27 +1,38 @@
-// Draw-call / triangle budget check for one racing frame.
-// Usage: node tests/e2e/perf.mjs   (server on BASE_URL)
+// Frame time and draw-call budget while racing, per quality setting and city.
+// Usage: node tests/e2e/perf.mjs   (server on BASE_URL; needs a real GPU to mean anything)
 
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:8950';
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-frame-rate-limit', '--disable-gpu-vsync'],
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-page.on('pageerror', (e) => console.error('PAGE ERROR', String(e)));
-await page.goto(BASE, { waitUntil: 'networkidle' });
-await page.waitForFunction(() => window.__vr);
-await page.click('#btnPlay');
-await page.evaluate(() => { window.__vr.G.countT = 0.01; });
-await page.waitForTimeout(3000);
-const info = await page.evaluate(async () => {
-  const r = window.__vr.renderer.renderer;
-  r.info.autoReset = false; r.info.reset();
-  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-  const out = { quality: window.__vr.renderer.qualityKey, calls: r.info.render.calls, triangles: r.info.render.triangles, points: r.info.render.points, programs: r.info.programs.length };
-  r.info.autoReset = true;
-  return out;
-});
-console.log(JSON.stringify(info));
+for (const quality of ['tinggi', 'sedang', 'rendah']) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  page.on('pageerror', (e) => { console.error('PAGE ERROR', String(e)); process.exitCode = 1; });
+  await page.addInitScript((q) => localStorage.setItem('vr_quality', q), quality);
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__vr);
+  for (const city of [0, 2, 4]) {
+    const info = await page.evaluate(async (from) => {
+      const { G, save, newGame, renderer: { renderer: r } } = window.__vr;
+      const frame = () => new Promise((res) => requestAnimationFrame(res));
+      save.zone = 5; G.from = from; newGame(); G.countT = 0.01;
+      for (let t = performance.now(); performance.now() - t < 2500;) await frame();
+      const gl = r.getContext(), px = new Uint8Array(4), ms = [];
+      for (let i = 0; i < 120; i++) {
+        const t = performance.now(); await frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);      // wait for the GPU
+        ms.push(performance.now() - t); G.graceT = 1;
+      }
+      r.info.autoReset = false; r.info.reset(); await frame(); await frame();
+      const out = { calls: r.info.render.calls >> 1, triangles: r.info.render.triangles >> 1 };
+      r.info.autoReset = true;
+      ms.sort((a, b) => a - b);
+      return { ...out, ms: +ms[60].toFixed(1), worst: +ms[117].toFixed(1) };
+    }, city);
+    console.log(quality, 'city', city, JSON.stringify(info));
+  }
+  await page.close();
+}
 await browser.close();

@@ -1,85 +1,63 @@
 // The 3D world: owns every render piece and, once per frame, reads the game
-// state and poses them — road, backdrop, city, props, traffic, the player car,
-// and the chase camera.
+// state and poses them: road, backdrop, city, props, traffic, the hunter, the
+// player's car, and the cameras.
 
 import * as THREE from 'three';
-import { ROADW, SEGLEN, SEG_R, ROAD_ROWS, CAM, CAR, COL, FOG, clamp, rnd } from '../config.js';
+import { ROADW, SEGLEN, SEG_R, ROAD_ROWS, CAM, CAR, KINDS, UNITS_PER_M, clamp, rnd } from '../config.js';
 import { track } from '../track.js';
 import { path, rebuildPath, sample, rowForDz } from './path.js';
-import { Road } from './road.js';
+import { Road, ROAD_TOP } from './road.js';
 import { Sky } from './sky.js';
 import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
-import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat, envRoll, wearCar, loadCar } from './vehicles.js';
+import { makePlayerCar, wearCar, loadCar, Fleet, Glows, Surroundings, sweepBy, tailMat, brakeMat } from './vehicles.js';
 import { Smoke, SkidMarks } from './tyres.js';
 import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
+import { shared, softDot } from './geo.js';
 import { zoneOf } from '../levels.js';
 import { CARS } from '../cars.js';
 import { G, ST, wrapDz } from '../game.js';
 
-const ROAD_TOP = 42;   // slab thickness, see road.js
 // how far up the road the car sits on the title screen: clear of the tagline
 // on wide screens, above the taller dashboard on phones
-const menuRows = (aspect) => (aspect > 1 ? 2.4 : 10);
+const menuRows = (aspect) => (aspect > 1 ? 0.6 : 5);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
-const visOffsetRows = (otherLength) => ((CAR.length + otherLength) / 2 - 1.4 * SEG_R) / SEG_R;
-const VIS_OFFSET = { car: visOffsetRows(CAR.length), truck: visOffsetRows(CAR.truckLength) };
+const visOffset = (kind) => ((CAR.length + KINDS[kind].len) / 2 - 1.4 * SEG_R) / SEG_R;
 
-/* ---------- 3D particles: nitro trail + off-road dust ---------- */
+/* ---------- 3D particles: nitro trail, crash sparks, dust ---------- */
 class Trail {
   constructor(scene, n) {
     this.n = n;
-    this.pos = new Float32Array(n * 3);
+    this.pos = new Float32Array(n * 3).fill(-1e6);
     this.col = new Float32Array(n * 3);
     this.vel = new Float32Array(n * 3);
     this.life = new Float32Array(n);
-    this.maxLife = new Float32Array(n);
     this.next = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: 240, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false,
-      blending: THREE.AdditiveBlending, map: softDot(), sizeAttenuation: true, fog: true, toneMapped: false,
-    }));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 260, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: softDot() }));
     this.points.frustumCulled = false;
     scene.add(this.points);
-    for (let i = 0; i < n; i++) this.pos[i * 3 + 1] = -1e6;
   }
   emit(x, y, z, vx, vy, vz, r, g, b, life) {
     const i = this.next; this.next = (this.next + 1) % this.n;
-    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
-    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
-    this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
-    this.life[i] = life; this.maxLife[i] = life;
+    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3); this.col.set([r, g, b], i * 3);
+    this.life[i] = life;
   }
   update(dt) {
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] <= 0) continue;
       this.life[i] -= dt;
       if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -1e6; continue; }
-      this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
-      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      const f = this.life[i] / this.maxLife[i];
-      this.col[i * 3] *= 0.9 + f * 0.1; this.col[i * 3 + 1] *= 0.9 + f * 0.1; this.col[i * 3 + 2] *= 0.9 + f * 0.1;
+      for (let k = 0; k < 3; k++) { this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt; this.col[i * 3 + k] *= Math.exp(-dt * 5); }
     }
-    this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.geometry.attributes.color.needsUpdate = true;
+    this.points.geometry.attributes.position.needsUpdate = this.points.geometry.attributes.color.needsUpdate = true;
   }
-}
-function softDot() {
-  const S = 64;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g; x.fillRect(0, 0, S, S);
-  return new THREE.CanvasTexture(c);
 }
 
 /** Damped spring; `kick` its velocity for a jolt. */
@@ -94,29 +72,21 @@ class Spring {
 
 /* ---------- world ---------- */
 export class World {
-  constructor(scene, camera, quality) {
-    this.scene = scene;
-    this.camera = camera;
-    this.warp = 0;          // nitro smear strength, read by main.js
-    this.camBack = CAM.back;
-    this.wasCrashed = false;
-    this.viewH = innerHeight;   // drawing-buffer height, set by main.js
-    this.quality = quality;
+  constructor(R, quality) {
+    const { scene, camera } = R;
+    Object.assign(this, { R, scene, camera, quality, warp: 0, wet: 0, plane: ROAD_TOP, mirrorOn: false, showroom: false });
+    scene.fog = new THREE.Fog(0, shared.uFogRange.value.x, shared.uFogRange.value.y);
+    shared.uFog.value = scene.fog.color;
 
-    scene.fog = new THREE.Fog(COL.fog, FOG.near, FOG.far);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x0a0a0e, 1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    const cam = this.sun.shadow.camera;
+    cam.left = -9000; cam.right = 9000; cam.top = 26000; cam.bottom = -9000; cam.near = 100; cam.far = 90000;
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 40;
+    this.fill = new THREE.DirectionalLight(0xffffff, 1);          // street light from behind and above: the side the camera sees
+    scene.add(this.hemi, this.sun, this.sun.target, this.fill, this.fill.target);
 
-    // Key light from the sun ahead (high, off to the left) so roofs and
-    // flanks catch warm light; a cool fill from behind keeps the rear faces —
-    // the ones the camera mostly sees — from going flat.
-    const hemi = new THREE.HemisphereLight(0xd04ab0, 0x120722, 0.9);
-    const sun = new THREE.DirectionalLight(0xffb377, 1.7);
-    sun.position.set(-0.55, 0.9, 0.7).multiplyScalar(10000);
-    const rim = new THREE.DirectionalLight(0x5ad8ff, 1.0);
-    rim.position.set(0.45, 0.35, -1).multiplyScalar(10000);
-    const amb = new THREE.AmbientLight(0x4a2a6a, 0.35);
-    scene.add(hemi, sun, rim, amb);
-    this.sun = sun; this.rim = rim; this.hemi = hemi;
-
+    this.glows = new Glows(scene);
     this.road = new Road(scene);
     this.sky = new Sky(scene, quality);
     this.items = new Items(scene);
@@ -124,261 +94,319 @@ export class World {
     this.city = new City(scene, quality);
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
-    this.trail = quality.particles ? new Trail(scene, 260) : null;
-
+    this.around = new Surroundings(R.renderer, scene);
+    this.trail = quality.particles ? new Trail(scene, 300) : null;
     this.smoke = new Smoke(scene, quality.particles ? 90 : 36);
     this.skids = new SkidMarks(scene, 70);
+    this.fleet = new Fleet(scene);
+    this.player = makePlayerCar();
+    scene.add(this.player);
+
     this.pitch = new Spring(150, 11);     // suspension: a little loose, so it settles after a jolt
     this.lean = new Spring(130, 10);
     this.heave = new Spring(210, 12);
     this.surge = new Spring(60, 13);      // the camera being left behind and catching up
-    this.lastVx = 0;
-    this.lastSlope = 0;
+    this.lastVx = this.lastSlope = 0;
+    this.camBack = CAM.back; this.camLat = 0; this.fov = CAM.fov; this.roll = 0; this.rolled = 0;
+    this.inside = 0; this.zone = null; this.envT = 0; this.hunterDip = 0;
+    this._v = new THREE.Vector3(); this._target = new THREE.Vector3(); this._pos = new THREE.Vector3();
+    this.setQuality(quality);
+  }
 
-    this.player = makePlayerCar();
-    scene.add(this.player);
+  setQuality(q) {
+    this.quality = q;
+    this.sun.castShadow = q.shadow > 0;
+    this.glows.strength.value = q.bloom ? 1 : 0.4;          // without the HDR frame overlapping glows clip to white
+    this.road.shade.visible = q.shadow > 0;
+    if (q.shadow && this.sun.shadow.mapSize.x !== q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+  }
 
-    // traffic: one slot per possible car, each holding both body styles
-    this.traffic = [];
-    for (let i = 0; i < 34; i++) {
-      const car = makeTrafficCar(0xffffff), truck = makeTruck(0xffffff);
-      car.visible = truck.visible = false;
-      // parts never move inside a car, and idle cars leave the scene entirely:
-      // three.js would otherwise recompute hundreds of matrices a frame
-      for (const o of [car, truck]) for (const part of o.children) { part.updateMatrix(); part.matrixAutoUpdate = false; }
-      this.traffic.push({ car, truck, color: -1 });
+  /** City, weather and light. */
+  light(dt, t) {
+    const zone = zoneOf(G.level), snap = this.zone === null || (G.state !== this.lastState && (G.state === ST.COUNT || G.state === ST.MENU));
+    glidePalette(zone, dt, snap);
+    if (this.zone !== zone || snap) this.envT = 4;
+    this.zone = zone;
+    if (this.envT > 0) {                 // the reflections follow while the sky is changing
+      const before = Math.ceil(this.envT / 0.8);
+      this.envT -= snap ? 4 : dt;
+      if (snap || Math.ceil(this.envT / 0.8) !== before) this.around.render();
     }
-
-    this.camLat = 0;
-    this.camYaw = 0;
-    this.fov = CAM.fov;
-    this.roll = 0;
-    this._v = new THREE.Vector3();
-    this._target = new THREE.Vector3();
-    this._camPos = new THREE.Vector3();
-    this._lastPos = -1;
+    const tunnel = track.segments[path.segIndex[Math.min(path.playerRow | 0, path.segIndex.length - 1)]].tunnel ? 1 : 0;
+    this.inside += (tunnel - this.inside) * Math.min(1, dt * 9);
+    const out = 1 - this.inside;
+    shared.uT.value = t % 1000;
+    this.scene.fog.color.copy(pal.fog);
+    shared.uAmb.value.copy(pal.hemi).lerp(GREY, 0.35).multiplyScalar(0.34);
+    shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5);
+    shared.uSunCol.value.copy(pal.sunB).lerp(pal.sunA, 0.4).multiplyScalar(pal.sunK * 0.5);
+    const yaw = this.sky.sunYaw;
+    shared.uSunDir.value.set(Math.sin(yaw), Math.max(pal.sunY, 0.05) + 0.02, Math.cos(yaw)).normalize();
+    this.hemi.color.copy(pal.hemi); this.hemi.intensity = 0.8 * (0.35 + 0.65 * out) + shared.uFlash.value * 3;
+    this.sun.color.copy(pal.sunB).lerp(pal.sunA, 0.5); this.sun.intensity = pal.sunK * 1.7 * out;
+    this.fill.color.copy(pal.lamp); this.fill.intensity = 0.7 + this.inside * 0.7;
+    this.scene.environmentIntensity = 1.25 * (0.4 + 0.6 * out);
+    this.scene.environmentRotation.y = yaw;
+    this.road.shade.material.opacity = clamp(0.2 + pal.sunK * 0.16, 0, 0.6) * out;
+    this.wet = pal.wet;
   }
 
   update(dt, t) {
     rebuildPath(G.pos);
-    const zone = zoneOf(G.level);
-    glidePalette(zone, dt);
-    this.scene.fog.color.copy(pal.fog);
-    this.hemi.color.copy(pal.hemi);
-    this.road.wet.value += ((zone.weather === 'rain' ? 1 : 0) - this.road.wet.value) * Math.min(1, dt);
-    this.road.update(t);
-    this.props.update(track);
-    this.city.update(t);
-    this.items.update(G, t);
+    const racing = G.state !== ST.MENU;
+    this.light(dt, t);
+    this.glows.begin();
+    this.props.update(track, this.glows);
+    this.city.update();
+    this.items.update(racing ? G : EMPTY, t, this.glows);
+    this.gates.update(G, racing);
+    this.poseTraffic(dt, t, racing);
+    const pp = this.posePlayer(dt, t, racing);
+    this.poseHunter(dt, t, racing);
+    this.fleet.end(); this.glows.end();
+    this.road.update({
+      car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 },
+      hunt: this.hunterLight, mirror: this.R.reflection, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
+    });
+    this.poseCamera(dt, t, racing, pp);
+    this.lastState = G.state;
+  }
 
-    const playing = G.state === ST.COUNT || G.state === ST.PLAY || G.state === ST.CRASH || G.state === ST.PAUSE;
-    const spdPct = clamp(G.speed / 11000, 0, 1);
-
-    /* player car */
-    // on the title screen the car cruises further up the road, so the chosen
-    // paint shows in the gap between the title and the dashboard
-    // (sample() reuses one object; later calls overwrite it, hence the copy)
-    const pp = { ...sample(path.playerRow + (playing ? 0 : menuRows(this.camera.aspect)), playing ? G.playerX : Math.sin(t * 0.7) * 0.3, ROAD_TOP, ROADW) };
-    this.gates.update(G, t, playing);
-    const u = this.player.userData;
-    this.player.visible = true;
-    const { id, color: paint } = CARS[G.car];
-    if (this.carId !== id) { this.carId = id; this.changeCar(id, paint); }
-    const speed = playing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
-    const step = Math.min(dt, 1 / 30);
+  posePlayer(dt, t, racing) {
+    // on the title screen the car cruises further up the road, in the gap
+    // between the title and the dashboard; in the workshop it stands still
+    const row = path.playerRow + (racing || this.showroom ? 0 : menuRows(this.camera.aspect));
+    const lat = racing ? G.playerX : this.showroom ? 0 : Math.sin(t * 0.7) * 0.18;
+    const pp = { ...sample(row, lat, ROAD_TOP, ROADW), lat, row };       // sample() reuses one object, hence the copy
+    pp.ground = pp.y;
+    const u = this.player.userData, car = CARS[G.car];
+    if (this.carId !== car.id) { this.carId = car.id; this.changeCar(car); }
+    const speed = racing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
+    const step = Math.min(dt, 1 / 30), spdPct = clamp(G.speed / 11000, 0, 1);
     if (dt > 0) {
-      const latG = clamp((G.vx - this.lastVx) / dt, -14, 14) * 0.5 + G.vx * 0.9 + G.slip * 3;
+      const latG = racing ? clamp((G.vx - this.lastVx) / dt, -14, 14) * 0.5 + G.vx * 0.9 + G.slip * 3 : 0;
       this.lastVx = G.vx;
-      const seg = track.segments[path.segIndex[path.playerRow | 0]];
-      const slope = seg.y - seg.y0;
+      const seg = track.segments[path.segIndex[path.playerRow | 0]], slope = seg.y - seg.y0;
       if (G.knock) { this.lean.v -= G.knock * 2.6; this.heave.v += 500; G.knock = 0; }
+      if (G.landed) { this.heave.v -= 1500; this.pitch.v += 1.4; G.landed = false; for (let i = 0; i < 8; i++) this.smoke.puff(G.pos + rnd(-300, 300), G.playerX + rnd(-0.3, 0.3), G.speed * 0.7, 0.8); }
       if (G.shifted) this.pitch.v += 0.35;        // lurch between gears
       this.heave.v -= (slope - this.lastSlope) * spdPct * 9;   // light over crests, heavy in dips
       this.lastSlope = slope;
-      const rough = playing && speed > 0 ? (G.offroad ? 34 : 5) * Math.min(1, speed / 5000) : 0;
-      this.pitch.to(clamp(-G.accel * 0.075, -0.075, 0.11), step);
-      this.lean.to(clamp(-latG * 0.038, -0.16, 0.16), step);
+      const rough = racing && speed > 0 && !G.air ? (G.offroad ? 34 : 4) * Math.min(1, speed / 5000) : 0;
+      this.pitch.to(racing ? clamp(-G.accel * 0.075, -0.075, 0.11) : 0, step);
+      this.lean.to(clamp(-latG * 0.034, -0.14, 0.14), step);
       this.heave.to(rnd(-rough, rough) * 3, step);
+      this.rolled += (speed * dt) / UNITS_PER_M;
     }
-    this.player.position.set(pp.x, pp.y, pp.z);
+    sweepBy(this.rolled, pp.heading, this._c = (this._c ?? new THREE.Color()).copy(pal.lamp).multiplyScalar(this.inside > 0.5 ? 1.4 : 1));
+
+    const air = racing && G.air ? G.air : null;
+    this.player.position.set(pp.x, pp.y + (air ? air.y : 0), pp.z);
     // positive slip = tail out to the left while turning right
-    this.player.rotation.set(0, pp.heading - G.steerS * 0.08 - G.vx * 0.045 - G.slip, 0);
-    u.sprung.position.y = clamp(this.heave.x, -45, 90);
+    this.player.rotation.set(air ? clamp(-air.vy / 26000, -0.2, 0.2) : 0, pp.heading - (racing ? G.steerS * 0.08 + G.vx * 0.045 + G.slip : 0), 0, 'YXZ');
+    if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
+    this.wasCrashed = G.state === ST.CRASH;
+    u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = !air || air.y < 700;
+    u.sprung.position.y = clamp(this.heave.x, -45, 90) + (this.hop || 0); this.hop = 0;
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
     const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
     for (const w of u.wheels) {
-      if (!locked) w.spin.rotation.x += Math.min((speed * 3 * dt) / w.r, 0.9) + (w.front ? 0 : G.skid * 0.4);
-      if (w.front) w.hub.rotation.y = -G.steerS * 0.42 + G.slip * 1.15;     // countersteer in a drift
+      if (!locked && !this.showroom) w.spin.rotation.x += Math.min((speed * 3 * dt) / w.r, 0.9) + (w.front ? 0 : G.skid * 0.4);
+      w.hub.rotation.y = !w.front ? 0 : racing ? -G.steerS * 0.42 + G.slip * 1.15 : this.showroom ? -0.35 : 0;     // countersteer in a drift
     }
-    envRoll.x = (envRoll.x + dt * speed * 0.00045) % (Math.PI * 2);
 
-    /* tyres: smoke and marks from the rear wheels */
-    if (G.state !== this.lastState && G.state === ST.COUNT) this.skids.clear();
-    this.lastState = G.state;
-    const yaw = G.wreck && G.state >= ST.CRASH ? G.wreck.yaw : G.slip;
-    for (let k = 0; k < 2; k++) {
-      const lat = G.playerX + (k ? 1 : -1) * 0.246 * Math.cos(yaw) - 0.366 * Math.sin(yaw);
-      const z = G.pos - 269 * Math.cos(yaw) + (k ? -1 : 1) * 180 * Math.sin(yaw);
-      const on = playing && G.state !== ST.PAUSE && Math.abs(lat) < 1.42 ? G.skid : 0;
-      if (dt > 0) this.skids.draw(k, z, lat, on);
-      if (dt > 0 && on > 0.4 && Math.random() < on * dt * 55) this.smoke.puff(z, lat, G.speed * 0.72, on);
-    }
-    this.skids.update();
-    this.smoke.update(dt, this.camera, this.viewH, pal.fog);
+    /* lamps, flames, shield */
+    const fever = G.fever > 0, braking = racing && G.braking, boost = racing && G.boosting;
+    if (u.body) u.body.material[2] = braking ? brakeMat : tailMat;
+    this.player.updateMatrixWorld();
+    const o = { matrix: this.player.matrixWorld }, k = braking ? 1.1 : 0.3;
+    for (const s of [-1, 1]) this.glows.on(o, s * (u.lamp?.x ?? 400), u.lamp?.y ?? 480, (u.lamp?.z ?? u.tail ?? -1300) - 20, braking ? 460 : 260, k, k * 0.07, k * 0.04);
+    const size = boost ? 0.75 + Math.random() * 0.35 : 0;
+    u.flameMat.uniforms.uHot.value.set(fever ? 0xff8a10 : 0x1a7dff).multiplyScalar(1.8);
+    for (const f of u.flames) { f.visible = boost; f.scale.set(1, size || 1, 1); if (boost) this.glows.on(o, f.position.x, 240, f.position.z - 260, 900, ...(fever ? [1.1, 0.5, 0.1] : [0.2, 0.55, 1.2])); }
+    u.shell.visible = racing && (G.shield || fever) && G.state !== ST.OVER;
+    u.shell.material.uniforms.uColor.value.set(fever ? 0xffa31a : 0x4fe3ff);
 
-    if (G.state === ST.CRASH || (G.state === ST.OVER && G.wreck)) {
-      // momentum carries on: game.js spins the wreck, here it also hops and rocks
-      const since = 1.7 - Math.max(G.crashT, 0);
-      this.player.rotation.y = pp.heading + G.wreck.yaw;
-      const hop = since / 0.75;
-      if (hop < 1) { u.sprung.position.y += Math.sin(hop * Math.PI) * CAR.height * 0.45; u.sprung.rotation.x -= Math.sin(hop * Math.PI) * 0.2; }
-      if (!this.wasCrashed && G.state === ST.CRASH) {
-        this.pitch.v += 3.2; this.lean.v += rnd(-3, 3);
-        for (let i = 0; i < 16; i++) this.smoke.puff(G.pos + 300, G.playerX + rnd(-0.2, 0.2), G.speed * rnd(0.4, 1.1), 1);
-        if (this.trail) for (let i = 0; i < 90; i++) {
-          const a = rnd(0, 6.28), v = rnd(800, 5200), hot = Math.random();
-          this.trail.emit(pp.x, pp.y + CAR.height * 0.6, pp.z + CAR.length * 0.4,
-            Math.cos(a) * v, rnd(300, 5200), Math.sin(a) * v, 2.4, 0.5 + hot * 1.3, hot * 0.4, rnd(0.4, 1.1));
-        }
-      }
-    }
-    this.wasCrashed = G.state === ST.CRASH;
-    const fever = G.fever > 0;
-    const flameScale = G.boosting ? 0.9 + Math.random() * 0.35 : 0.001;
-    for (const f of u.flames) f.scale.set(1, flameScale, 1);
-    u.shell.visible = G.shield || fever;
-    u.shell.material.color.set(fever ? 0xffb000 : COL.cyan);
-    u.shell.material.opacity = fever ? 0.4 + 0.15 * Math.sin(t * 24) : 0.16;
-    u.glow.material.color.set(fever ? 0xffb000 : paint);
-    u.shell.rotation.y = t * 0.8;
-    u.body.material[2] = G.braking ? brakeMat : tailMatPlayer;
-    u.glow.material.opacity = 0.75 + 0.25 * Math.sin(t * 9);
-
-    /* 3D particles */
+    this.tyres(dt, t, racing);
     if (this.trail) {
-      if (G.boosting && G.state === ST.PLAY) {
+      if (boost && G.state === ST.PLAY && dt > 0) for (const s of [-1, 1]) {
+        this._v.set(s * 300, 230, (u.tail ?? -1300) - 300).applyMatrix4(this.player.matrixWorld);
         const h = pp.heading;
-        const bx = -Math.sin(h), bz = -Math.cos(h);   // backwards along the road
-        for (const sx of [-0.26, 0.26]) {
-          const ox = -Math.cos(h) * CAR.width * sx, oz = Math.sin(h) * CAR.width * sx;
-          const cyan = Math.random() < 0.6;
-          this.trail.emit(
-            pp.x + ox + bx * CAR.length * 0.5, pp.y + CAR.height * 0.36, pp.z + oz + bz * CAR.length * 0.5,
-            bx * 9000 + rnd(-300, 300), rnd(-100, 500), bz * 9000 + rnd(-300, 300),
-            ...(fever ? [2.4, cyan ? 1.5 : 0.7, 0.2] : [cyan ? 0.2 : 1, cyan ? 1.9 : 1.6, 2.2]), rnd(0.18, 0.32));
-        }
-      }
-      if (G.offroad && G.state === ST.PLAY && G.speed > 0) {
-        const h = pp.heading;
-        const side = G.playerX > 0 ? 1 : -1;
-        const ox = -Math.cos(h) * CAR.width * 0.5 * side, oz = Math.sin(h) * CAR.width * 0.5 * side;
-        this.trail.emit(pp.x + ox, pp.y + 40, pp.z + oz, rnd(-800, 800), rnd(300, 900), -Math.cos(h) * 3000, 0.55, 0.4, 0.75, rnd(0.3, 0.6));
+        this.trail.emit(this._v.x, this._v.y, this._v.z, -Math.sin(h) * 9000 + rnd(-300, 300), rnd(-100, 500), -Math.cos(h) * 9000 + rnd(-300, 300), ...(fever ? [1.6, 0.8, 0.15] : [0.3, 0.9, 1.7]), rnd(0.18, 0.32));
       }
       this.trail.update(dt);
     }
+    return pp;
+  }
 
-    /* traffic */
-    const cars = G.cars;
-    for (let i = 0; i < this.traffic.length; i++) {
-      const slot = this.traffic[i];
-      const c = cars[i];
-      if (!c || !playing) { slot.car.visible = slot.truck.visible = false; continue; }
-      const dz = wrapDz(c.z);   // game units
-      if (dz < -SEGLEN * 6 || dz > VISIBLE_DZ) { slot.car.visible = slot.truck.visible = false; continue; }
-      const obj = c.truck ? slot.truck : slot.car;
-      (c.truck ? slot.car : slot.truck).visible = false;
-      if (slot.color !== c.color) {
-        slot.color = c.color;
-        for (const o of [slot.car, slot.truck]) {
-          o.userData.body.material[0].color.set(c.color);
-          o.userData.body.material[0].emissive.set(c.color);
-        }
-      }
-      const p = sample(rowForDz(dz) + (c.truck ? VIS_OFFSET.truck : VIS_OFFSET.car), c.x, ROAD_TOP, ROADW);
+  /** Momentum carries on: game.js spins the wreck, here it also hops and throws sparks. */
+  crashed(dt, pp, u) {
+    const total = G.cargo > 0 ? 1.15 : 1.9, since = total - Math.max(G.crashT, 0), hop = since / 0.6;
+    this.player.rotation.y = pp.heading + G.wreck.yaw;
+    if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
+    if (this.wasCrashed || G.state !== ST.CRASH) return;
+    this.pitch.v += 3.2; this.lean.v += rnd(-3, 3);
+    for (let i = 0; i < 16; i++) this.smoke.puff(G.pos + 300, G.playerX + rnd(-0.2, 0.2), G.speed * rnd(0.4, 1.1), 1);
+    if (this.trail) for (let i = 0; i < 110; i++) {
+      const a = rnd(0, 6.28), v = rnd(800, 5200), hot = Math.random();
+      this.trail.emit(pp.x, pp.y + 350, pp.z + CAR.length * 0.4, Math.cos(a) * v, rnd(300, 5200), Math.sin(a) * v, 2.4, 0.6 + hot * 1.3, hot * 0.4, rnd(0.4, 1.1));
+    }
+  }
+
+  /** Smoke and marks from the rear wheels, spray in the wet, dust on the shoulder. */
+  tyres(dt, t, racing) {
+    if (G.state !== this.lastState && G.state === ST.COUNT) this.skids.clear();
+    const yaw = G.wreck && G.state === ST.CRASH ? G.wreck.yaw : G.slip, live = racing && dt > 0 && G.state !== ST.PAUSE;
+    if (live) for (let k = 0; k < 2; k++) {
+      const lat = G.playerX + (k ? 1 : -1) * 0.22 * Math.cos(yaw) - 0.366 * Math.sin(yaw);
+      const z = G.pos - 269 * Math.cos(yaw) + (k ? -1 : 1) * 160 * Math.sin(yaw), on = G.air ? 0 : G.skid;
+      this.skids.draw(k, z, lat, on * (1 - pal.wet * 0.7));
+      if (on > 0.4 && Math.random() < on * dt * 55) this.smoke.puff(z, lat, G.speed * 0.72, on * (1 - pal.wet * 0.5));
+      const spray = Math.max(pal.wet > 0.6 && !this.inside ? 0.34 : 0, G.offroad ? 0.7 : 0) * clamp(G.speed / 9000, 0, 1);
+      if (spray && !G.air && Math.random() < spray * dt * 60) this.smoke.puff(z - 120, lat, G.speed * 0.8, spray * 0.7);
+    }
+    this.skids.update();
+    this.smoke.update(dt, this.camera, this.R.renderer.domElement.height, pal.fog);
+  }
+
+  /** 1, or less for a vehicle standing between the camera and the player's car. */
+  inTheWay(c, back, x, len, halfW, dt) {
+    const blocks = back > 300 && back < this.camBack + len / 2 + 300 && Math.abs(x - G.playerX * 0.86) < halfW + 0.3 && G.state !== ST.OVER;
+    return (c.see = (c.see ?? 1) + ((blocks ? 0.22 : 1) - (c.see ?? 1)) * Math.min(1, dt * 9));
+  }
+
+  poseTraffic(dt, t, racing) {
+    const F = this.fleet, L = this.glows;
+    F.begin();
+    if (!racing) return;
+    for (const c of G.cars) {
+      const dz = wrapDz(c.z);
+      if (dz < -SEGLEN * 44 || dz > VISIBLE_DZ) continue;
+      const p = sample(rowForDz(dz) + visOffset(c.kind), c.x, ROAD_TOP, ROADW), K = KINDS[c.kind];
       const lean = clamp((c.tx - c.x) * 0.6, -0.12, 0.12);
-      obj.position.set(p.x, p.y + Math.sin(t * 17 + c.wobble) * 3, p.z);
-      obj.rotation.set(0, p.heading - lean * 0.8, -lean * 0.5);
-      if (c.fly) {
-        obj.position.y += Math.max(0, c.fly.y);
-        obj.rotation.set(c.fly.t * 5, p.heading + c.fly.spin * c.fly.t, c.fly.spin * c.fly.t * 0.8);
-      } else if (c.oncoming) obj.rotation.y += Math.PI;
-      if (c.wreck) obj.rotation.y += c.wreck.yaw;
-      // traffic has weight too: nose dips under braking
-      c.dip = (c.dip || 0) + ((c.braking ? 0.05 : 0) - (c.dip || 0)) * Math.min(1, dt * 6);
-      if (!c.fly) obj.rotation.x = c.dip;
-      const ud = obj.userData;
-      ud.body.material[2] = c.oncoming ? headMat : c.braking || c.wreck ? brakeMat : tailMat;
-      ud.beam.visible = !!c.oncoming;
-      const turning = c.signal > 0 || Math.abs(c.tx - c.x) > 0.02;
-      const lit = turning && !c.fly && Math.sin(t * 22) > -0.3;
-      ud.blink[0].visible = lit && c.blink < 0;
-      ud.blink[1].visible = lit && c.blink > 0;
-      obj.visible = true;
+      c.dip = (c.dip || 0) + ((c.braking ? 0.035 : 0) - (c.dip || 0)) * Math.min(1, dt * 6);        // nose dips under braking
+      let y = p.y + Math.sin(t * 17 + c.wobble) * 3, rx = c.dip, ry = p.heading - lean * 0.8, rz = -lean * 0.3;
+      if (c.fly) { y += Math.max(0, c.fly.y); rx = c.fly.t * 5; ry += c.fly.spin * c.fly.t; rz = c.fly.spin * c.fly.t * 0.8; }
+      else if (c.oncoming) ry += Math.PI;
+      if (c.wreck) ry += c.wreck.yaw;
+      const blink = !c.fly && (c.signal > 0 || Math.abs(c.tx - c.x) > 0.02 || c.wreck) && Math.sin(t * 22) > -0.3;
+      const left = blink && (c.wreck || c.blink < 0) ? 1 : 0, right = blink && (c.wreck || c.blink > 0) ? 1 : 0, brake = c.braking || c.wreck ? 1 : 0;
+      const o = F.add(c.kind, p.x, y, p.z, rx, ry, rz, c.color, brake, left, right, p.y, this.inTheWay(c, -dz * 3 - visOffset(c.kind) * SEG_R, c.x, K.len, K.halfW, dt));
+      const { tail, head } = F.lamps(c.kind), k = brake ? 1.3 : 0.34;
+      for (const s of [1, -1]) {
+        const on = s > 0 ? left : right;
+        L.on(o, s * tail.x, tail.y, -K.len / 2 - 20, brake ? 560 : 400, ...(on ? [1.5, 0.62, 0.05] : [k, k * 0.06, k * 0.03]));
+        if (c.oncoming) L.on(o, s * head.x, head.y, K.len / 2 + 40, 1500, 1.5, 1.4, 1.2);
+        if (c.kind === 'ramp') L.on(o, s * 640, 1330, K.len * 0.32, 900 * Math.max(0, Math.sin(t * 9 + s)), 1.5, 0.75, 0.05);
+      }
     }
+  }
 
-    for (const { car, truck } of this.traffic) for (const o of [car, truck]) {
-      if (o.visible !== !!o.parent) o.visible ? this.scene.add(o) : this.scene.remove(o);
+  poseHunter(dt, t, racing) {
+    const h = racing ? G.hunt : null;
+    this.hunterLight = null; this.mirrorOn = false;
+    if (!h) return;
+    const row = path.playerRow - h.gap / SEGLEN;
+    this.mirrorOn = h.state !== 'down' && h.gap > -600 && G.state !== ST.OVER;
+    if (row < 1 || row > path.x.length - 2) return;
+    const p = sample(row, h.x, ROAD_TOP, ROADW);
+    const beat = h.flash && Math.sin(t * 30) > 0;
+    const o = this.fleet.add('suv', p.x, p.y, p.z, h.state === 'ram' ? -0.03 : 0, p.heading + h.yaw * (h.state === 'down' ? 1 : -1), 0, 0x050506, h.state === 'drop' ? 1 : 0, 0, 0, p.y, this.inTheWay(h, h.gap * 3, h.x, 2650, 0.28, dt));
+    const L = this.glows, w = h.state === 'down' ? 0 : 1;
+    for (const s of [-1, 1]) {
+      if (w) L.on(o, s * 460, 520, 1360, beat ? 900 : 560, 1.2, beat ? 0.2 : 1.1, beat ? 0.12 : 1);
+      L.on(o, s * 460, 520, -1350, 420, 0.5, 0.03, 0.02);
+      if (w) L.on(o, s * 250, 1010, 100, beat === s > 0 ? 1100 : 300, 1.8, 0.06, 0.05);        // red strobes on the roof
     }
+    if (w && h.gap > 0) this.hunterLight = { lat: h.x, row, on: beat ? 1.5 : 0.8 };
+    if (!w && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos - h.gap, h.x, h.v * 0.8, 1);
+  }
 
-    /* camera */
-    const targetLat = G.playerX * 0.72 - G.slip * 0.22;      // swing out to show the car's flank in a drift
+  poseCamera(dt, t, racing, pp) {
+    const cam = this.camera, spdPct = clamp(G.speed / 11000, 0, 1), step = Math.min(dt, 1 / 30), slow = Math.min(1, dt * 3);
+    const over = G.state === ST.CRASH || G.state === ST.OVER, arriving = G.state === ST.ARRIVE;
+    if (this.showroom) {                 // slowly round the car; the panel covers the right or the lower half
+      const wide = cam.aspect > 1, a = pp.heading + 2.5 + Math.sin(t * 0.25) * 0.9, d = wide ? 5200 : 6800;
+      this._pos.set(pp.x + Math.sin(a) * d, pp.y + 1050, pp.z + Math.cos(a) * d);
+      const side = wide ? 1500 : 0;
+      this._target.set(pp.x + Math.cos(a) * side, pp.y + (wide ? 250 : -1500), pp.z - Math.sin(a) * side);
+      cam.position.copy(this._pos); cam.lookAt(this._target);
+      this.setFov(wide ? 36 : 44, 1);
+      this.warp = 0;
+      this.finishCamera(dt, t, pp, 0, 0);
+      return;
+    }
+    const targetLat = racing ? G.playerX * 0.72 - G.slip * 0.22 : 0;      // swing out to show the car's flank in a drift
     this.camLat += (targetLat - this.camLat) * Math.min(1, dt * CAM.lag);
     // drop back when the nitro kicks in, close in on a wreck
-    const wantBack = CAM.back * (G.state === ST.CRASH || G.state === ST.OVER ? 0.8 : G.boosting && playing ? 1.12 : 1);
-    this.camBack += (wantBack - this.camBack) * Math.min(1, dt * 3);
-    if (dt > 0) this.surge.to(playing ? clamp(G.accel, -1.3, 1.1) : 0, step);
-    const camRow = path.playerRow - (this.camBack + this.surge.x * 620) / SEG_R;
-    const cp = sample(camRow, this.camLat, ROAD_TOP + CAM.height, ROADW);
-    this._camPos.set(cp.x, cp.y, cp.z);
-    const lp = sample(path.playerRow + CAM.lookAhead, G.playerX * 0.35 + G.slip * 0.5, ROAD_TOP + CAM.lookUp - this.surge.x * 90, ROADW);
+    const wantBack = CAM.back * (over ? 0.8 : arriving ? 1.3 : G.boosting && racing ? 1.12 : 1);
+    this.camBack += (wantBack - this.camBack) * slow;
+    this.lift = (this.lift || 0) + ((racing && G.air ? G.air.y * 0.55 : arriving ? 500 : 0) - (this.lift || 0)) * Math.min(1, dt * 7);
+    if (dt > 0) this.surge.to(racing ? clamp(G.accel, -1.3, 1.1) : 0, step);
+    const cp = sample(path.playerRow - (this.camBack + this.surge.x * 620) / SEG_R, this.camLat, ROAD_TOP + CAM.height + this.lift, ROADW);
+    this._pos.set(cp.x, cp.y, cp.z);
+    const lp = sample(path.playerRow + CAM.lookAhead, racing ? G.playerX * 0.35 + G.slip * 0.5 : 0, ROAD_TOP + CAM.lookUp - this.surge.x * 90 + this.lift * 0.5, ROADW);
     this._target.set(lp.x, lp.y, lp.z);
-
     if (G.shake > 0) {
       const s = G.shake * 4;
-      this._camPos.x += rnd(-s, s); this._camPos.y += rnd(-s, s);
+      this._pos.x += rnd(-s, s); this._pos.y += rnd(-s, s);
       this._target.x += rnd(-s, s) * 0.5;
     }
-    this.camera.position.copy(this._camPos);
-    this.camera.lookAt(this._target);
+    cam.position.copy(this._pos);
+    cam.lookAt(this._target);
     // bank into corners and with the steer
-    const wantRoll = -G.steerS * 0.045 + (path.heading[Math.min(path.heading.length - 1, (path.playerRow | 0) + 8)] - pp.heading) * 0.35;
+    const wantRoll = (racing ? -G.steerS * 0.045 : 0) + (path.heading[Math.min(path.heading.length - 1, (path.playerRow | 0) + 8)] - path.heading[path.playerRow | 0]) * 0.35;
     this.roll += (wantRoll - this.roll) * Math.min(1, dt * 5);
-    this.camera.rotateZ(this.roll);
+    cam.rotateZ(this.roll);
 
     // CAM.fov is the vertical fov for a 16:9 screen. Portrait phones keep the
     // same *horizontal* field of view (else the road would fill the whole
     // width), capped so it never turns into a fisheye.
-    const aspect = this.camera.aspect;
     const hFov = 2 * Math.atan(Math.tan((CAM.fov * Math.PI) / 360) * (16 / 9));
-    const baseFov = clamp((2 * Math.atan(Math.tan(hFov / 2) / aspect) * 180) / Math.PI, CAM.fov, 82);
-    const wantFov = baseFov + (G.boosting ? CAM.fovBoost - CAM.fov : 0) + spdPct * 5;
-    this.fov += (wantFov - this.fov) * Math.min(1, dt * 4);
-    if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
-
-    this.camYaw = pp.heading;
-    const rush = G.boosting && playing ? 1 : 0;
+    const base = clamp((2 * Math.atan(Math.tan(hFov / 2) / cam.aspect) * 180) / Math.PI, CAM.fov, 82);
+    const rush = G.boosting && racing ? 1 : 0;
+    this.setFov(base + (rush ? CAM.fovBoost - CAM.fov : 0) + (racing ? spdPct * 5 : 0), Math.min(1, dt * 4));
     this.warp += (rush - this.warp) * Math.min(1, dt * 6);
-    // the menu drifts at the attract-mode speed set in main.js
-    this.atmos.update(dt, this.camera, this.camYaw, zone, playing ? G.speed : 2400, Math.max(rush, spdPct * 0.35));
-    this.sky.update(this.camera.position, this.camYaw, dt, t);
+    this.finishCamera(dt, t, pp, racing ? G.speed : 2400, Math.max(rush, racing ? spdPct * 0.35 : 0));
+  }
+  setFov(want, f) {
+    this.fov += (want - this.fov) * f;
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
+  }
+  /** What hangs on the camera: weather, sky, and the lights that travel along. */
+  finishCamera(dt, t, pp, speed, rush) {
+    const h = path.heading[path.playerRow | 0];
+    this.atmos.update(dt, this.camera, h, this.zone, speed, rush, this.inside);
+    this.sky.update(this.camera.position, h, dt, t, this.zone.weather === 'rain' && this.inside < 0.5);
+    const d = shared.uSunDir.value;
+    this.sun.target.position.set(pp.x, pp.y, pp.z);
+    // shadows from a sun on the horizon would run for ever: light it from a little higher
+    this.sun.position.set(pp.x + d.x * 40000, pp.y + Math.max(d.y, 0.42) * 40000, pp.z + d.z * 40000);
+    this.fill.target.position.copy(this.sun.target.position);
+    this.fill.position.set(pp.x - Math.sin(h) * 20000 + Math.cos(h) * 9000, pp.y + 26000, pp.z - Math.cos(h) * 20000 - Math.sin(h) * 9000);
   }
 
-  async changeCar(id, paint) {
-    const own = this.player.userData.own;
-    let car = own;
-    // a model that fails to load leaves the player in the game's own car
-    if (id !== 'v10') try { car = await loadCar(id); } catch (e) { console.warn('car model', e); }
-    if (this.carId !== id) return;             // another one was picked meanwhile
-    wearCar(this.player, car);
-    car.body.material[0].color.set(paint); car.body.material[0].emissive.set(paint);
+  /** Looking back from above the rear window. */
+  poseRear(cam) {
+    const p = { ...sample(path.playerRow - 1.6, G.playerX * 0.85, ROAD_TOP + 1150, ROADW) };
+    const q = sample(path.playerRow - 22, G.playerX * 0.5, ROAD_TOP - 200, ROADW);
+    cam.position.set(p.x, p.y, p.z);
+    cam.lookAt(q.x, q.y, q.z);
+  }
+
+  async changeCar(car) {
+    let worn;
+    try { worn = await loadCar(car); } catch (e) { console.warn('car model', e); worn = await loadCar(CARS[0]); }
+    if (this.carId === car.id) wearCar(this.player, worn);     // unless another one was picked meanwhile
   }
 
   /** Screen position (0..1) of a point on the track — used by the 2D sparks. */
   project(z, laneX) {
-    const dz = wrapDz(z);
-    const p = sample(rowForDz(dz), laneX, ROAD_TOP + 120, ROADW);
+    const p = sample(rowForDz(wrapDz(z)), laneX, ROAD_TOP + 120, ROADW);
     this._v.set(p.x, p.y, p.z).project(this.camera);
     if (this._v.z > 1) return null;
     return { x: (this._v.x + 1) / 2, y: (1 - this._v.y) / 2 };
   }
 }
+const GREY = new THREE.Color(0x8a8f9c);
+const EMPTY = { coins: [], pickups: [] };

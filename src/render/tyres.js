@@ -7,7 +7,7 @@ import { ROADW, SEGLEN } from '../config.js';
 import { sample, rowForDz } from './path.js';
 import { wrapDz } from '../game.js';
 
-const ROAD_TOP = 42;
+import { ROAD_TOP } from './road.js';
 
 export class Smoke {
   constructor(scene, n) {
@@ -38,12 +38,14 @@ export class Smoke {
         void main(){
           float d = length(gl_PointCoord - .5) * 2.;
           gl_FragColor = vec4(uColor * (1.15 - .4 * gl_PointCoord.y), vA * pow(max(1. - d, 0.), 1.4));
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 4;
+    this.points.layers.set(1);
     scene.add(this.points);
   }
 
@@ -51,13 +53,13 @@ export class Smoke {
   puff(z, lat, vz, strength) {
     this.p[this.next] = {
       z, lat, vz, up: 30, vlat: (Math.random() - 0.5) * 0.35, vup: 260 + Math.random() * 500,
-      life: 1, rate: 1 / (0.45 + Math.random() * 0.5), a: 0.5 * strength, size: 260 + Math.random() * 160,
+      life: 1, rate: 1 / (0.45 + Math.random() * 0.5), a: 0.32 * strength, size: 190 + Math.random() * 130,
     };
     this.next = (this.next + 1) % this.n;
   }
 
   update(dt, camera, viewH, tint) {
-    this.mat.uniforms.uColor.value.setRGB(0.55, 0.55, 0.6).lerp(tint, 0.35);
+    this.mat.uniforms.uColor.value.setRGB(0.55, 0.55, 0.6).lerp(tint, 0.6);
     this.mat.uniforms.uScale.value = viewH / (2 * Math.tan((camera.fov * Math.PI) / 360));
     for (let i = 0; i < this.n; i++) {
       const p = this.p[i];
@@ -67,7 +69,7 @@ export class Smoke {
         p.lat += p.vlat * dt; p.up += p.vup * dt;
       }
       const dz = p.life > 0 ? wrapDz(p.z) : -1e9;
-      if (dz < -SEGLEN * 9) { p.life = 0; this.look[i * 2 + 1] = 0; continue; }
+      if (dz < -SEGLEN * 30) { p.life = 0; this.look[i * 2 + 1] = 0; continue; }
       const s = sample(rowForDz(dz), p.lat, ROAD_TOP + p.up, ROADW);
       this.pos[i * 3] = s.x; this.pos[i * 3 + 1] = s.y; this.pos[i * 3 + 2] = s.z;
       this.look[i * 2] = p.size * (1 + (1 - p.life) * 3.2);
@@ -101,6 +103,7 @@ export class SkidMarks {
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
+    this.mesh.layers.set(1);
     scene.add(this.mesh);
   }
 
@@ -119,7 +122,7 @@ export class SkidMarks {
     for (let i = 0; i < this.n; i++) {
       const q = this.q[i];
       if (!q) { this.pos.fill(0, i * 12, i * 12 + 12); continue; }
-      if (wrapDz(q[1].z) < -SEGLEN * 9) { this.q[i] = null; continue; }
+      if (wrapDz(q[1].z) < -SEGLEN * 30) { this.q[i] = null; continue; }
       for (let e = 0; e < 2; e++) for (let k = 0; k < 2; k++) {
         const v = i * 4 + e * 2 + k;
         const s = sample(rowForDz(wrapDz(q[e].z)), q[e].lat + (k ? HALF : -HALF), ROAD_TOP + 5, ROADW);

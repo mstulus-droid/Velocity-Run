@@ -2,20 +2,34 @@
 // of the current zone to the next, plus rain, snow, embers and speed lines.
 
 import * as THREE from 'three';
-import { clamp, Z_STRETCH } from '../config.js';
-import { ZONES } from '../levels.js';
+import { clamp, Z_STRETCH, SEGLEN, UNITS_PER_M } from '../config.js';
+import { ZONES, zoneOf } from '../levels.js';
+import { path } from './path.js';
+import { G } from '../game.js';
 
-const COLOR_KEYS = Object.keys(ZONES[0]).filter((k) => typeof ZONES[0][k] === 'number' && k !== 'aurora');
+const COLOR_KEYS = ['top', 'mid', 'low', 'fog', 'sunA', 'sunB', 'halo', 'edge', 'lamp', 'ground', 'asphalt', 'far', 'near', 'hemi', 'win'];
+const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city'];
+const SIDES = ['sea', 'sand', 'snow'];          // the ground beside the road; none of them = paved
 
 /** The palette on screen right now; the render pieces read it every frame. */
-export const pal = { aurora: 0 };
+export const pal = {};
 for (const k of COLOR_KEYS) pal[k] = new THREE.Color(ZONES[0][k]);
+for (const k of NUMBERS) pal[k] = ZONES[0][k];
+for (const k of SIDES) pal[k] = 0;
 const goal = new THREE.Color();
 
-export function glidePalette(zone, dt) {
-  const f = 1 - Math.exp(-dt * 1.3);
+/** `snap` jumps straight there: a new run may start in another city. */
+export function glidePalette(zone, dt, snap) {
+  const f = snap ? 1 : 1 - Math.exp(-dt * 1.3);
   for (const k of COLOR_KEYS) pal[k].lerp(goal.set(zone[k]), f);
-  pal.aurora += (zone.aurora - pal.aurora) * f;
+  for (const k of NUMBERS) pal[k] += (zone[k] - pal[k]) * f;
+  for (const k of SIDES) pal[k] += ((zone.side === k ? 1 : 0) - pal[k]) * f;
+}
+
+/** The city a row of the road lies in: past the next gate it is already the next one. */
+export function zoneAtRow(i) {
+  const m = G.distM + ((i - path.playerRow) * SEGLEN) / UNITS_PER_M;
+  return zoneOf(m > G.levelEnd ? G.level + 1 : m < G.levelStart ? Math.max(1, G.level - 1) : G.level);
 }
 
 /* ---------- streaks: a box of short lines that wraps around the camera ---------- */
@@ -55,6 +69,7 @@ class Streaks {
     this.mesh = new THREE.LineSegments(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+    this.mesh.layers.set(1);           // not worth drawing in the reflection
     scene.add(this.mesh);
   }
 
@@ -73,10 +88,9 @@ class Streaks {
 
 // drift (x, y), how long each line smears, brightness, colour
 const WEATHER = {
-  rain: { x: 1500, y: -24000, smear: 0.03, alpha: 0.5, color: 0x9fd0ff },
+  rain: { x: 1500, y: -26000, smear: 0.028, alpha: 0.3, color: 0xb8d4f0 },
   snow: { x: 900, y: -2200, smear: 0.007, alpha: 0.95, color: 0xffffff },
   ember: { x: -1200, y: 2600, smear: 0.012, alpha: 1, color: 0xff8a2a },
-  warp: { x: 0, y: 0, smear: 0.07, alpha: 0.6, color: 0xc9b0ff },
 };
 
 export class Atmos {
@@ -88,7 +102,7 @@ export class Atmos {
     this.gust = 0;
   }
 
-  update(dt, camera, yaw, zone, speed, rush) {
+  update(dt, camera, yaw, zone, speed, rush, inside) {
     // let the old weather die down before the new kind starts
     const settled = this.kind === zone.weather;
     this.level = clamp(this.level + (settled ? dt : -dt) * 0.8, 0, 1);
@@ -97,11 +111,11 @@ export class Atmos {
     const vz = -speed * Z_STRETCH;
     if (w) {
       this.weather.mat.uniforms.uColor.value.set(w.color);
-      this.weather.update(dt, camera, yaw, w.x, w.y, vz, w.smear, w.alpha * this.level);
+      this.weather.update(dt, camera, yaw, w.x, w.y, vz, w.smear, w.alpha * this.level * (1 - inside));
     } else this.weather.mesh.visible = false;
 
     this.gust += (rush - this.gust) * Math.min(1, dt * 5);
-    this.wind.mat.uniforms.uColor.value.copy(pal.lane);
-    this.wind.update(dt, camera, yaw, 0, 0, vz * 1.5, 0.06, this.gust * 0.7);
+    this.wind.mat.uniforms.uColor.value.set(0xbfd8ff);
+    this.wind.update(dt, camera, yaw, 0, 0, vz * 1.5, 0.06, this.gust * 0.3);
   }
 }

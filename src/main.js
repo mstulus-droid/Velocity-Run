@@ -3,12 +3,13 @@
 import { QUALITY, QUALITY_ORDER } from './config.js';
 import { buildTrack, track } from './track.js';
 import { Snd } from './audio.js';
-import { $, applyLang, setLang, I18N, LANG } from './i18n.js';
+import { $, t, applyLang, setLang } from './i18n.js';
 import { initInput, input } from './input.js';
 import * as FX from './fx.js';
-import { showCars } from './ui.js';
+import * as UI from './ui.js';
+import { buyPart, statsOf, save } from './save.js';
 import { CARS } from './cars.js';
-import { G, ST, update, newGame, toMenu, setCar, pauseGame, resumeGame } from './game.js';
+import { G, ST, update, newGame, toMenu, setCar, setFrom, pauseGame, resumeGame } from './game.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 
@@ -29,57 +30,68 @@ const gameCanvas = $('game');
 const fxCanvas = $('fx');
 buildTrack();
 const R = new Renderer(gameCanvas, qualityKey);
-const world = new World(R.scene, R.camera, QUALITY[qualityKey]);
+const world = new World(R, QUALITY[qualityKey]);
 FX.initFx(fxCanvas);
 FX.setProjector((z, x) => world.project(z, x));
 
 addEventListener('resize', () => { R.resize(); FX.resizeFx(); });
 
 function toggleMute() {
-  Snd.muted = !Snd.muted;
-  localStorage.setItem('vr_muted', Snd.muted ? '1' : '0');
+  Snd.setMuted(!Snd.muted);
   $('btnMute').textContent = Snd.muted ? '✕' : '♪';
 }
+$('btnMute').textContent = Snd.muted ? '✕' : '♪';
 
+const start = () => { Snd.ensure(); newGame(); };
+const busy = () => $('shopOv').classList.contains('on');
 initInput({
   canvas: fxCanvas,
-  onStart: () => { if (G.state === ST.MENU || G.state === ST.OVER) newGame(); },
-  onTogglePause: () => { G.state === ST.PAUSE ? resumeGame() : pauseGame(); },
+  onStart: () => { if ((G.state === ST.MENU || G.state === ST.OVER) && !busy()) newGame(); },
+  onTogglePause: () => { if (busy()) closeShop(); else G.state === ST.PAUSE ? resumeGame() : pauseGame(); },
   onToggleMute: toggleMute,
 });
 
-$('btnPlay').onclick = () => { Snd.ensure(); newGame(); };
-$('btnRetry').onclick = () => { Snd.ensure(); newGame(); };
-$('btnMenu').onclick = toMenu;
-$('btnQuit').onclick = () => { $('pauseOv').classList.remove('on'); toMenu(); };
+for (const id of ['btnPlay', 'btnRetry', 'btnNext']) $(id).onclick = start;
+for (const id of ['btnMenu', 'btnQuit', 'btnEndMenu']) $(id).onclick = toMenu;
 $('btnResume').onclick = resumeGame;
-$('btnPause').onclick = () => { G.state === ST.PAUSE ? resumeGame() : pauseGame(); };
+$('btnPause').onclick = pauseGame;
 $('btnMute').onclick = toggleMute;
 $('credits').href = new URL('../assets/CREDITS.txt', import.meta.url);      // asked for by the CC BY recordings and models
-if (Snd.muted) $('btnMute').textContent = '✕';
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
-const switchLang = (l) => { setLang(l); refreshQualityLabel(); showCars(CARS, G.bestLevel, G.car); };
+/* ---------- workshop ---------- */
+function openShop() {
+  if (G.state !== ST.MENU) toMenu();
+  Snd.ensure();
+  UI.showCars(G);
+  UI.show('menu', false); UI.show('shopOv', true);
+}
+function closeShop() { UI.show('shopOv', false); toMenu(); }
+$('btnShop').onclick = $('btnOverShop').onclick = openShop;
+$('btnShopClose').onclick = closeShop;
+UI.buildShop({
+  onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
+  onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(); UI.showCars(G); } },
+});
+UI.onPickCity(setFrom);
+
+/* ---------- language, music, graphics ---------- */
+const quality = { tinggi: 'gfxHigh', sedang: 'gfxMid', rendah: 'gfxLow' };
+function refreshLabels() {
+  $('btnQuality').textContent = t('graphics') + ': ' + t(quality[qualityKey]);
+  document.querySelectorAll('.btnMusic').forEach((b) => { b.textContent = t('music') + ': ' + t(Snd.musicOff ? 'off' : 'on'); });
+}
+const switchLang = (l) => { setLang(l); refreshLabels(); UI.showMenu(G); };
 $('langId').onclick = () => switchLang('id');
 $('langEn').onclick = () => switchLang('en');
+document.querySelectorAll('.btnMusic').forEach((b) => { b.onclick = () => { Snd.setMusicOff(!Snd.musicOff); Snd.ensure(); refreshLabels(); }; });
 
-CARS.forEach((c, i) => {
-  const b = document.createElement('button');
-  b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0'));
-  b.append(document.createElement('i'));
-  b.onclick = () => { setCar(i); Snd.ensure(); Snd.rev(); };
-  $('cars').append(b);
-});
-
-/* quality switch lives in the pause menu */
-function refreshQualityLabel() {
-  $('btnQuality').textContent = I18N[LANG].graphics + ': ' + QUALITY[qualityKey].label;
-}
 function applyQuality(key, remember) {
   qualityKey = key;
   R.setQuality(key);
+  world.setQuality(QUALITY[key]);
   if (remember) localStorage.setItem('vr_quality', key);
-  refreshQualityLabel();
+  refreshLabels();
 }
 $('btnQuality').onclick = () => {
   const i = QUALITY_ORDER.indexOf(qualityKey);
@@ -88,7 +100,8 @@ $('btnQuality').onclick = () => {
 
 /* ---------- loop ---------- */
 let last = performance.now();
-let slowFrames = 0, autoDropped = localStorage.getItem('vr_quality') !== null;
+let slowFrames = 0;
+const chosen = localStorage.getItem('vr_quality') !== null;      // the player picked a setting: leave it alone
 function loop(now) {
   requestAnimationFrame(loop);
   // rAF timestamps can precede the performance.now() taken at boot, so clamp
@@ -99,33 +112,29 @@ function loop(now) {
   if (dt < 0) dt = 0;
   if (dt > 0.05) dt = 0.05;
   if (G.state !== ST.PAUSE) update(dt);
-  if (G.state === ST.MENU) {
-    // attract mode: drift down the road behind the menu
-    G.t += dt;
-    G.pos = (G.pos + dt * 2400) % track.length;
-  }
-  world.viewH = gameCanvas.height;
+  if (G.state === ST.MENU) G.pos = (G.pos + dt * 2400) % track.length;      // attract mode: drift down the road behind the menu
+  world.showroom = busy();
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
   R.setWarp(world.warp);
-  R.render();
+  R.render(world);
   FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0 });
 
   // Auto-downgrade: a sustained stretch under ~38 fps while actually racing
-  // steps the quality down once (never up — flapping looks worse than low).
-  if (!autoDropped && G.state === ST.PLAY) {
+  // steps the quality down (never up — flapping looks worse than low).
+  if (!chosen && G.state === ST.PLAY) {
     if (rawDt > 0.026) slowFrames++; else slowFrames = Math.max(0, slowFrames - 2);
-    if (slowFrames > 150) {
+    if (slowFrames > 120) {
       const i = QUALITY_ORDER.indexOf(qualityKey);
       if (i < QUALITY_ORDER.length - 1) applyQuality(QUALITY_ORDER[i + 1], false);
-      autoDropped = true;
+      slowFrames = 0;
     }
   }
 }
 
 applyLang();
-refreshQualityLabel();
+refreshLabels();
 toMenu();
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, update, input, world, renderer: R, track };
+window.__vr = { G, ST, newGame, toMenu, update, input, world, renderer: R, track, save, Snd };

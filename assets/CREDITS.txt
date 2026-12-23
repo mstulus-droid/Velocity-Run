@@ -1,11 +1,14 @@
-VELOCITY RUN: SOUND AND CAR CREDITS
+VELOCITY RUN: SOUND, MUSIC AND CAR CREDITS
 
-Every sound in the game is cut from a recording; nothing is synthesised.
-Engine recordings were cut into short loops, each brought to one steady rpm,
-filtered and levelled. The other sounds were trimmed and levelled. The car
-models were scaled, recoloured and converted to the game's own file format.
-The makes named below only describe what was recorded. None of these makers or
-authors is connected with the game, and the car names in the game are made up.
+Everything here is cut from a recording or from a finished piece of music; no
+sound was synthesised for the game. Changes made: engines were trimmed, joined,
+filtered and levelled, the idles evened to one rpm, and the hunter engine lowered
+in pitch. Other sounds were trimmed, faded, filtered and levelled; the loops were
+joined end to start. Mist City and Neon City were shortened to loop, and all
+music was levelled. The makes below only describe what was recorded; no maker or
+author is connected with the game, and the car names in the game are made up.
+The car models were scaled, recoloured, simplified and converted to the game's
+own file format.
 
 Licences
   CC0         https://creativecommons.org/publicdomain/zero/1.0/
@@ -15,73 +18,215 @@ Licences
 
 ENGINES (assets/audio)
 
-i4   Mercedes-Benz 190E 16V on a dyno, by Chippy569. CC0
-     https://freesound.org/s/162515/  https://freesound.org/s/162509/
-     https://freesound.org/s/162512/
-v6   V6 formula race car at a hillclimb, by Ears68. CC0
-     https://freesound.org/s/185152/
-i6t  Toyota Supra on a dyno ("Import car revs on Chassis Dyno with Turbo"),
-     by editboy23. CC0  https://freesound.org/s/496171/
-v8   Chevrolet Caprice, by romanholtwick. CC0  https://freesound.org/s/391671/
-     Ford 460 ("Big Block V8 Rev"), by Henaway. CC0
-     https://freesound.org/s/127980/
-v8f  Ferrari 360 Spider, by PritzProductions. CC0
-     https://freesound.org/s/241083/
-v10  "Lamborghini Gallardo LP560-4 Spyder (2013) - engine and exhaust sound",
-     by Luxury Cars Videos (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Lamborghini_Gallardo_LP560-4_Spyder_(2013)_-_engine_and_exhaust_sound_(YouTube_xVkDeIOTwRE).opus
-     "Lamborghini Huracan Performante - engine and exhaust sound",
-     by FiExhaust (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_-_engine_and_exhaust_sound_(YouTube_mgrAYKhz5gM).opus
+i4     "FR-S BRZ GT-86 Vortech Supercharged Dyno Run", by dezoris. CC BY 4.0
+     https://freesound.org/s/191194/
+     "21_500_D6.wav", by Chippy569. CC0
+     https://freesound.org/s/162515/
+v6     "Sports Car Accelerating/Speeding Up Medium - Exhaust", by EvanBoyerman. CC BY 4.0
+     https://freesound.org/s/754776/
+     "Sports Car Accelerating/Speeding Up Fast - Exhaust", by EvanBoyerman. CC BY 4.0
+     https://freesound.org/s/754775/
+i6t    "Import car revs on Chassis Dyno with Turbo.wav", by editboy23. CC0
+     https://freesound.org/s/496171/
+v8     "Chevrolet Corvette C6 Z06 - engine and exhaust sound (YouTube N3I-54kjT7I)", by Neighborhood Car Reviews (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Chevrolet_Corvette_C6_Z06_-_engine_and_exhaust_sound_(YouTube_N3I-54kjT7I).opus
+v8f    "Ferrari 430 Spider with Capristo exhaust - engine and exhaust sound (YouTube 0mcF7LUpy00)", by Luxury Cars Videos (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Ferrari_430_Spider_with_Capristo_exhaust_-_engine_and_exhaust_sound_(YouTube_0mcF7LUpy00).opus
+v10    "Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche", by florianreichelt. CC0
+     https://freesound.org/s/457560/
      "Lambo Start Up Sound", by JaimeLopes. CC0
      https://freesound.org/s/564373/
-w12  "Audi A8 - engine and exhaust sound", by Automotive Sports (YouTube).
-     CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Audi_A8_-_engine_and_exhaust_sound_(YouTube_dM_rrLXqRC8).opus
-v12  "Ferrari F50 - engine and exhaust sound", by randomcarssounds (YouTube).
-     CC BY 3.0
+w12    "Ferrari F50 - engine and exhaust sound (YouTube lXnOouQrUtM)", by randomcarssounds (YouTube). CC BY 3.0
      https://commons.wikimedia.org/wiki/File:Ferrari_F50_-_engine_and_exhaust_sound_(YouTube_lXnOouQrUtM).opus
-     "Ferrari Enzo - engine and exhaust sound", by Luxury Cars Videos
-     (YouTube). CC BY 3.0
+     "Ferrari Enzo - engine and exhaust sound (YouTube lbF-36BGnNc)", by Luxury Cars Videos (YouTube). CC BY 3.0
      https://commons.wikimedia.org/wiki/File:Ferrari_Enzo_-_engine_and_exhaust_sound_(YouTube_lbF-36BGnNc).opus
-v8s  Supercharged Holden V8 on a dyno, by Ears68. CC0
+v12    "Ferrari 812 with Novitec exhaust - engine and exhaust sound (YouTube r4rt6OP1RHw)", by Culture Of Car Knowledge (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Ferrari_812_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_r4rt6OP1RHw).opus
+     "Ferrari F12 berlinetta - engine and exhaust sound (YouTube YGefdcd6d80)", by Luxury Cars Videos (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Ferrari_F12_berlinetta_-_engine_and_exhaust_sound_(YouTube_YGefdcd6d80).opus
+v8s    "DynomometerPulls-1700HP-DR0000_0073-cutNamplified.mp3", by Ears68. CC0
+     https://freesound.org/s/213665/
+     "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
      https://freesound.org/s/177184/
-f1   2012 Red Bull Renault V8, by Ears68. CC0
-     https://freesound.org/s/181187/
+f1     "F1.BR.08.StartPractice.Barrichello.wav", by rfhache. CC BY 4.0
+     https://freesound.org/s/101338/
+hunter "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
+     https://freesound.org/s/177184/
+     "Race Car Jalopy Muscle Car Dragster Hot Rod Supercharger Big Block Engine Burnout High Performance Automobile Sports Car Vehicle Engine", by fudgealtoid. CC BY 4.0
+     https://freesound.org/s/750729/
 
 
-OTHER SOUNDS (assets/audio/sfx.mp3)
+EFFECTS (assets/audio/sfx.mp3)
 
-crash    magnuswaker, CC0  https://freesound.org/s/592388/
-crash, hit  dslrguide, CC0  https://freesound.org/s/321482/
-scrape   Pól, CC0  https://freesound.org/s/385939/
-shift    greatsoundstube, CC0  https://freesound.org/s/629324/
-pops     craigsmith, CC0  https://freesound.org/s/675723/
-passes   Breviceps, CC0  https://freesound.org/s/462862/
-         martypinso, CC0  https://freesound.org/s/22598/
-         Percy Duke, CC BY 3.0  https://freesound.org/s/25907/
-nitro    "20061111AirCompressorRelease" by daveincamas, CC BY 4.0
-         https://freesound.org/s/25709/
-horn     "VEHHorn-CU_Car, Doppler Effect, Pass By Element" by designerschoice,
-         CC BY 4.0  https://freesound.org/s/811231/
-cheer    Kinoton, CC0  https://freesound.org/s/511788/
-ding     Khrinx, CC0  https://freesound.org/s/333696/
-coin     Rocotilos, CC0  https://freesound.org/s/343462/
-squeal   audible-edge, CC0  https://freesound.org/s/71739/
-gravel   kyles, CC0  https://freesound.org/s/637161/
+crash0
+     "Car Crash (with Glass)", by magnuswaker. CC0
+     https://freesound.org/s/592388/
+crash1
+     "Car Crash_EXT.wav", by PauliusI. CC0
+     https://freesound.org/s/346299/
+crash2
+     "Large Crash.wav", by CGEffex. CC BY 4.0
+     https://freesound.org/s/99960/
+glass
+     "BROKEN CAR WINDOW.wav", by thecommondanger. CC0
+     https://freesound.org/s/587928/
+hit0
+     "S022_Plastic_Impact_Mono.wav", by Pól. CC0
+     https://freesound.org/s/385940/
+hit1
+     "Metal Hit 2 ", by dslrguide. CC0
+     https://freesound.org/s/321482/
+hit2
+     "Car accident. Real. Interior.", by softwalls. CC0
+     https://freesound.org/s/449062/
+scrape0, scrape1
+     "S023_Metal_Rail_Scrape_Mono.wav", by Pól. CC0
+     https://freesound.org/s/385939/
+shift0
+     "Gear Change Box.wav", by 190315. CC BY 3.0
+     https://freesound.org/s/543126/
+shift1
+     "gear select.wav", by greatsoundstube. CC0
+     https://freesound.org/s/629324/
+pop0
+     "Backfire", by JustInvoke. CC BY 4.0
+     https://freesound.org/s/446101/
+pop1
+     "S41-25 Car backfires; reverberant.wav", by craigsmith. CC0
+     https://freesound.org/s/675723/
+pop2
+     "Car Antilag (No cleanup, 32float)", by modusmogulus. CC0
+     https://freesound.org/s/797835/
+pop3
+     "car pass by - afterfire crackle-tune crackle map anti-lag street - Chr. Huygensweg ‘s-Hertogenbosch -Netherlands 1025 am 261002_00036", by klankbeeld. CC BY 4.0
+     https://freesound.org/s/873008/
+pass0
+     "rbh Le Mans passby 03.wav", by RHumphries. CC BY 4.0
+     https://freesound.org/s/1928/
+pass1
+     "rbh Le Mans passby 05.wav", by RHumphries. CC BY 4.0
+     https://freesound.org/s/1930/
+pass2
+     "Passing Car (Wet road)", by Breviceps. CC0
+     https://freesound.org/s/462862/
+pass3, pass4
+     "Cars Passing.wav", by Percy Duke. CC BY 3.0
+     https://freesound.org/s/25907/
+truck0
+     "auto car truck pass by elevated highway echo from underneath.flac", by kyles. CC0
+     https://freesound.org/s/637160/
+truck1
+     "small truck passes by", by AdrianoAnjos. CC0
+     https://freesound.org/s/442528/
+nitro
+     "20061111AirCompressorRelease.wav", by daveincamas. CC BY 4.0
+     https://freesound.org/s/25709/
+horn0
+     "Car Horn Honk.wav", by DeVern. CC0
+     https://freesound.org/s/349922/
+horn1
+     "VEHHorn-CU_Car, Doppler Effect, Pass By Element_Nicholas Judy_TDC", by designerschoice. CC BY 4.0
+     https://freesound.org/s/811231/
+hornt
+     "powerfull horn", by trezz77. CC0
+     https://freesound.org/s/546528/
+coin0
+     "Coin Dropped", by kermite607. CC0
+     https://freesound.org/s/368203/
+coin1
+     "Coin_Drop_26", by Valenspire. CC0
+     https://freesound.org/s/699521/
+coin2
+     "Coins Clinking.wav", by 222laurio. CC BY 4.0
+     https://freesound.org/s/466055/
+pickup
+     "Thin bell ding 1", by Khrinx. CC0
+     https://freesound.org/s/333696/
+wrench
+     "ratchet wrench", by cazalrenoux. CC0
+     https://freesound.org/s/849366/
+cash
+     "old cash register open and close with a bing", by clubmydia+. CC0
+     https://freesound.org/s/584168/
+radio
+     "Walkie_Talkie_Static.aif", by crcavol. CC0
+     https://freesound.org/s/154654/
+land0
+     "Car Land/Hit", by JustInvoke. CC BY 4.0
+     https://freesound.org/s/446135/
+land1
+     "FX SaSc Barrel 03 Half Filled Liquid Long Splashing Plastic Light Hit Floor Close.wav", by Profispiesser. CC0
+     https://freesound.org/s/583002/
+cone0
+     "plastic donk 1.wav", by deleted_user_4541234. CC0
+     https://freesound.org/s/455196/
+cone1
+     "low hit and plastic rattle.mp3", by sonsdebarcelona. CC BY 3.0
+     https://freesound.org/s/187810/
+cheer
+     "Crowd Cheering - Strong Cheering 2 - Short.wav", by GregorQuendel. CC BY 4.0
+     https://freesound.org/s/481781/
+airhorn
+     "Industrial Air Horn", by mcpable. CC0
+     https://freesound.org/s/131930/
+tick
+     "Metallic_Click", by BlondPanda. CC0
+     https://freesound.org/s/778444/
+flat
+     "Flatline.wav", by xtrgamr. CC BY 4.0
+     https://freesound.org/s/257796/
+
+
+LOOPS (assets/audio/loops.mp3)
+
+squeal
+     "Chrysler LHS tire squeal 04 (04-25-2009).wav", by audible-edge. CC0
+     https://freesound.org/s/71739/
+gravel
+     "Car driving on a gravel dirt road, close recording of front wheel from outside", by felix.blume. CC0
+     https://freesound.org/s/685231/
+wind
+     "inside car 90 km asphalt 190710_0056.wav", by klankbeeld. CC BY 4.0
+     https://freesound.org/s/612011/
+rain
+     "Heavy_Rain_Loop.wav", by Rubaoliva. CC0
+     https://freesound.org/s/624645/
+heart
+     "Heartbeat.wav", by HerbertBoland. CC BY 4.0
+     https://freesound.org/s/28343/
+
+
+MUSIC (assets/music)
+
+drive.mp3
+     "Unstoppable Driver", by Alexandr Zhelanov. CC BY 4.0
+     https://opengameart.org/content/unstoppable-driver
+chase.mp3
+     "Mist City", by Section7. CC BY 4.0
+     https://opengameart.org/content/mist-city
+dawn.mp3
+     "Neon City", by Bogart VGM. CC BY 4.0
+     https://opengameart.org/content/neon-city
 
 
 CARS (assets/cars)
 
-i4, i6t, v8s  "Rally Car 01", "Sports Car 01", "Race Car 01" by vinish.dev,
-              CC BY 4.0
+concept       "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group
+              GmbH, CC BY 4.0. Simplified; the logos were left out.
+              https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+i6t, v8s      "Sports Car 01", "Race Car 01" by vinish.dev, CC BY 4.0
               https://vinish.dev/free-3d-models/low-poly-cars
-v12           "80s Car" by Nick Ladd, CC BY 3.0
-              https://poly.pizza/m/7tPSW5UYD20
 v6, w12       "Sports Car", "Car" by Quaternius, CC0
               https://poly.pizza/m/1mkmFkAz5v  https://poly.pizza/m/Cz6yDaUcM9
 v8, v8f       "Muscle", "Sports" by Rgsdev, CC0
               https://opengameart.org/content/free-low-poly-vehicles-pack
 f1            "Racing car" by scaranto, CC0
               https://poly.pizza/m/EMcTJiXibv
-v10           the game's own model
+t-sedan, t-taxi, t-suv, t-pickup, t-truck   by Quaternius, CC0
+              https://poly.pizza/m/unqqkULtRU  https://poly.pizza/m/x43lOScTpN
+              https://poly.pizza/m/xsMtZhBkxL  https://poly.pizza/m/qn4grQgHm8
+              https://poly.pizza/m/cXw6oiFtZ8
+t-van         "Generic Van" by PuKkBuMXDD, CC BY 3.0
+              https://poly.pizza/m/BbRojf2v3H
+t-bus         "Bus" by Poly by Google, CC BY 3.0
+              https://poly.pizza/m/4CPpvEmrMoF
