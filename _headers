@@ -1,0 +1,7 @@
+# The game is many small modules that must all come from the same release. The
+# zone's default lets browsers keep each for 4 hours, which mixes releases and
+# leaves a black screen, so always ask whether a file changed.
+/src/*
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: no-cache

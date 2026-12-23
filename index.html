@@ -316,8 +316,36 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
 </style>
 <!-- Import map: lets the raw source run on any static host (no build step).
      Under `vite dev` / `vite build`, bare "three" imports resolve from node_modules instead. -->
+<!-- ?v=2: steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
 <script type="importmap">
-  { "imports": { "three": "./vendor/three.module.js" } }
+  { "imports": {
+    "three": "./vendor/three.module.js",
+    "./src/audio.js": "./src/audio.js?v=2",
+    "./src/cars.js": "./src/cars.js?v=2",
+    "./src/config.js": "./src/config.js?v=2",
+    "./src/drive.js": "./src/drive.js?v=2",
+    "./src/fx.js": "./src/fx.js?v=2",
+    "./src/game.js": "./src/game.js?v=2",
+    "./src/i18n.js": "./src/i18n.js?v=2",
+    "./src/input.js": "./src/input.js?v=2",
+    "./src/levels.js": "./src/levels.js?v=2",
+    "./src/render/atmos.js": "./src/render/atmos.js?v=2",
+    "./src/render/city.js": "./src/render/city.js?v=2",
+    "./src/render/gates.js": "./src/render/gates.js?v=2",
+    "./src/render/geo.js": "./src/render/geo.js?v=2",
+    "./src/render/items.js": "./src/render/items.js?v=2",
+    "./src/render/path.js": "./src/render/path.js?v=2",
+    "./src/render/props.js": "./src/render/props.js?v=2",
+    "./src/render/renderer.js": "./src/render/renderer.js?v=2",
+    "./src/render/road.js": "./src/render/road.js?v=2",
+    "./src/render/sky.js": "./src/render/sky.js?v=2",
+    "./src/render/tyres.js": "./src/render/tyres.js?v=2",
+    "./src/render/vehicles.js": "./src/render/vehicles.js?v=2",
+    "./src/render/world.js": "./src/render/world.js?v=2",
+    "./src/sounds.js": "./src/sounds.js?v=2",
+    "./src/track.js": "./src/track.js?v=2",
+    "./src/ui.js": "./src/ui.js?v=2"
+  } }
 </script>
 <!-- Pratinjau tautan (WhatsApp, LinkedIn, X) -->
 <meta property="og:type" content="website">
@@ -425,6 +453,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
 
 <div class="backlink"><a href="https://studio.rhadzor.id/games.html">← RHADZOR ARCADE</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=2"></script>
 </body>
 </html>
