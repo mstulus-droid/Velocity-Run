@@ -1,0 +1,91 @@
+// How the player's car moves: engine and gearbox, brakes, tyre grip, drift.
+//
+// The car has a sideways velocity (`vx`) that the tyres pull towards where the
+// wheels point. How fast they manage that is the grip: high on dry asphalt,
+// lower in rain, snow and on the verge, and low on purpose in a drift.
+// Units: speed in game units/s, sideways in lane units (road half-width = 1).
+
+import { clamp } from './config.js';
+import { zoneOf } from './levels.js';
+
+/* top of each gear and its pull, as a share of the level's cruising speed */
+const GEARS = [
+  { top: 0.24, pull: 0.92 }, { top: 0.44, pull: 0.68 }, { top: 0.66, pull: 0.52 },
+  { top: 0.88, pull: 0.43 }, { top: 1.12, pull: 0.41 }, { top: 1.55, pull: 0.42 },
+];
+const SHIFT_T = 0.12;       // clutch time: no drive while it lasts
+const STEER_RATE = 2.1;     // sideways speed at full lock
+
+export const newDrive = () => ({
+  steerS: 0, vx: 0, brakeP: 0, gear: 0, shiftT: 0, rpm: 0.2,
+  accel: 0,                 // felt acceleration, share of cruising speed per second
+  drift: 0, driftT: 0, slip: 0, slipV: 0,   // drift: -1/0/1 direction; slip: body angle to the road, radians
+  skid: 0,                  // 0..1, how loudly the tyres complain
+  shifted: false, driftEnd: 0,
+});
+
+/** Advance the car by dt. Leaves one-frame events in `shifted` and `driftEnd`. */
+export function drive(G, dt, { steer, brake, topSpeed, curve }) {
+  const cruise = G.diff.speed;
+  const v0 = G.speed;
+  G.shifted = false; G.driftEnd = 0;
+  G.steerS += (steer - G.steerS) * Math.min(1, dt * 15);
+  G.brakeP += ((brake ? 1 : 0) - G.brakeP) * Math.min(1, dt * (brake ? 9 : 14));
+  const offroad = Math.abs(G.playerX) > 1.05;
+
+  /* ---------- drift: brake and turn hard to break the rear loose, hold the steer to keep it ---------- */
+  if (!G.drift && brake && Math.abs(G.steerS) > 0.55 && G.speed > cruise * 0.45 && !offroad) {
+    G.drift = Math.sign(G.steerS); G.driftT = 0;
+  }
+  if (G.drift) {
+    G.driftT += dt;
+    if (steer * G.drift < 0.15 || G.speed < cruise * 0.38 || offroad) {
+      G.driftEnd = offroad ? 0 : G.driftT;
+      G.drift = 0;
+    }
+  }
+  // the tail swings on a slightly loose spring, so it fishtails once on the way out
+  const wantSlip = G.drift * (0.34 + 0.2 * G.brakeP);
+  G.slipV += ((wantSlip - G.slip) * 85 - G.slipV * 11) * dt;
+  G.slip += G.slipV * dt;
+
+  /* ---------- engine, gearbox, brakes ---------- */
+  const rel = G.speed / cruise;
+  if (G.shiftT > 0) G.shiftT -= dt;
+  else if (rel > GEARS[G.gear].top && G.gear < GEARS.length - 1) { G.gear++; G.shiftT = SHIFT_T; G.shifted = true; }
+  else if (G.gear > 0 && rel < GEARS[G.gear - 1].top * 0.84) { G.gear--; G.shiftT = SHIFT_T * 0.5; }
+  const g = GEARS[G.gear];
+  G.rpm += (clamp(rel / g.top, 0.18, 1) - G.rpm) * Math.min(1, dt * 16);
+
+  const x = G.speed / topSpeed;
+  let a = 0;
+  if (x < 1) a = g.pull * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
+  else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
+  a *= 1 - G.brakeP;
+  a -= G.brakeP * (G.drift ? 0.3 : 1.45);
+  if (G.drift) a -= 0.1;
+  if (offroad && rel > 0.42) a -= 1;
+  G.speed = Math.max(G.speed + a * cruise * dt, Math.min(v0, cruise * 0.22));
+  G.accel += ((G.speed - v0) / (cruise * dt) - G.accel) * Math.min(1, dt * 14);
+
+  /* ---------- tyres ---------- */
+  const weather = zoneOf(G.level).weather;
+  const wet = weather === 'rain' || weather === 'snow';
+  const grip = offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20;
+  const spd = Math.min(1, G.speed / topSpeed);
+  const turn = G.steerS * STEER_RATE * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
+  G.vx += (turn - G.vx) * Math.min(1, dt * grip);
+  // bends throw the car outwards; a drift into the bend holds it on the line
+  const push = curve * spd * spd * G.diff.pull * (G.drift && G.drift === Math.sign(curve) ? 0.45 : 1);
+  G.playerX = clamp(G.playerX + (G.vx - push) * dt, -1.9, 1.9);
+
+  G.skid = clamp(Math.max(
+    Math.abs(G.slip) * 2.4,
+    G.brakeP > 0.8 && rel > 0.4 ? 0.75 : 0,
+    rel < 0.2 && a > 0.4 ? 0.9 : 0,                 // wheelspin off the line
+    Math.abs(turn - G.vx) * 0.45 * spd,             // scrub from a violent flick
+  ), 0, 1);
+  G.offroad = offroad;
+  G.braking = G.brakeP > 0.3;
+  return spd;
+}

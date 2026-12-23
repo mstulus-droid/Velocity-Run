@@ -46,6 +46,15 @@ export function burstAtTrack(z, laneX, n, color) {
   }
 }
 
+/** Metal sparks thrown to one side from a point on the track. */
+export function sparksAt(z, laneX, n, side) {
+  const p = project && project(z, laneX);
+  if (!p) return;
+  for (let i = 0; i < n; i++) {
+    spark(p.x, p.y, { vx: rnd(0.05, 0.6) * (Math.random() < 0.75 ? side : -side), vy: rnd(-0.5, 0.1), life: rnd(0.2, 0.5), r: rnd(1.2, 2.8), c: Math.random() < 0.5 ? '255,236,170' : '255,170,60', grav: 1.6 });
+  }
+}
+
 export function pop(txt, sy, color, size = 1) {
   for (const p of pops) if (Math.abs(p.sy - sy) < 0.05) p.sy -= 0.05;   // make room instead of overprinting
   pops.push({ sx: 0.5, sy, txt, life: size > 1.4 ? 1.2 : 0.9, age: 0, c: color, size });

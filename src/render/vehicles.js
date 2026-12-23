@@ -6,6 +6,15 @@ import * as THREE from 'three';
 import { CAR, COL } from '../config.js';
 import { placed, concat } from './geo.js';
 
+/** Pinch a geometry: scale x at each vertex by f(y, z), then re-light it. */
+function pinch(geo, f) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * f(p.getY(i), p.getZ(i)));
+  geo.computeVertexNormals();
+  return geo;
+}
+const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+
 /** Merge [{geo, group}] into one geometry with a material group per part kind:
  *  0 body colour, 1 dark trim, 2 lights. */
 function mergeParts(parts) {
@@ -32,14 +41,37 @@ function mergeParts(parts) {
 }
 
 /* ---------- shared materials ---------- */
-export const trimMat = new THREE.MeshPhongMaterial({ color: 0x0b0b16, shininess: 60, specular: 0x334455 });
+/**
+ * What the bodywork reflects: a bright horizon, dark sky, and rows of street
+ * lamps overhead. world.js rolls it over the cars as the road goes by.
+ */
+function streetReflection() {
+  const W = 512, H = 256;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H);
+  for (const [o, col] of [[0, '#0b0b16'], [0.36, '#2a2a40'], [0.485, '#b9b4d0'], [0.5, '#ffffff'], [0.515, '#3a3448'], [1, '#06060c']]) g.addColorStop(o, col);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 8;
+  for (let i = 0; i < 10; i++) x.fillRect((i * W) / 10 + 8, H * (i % 2 ? 0.2 : 0.3), 22, 5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const envMap = streetReflection();
+/** One rotation shared by every reflective material. */
+export const envRoll = new THREE.Euler();
+const reflective = (mat) => { mat.envMapRotation = envRoll; return mat; };
+
+export const trimMat = reflective(new THREE.MeshPhongMaterial({ color: 0x0b0b16, shininess: 90, specular: 0x556677, envMap, combine: THREE.AddOperation, reflectivity: 0.3 }));
 export const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b3b).multiplyScalar(2.2), toneMapped: false });
 export const tailMatPlayer = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.neonSoft).multiplyScalar(2.4), toneMapped: false });
 export const brakeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8080).multiplyScalar(3.2), toneMapped: false });
 export const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2c0).multiplyScalar(2.0), toneMapped: false });
 
 export function bodyMaterial(hex) {
-  return new THREE.MeshPhongMaterial({ color: hex, shininess: 70, specular: 0x7a6cdf, emissive: hex, emissiveIntensity: 0.06 });
+  return reflective(new THREE.MeshPhongMaterial({ color: hex, shininess: 70, specular: 0x7a6cdf, emissive: hex, emissiveIntensity: 0.06, envMap, combine: THREE.AddOperation, reflectivity: 0.26 }));
 }
 
 /* ---------- geometry ---------- */
@@ -70,6 +102,8 @@ function carGeometry({ width, height, length, spoiler }) {
   body.translate(0, 0, -W / 2);
   body.rotateY(Math.PI / 2);
   body.translate(0, LIFT, 0);
+  // shoulders lean in towards the glass, the nose narrows in plan
+  pinch(body, (y, z) => (1 - 0.13 * ramp(y, LIFT + H * 0.3, LIFT + H * 0.56)) * (1 - 0.12 * ramp(z, L * 0.22, L * 0.52)));
 
   // cabin: dark glass wedge sitting on the belt line
   const g = new THREE.Shape();
@@ -82,9 +116,10 @@ function carGeometry({ width, height, length, spoiler }) {
   glass.translate(0, 0, -W * 0.42);
   glass.rotateY(Math.PI / 2);
   glass.translate(0, LIFT, 0);
+  pinch(glass, (y) => 1 - 0.26 * ramp(y, LIFT + H * 0.5, LIFT + H));
 
   // roof panel in body colour over the flat part of the cabin
-  const roof = new THREE.BoxGeometry(W * 0.80, H * 0.05, L * 0.20);
+  const roof = new THREE.BoxGeometry(W * 0.62, H * 0.05, L * 0.20);
   roof.translate(0, LIFT + H * 1.0, -L * 0.17);
 
   const wheelR = H * 0.27, wheelW = W * 0.17;
@@ -95,10 +130,6 @@ function carGeometry({ width, height, length, spoiler }) {
     { geo: body, group: 0 },
     { geo: roof, group: 0 },
     { geo: glass, group: 1 },
-    { geo: placed(wheel(), -wx, wheelR, -wz, 0, 0, Math.PI / 2), group: 1 },
-    { geo: placed(wheel(), wx, wheelR, -wz, 0, 0, Math.PI / 2), group: 1 },
-    { geo: placed(wheel(), -wx, wheelR, wz, 0, 0, Math.PI / 2), group: 1 },
-    { geo: placed(wheel(), wx, wheelR, wz, 0, 0, Math.PI / 2), group: 1 },
     // dark rear bumper and number plate recess
     { geo: placed(new THREE.BoxGeometry(W * 0.90, H * 0.15, 24), 0, LIFT + H * 0.06, -lightZ), group: 1 },
     { geo: placed(new THREE.BoxGeometry(W * 0.26, H * 0.13, 22), 0, LIFT + H * 0.24, -lightZ), group: 1 },
@@ -106,6 +137,15 @@ function carGeometry({ width, height, length, spoiler }) {
     { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), -W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
     { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
   ];
+  for (const sx of [-1, 1]) {
+    // flared arches over each wheel, and door mirrors
+    for (const z of [-wz, wz]) {
+      parts.push({ geo: placed(new THREE.TorusGeometry(wheelR * 1.16, W * 0.045, 6, 12, Math.PI), sx * W * (z > 0 ? 0.485 : 0.52), wheelR, z, 0, Math.PI / 2, 0), group: 0 });
+      // the player's wheels are separate meshes that steer and spin
+      if (!spoiler) parts.push({ geo: placed(wheel(), sx * wx, wheelR, z, 0, 0, Math.PI / 2), group: 1 });
+    }
+    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.12, H * 0.1, L * 0.035), sx * W * 0.5, LIFT + H * 0.62, L * 0.02), group: 0 });
+  }
   // tail is at -z, lights sit just proud of the bevelled face: the player has
   // a full-width light bar and exhausts, traffic a lamp on each side
   if (!spoiler) {
@@ -123,6 +163,18 @@ function carGeometry({ width, height, length, spoiler }) {
     parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.05, H * 0.26, L * 0.05), W * 0.40, LIFT + H * 0.70, -L * 0.46), group: 1 });
   }
   return mergeParts(parts);
+}
+
+/** Tyre plus a pale five-spoke rim, axle along x. */
+function wheelMeshes() {
+  const R = CAR.height * 0.27, T = CAR.width * 0.18;
+  const tyre = placed(new THREE.CylinderGeometry(R, R, T, 20), 0, 0, 0, 0, 0, Math.PI / 2);
+  const rim = [];
+  for (let i = 0; i < 5; i++) rim.push(placed(new THREE.BoxGeometry(T * 1.06, R * 1.3, R * 0.2), 0, 0, 0, (i * Math.PI) / 5, 0, 0));
+  rim.push(placed(new THREE.CylinderGeometry(R * 0.2, R * 0.2, T * 1.1, 10), 0, 0, 0, 0, 0, Math.PI / 2));
+  const rubber = new THREE.MeshLambertMaterial({ color: 0x15131c });
+  const alloy = reflective(new THREE.MeshPhongMaterial({ color: 0x9a98ac, shininess: 80, envMap, combine: THREE.AddOperation, reflectivity: 0.3 }));
+  return { tyre, rim: concat(rim), rubber, alloy, R };
 }
 
 function truckGeometry({ truckWidth: W, truckHeight: H, truckLength: L }) {
@@ -221,7 +273,20 @@ export function makePlayerCar() {
   const mats = [bodyMaterial(0xe6006a), trimMat, tailMatPlayer];
   const mesh = new THREE.Mesh(playerGeo, mats);
   const root = new THREE.Group();
-  root.add(mesh, makeShadow(CAR.width, CAR.length));
+  // the body rides on springs above wheels that stay on the road
+  const sprung = new THREE.Group();
+  sprung.add(mesh);
+  root.add(sprung, makeShadow(CAR.width, CAR.length));
+  const W4 = wheelMeshes();
+  const wheels = [];
+  for (const front of [true, false]) for (const sx of [-1, 1]) {
+    const hub = new THREE.Group(), spin = new THREE.Group();
+    spin.add(new THREE.Mesh(W4.tyre, W4.rubber), new THREE.Mesh(W4.rim, W4.alloy));
+    hub.add(spin);
+    hub.position.set(sx * CAR.width * (front ? 0.43 : 0.47), W4.R, CAR.length * 0.31 * (front ? 1 : -1));
+    root.add(hub);
+    wheels.push({ hub, spin, front });
+  }
 
   // underglow — additive pink pool of light on the road
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(CAR.width * 1.9, CAR.length * 1.3), new THREE.MeshBasicMaterial({
@@ -244,7 +309,7 @@ export function makePlayerCar() {
     f.rotation.x = Math.PI / 2;
     f.position.set(CAR.width * sx, CAR.height * 0.36, -CAR.length * 0.5 - CAR.length * 0.25);
     f.scale.set(1, 0.001, 1);
-    root.add(f); flames.push(f);
+    sprung.add(f); flames.push(f);
   }
 
   // shield: translucent shell
@@ -256,7 +321,7 @@ export function makePlayerCar() {
   shell.visible = false;
   root.add(shell);
 
-  root.userData = { body: mesh, mats, glow, flames, shell };
+  root.userData = { body: mesh, sprung, wheels, wheelR: W4.R, mats, glow, flames, shell };
   return root;
 }
 

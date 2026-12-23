@@ -16,8 +16,9 @@ Endless racer synthwave dalam 3D sungguhan (Three.js): selap-selip trafik, kombo
 ## Struktur
 - `src/main.js` boot, loop, pemilihan kualitas (turun otomatis kalau < ~38 fps).
 - `src/game.js` aturan dan mesin keadaan `ST = MENU 0, COUNT 1, PLAY 2, CRASH 3, OVER 4, PAUSE 5`; `newGame`, `toMenu`, `endGame`, `crash`.
+- `src/drive.js` fisika mobil pemain (gigi, rem, cengkeraman, drift); `world.js` hanya memvisualkannya lewat pegas suspensi. Tersenggol saat sudah sejajar = `sideswipe` (kehilangan laju dan kombo), menabrak dari belakang = `crash`.
 - `src/levels.js` semua angka kesulitan (`difficulty(level, progres)`), panjang level, 6 zona warna (ganti tiap 2 level), warna mobil. Sesudah mengubahnya jalankan `node tests/e2e/balance.mjs` (bot tiga tingkat): "road closed" harus 0.
-- `src/input.js` keyboard (panah/WASD, Shift/↑ nitro, ↓ rem, Space/Enter mulai, P jeda, M bisu) dan sentuh (seret kanvas `#fx` untuk belok, `#btnNitro` ditahan).
+- `src/input.js` keyboard (panah/WASD, Shift/↑ nitro, ↓ rem, rem + belok = drift, Space/Enter mulai, P jeda, M bisu) dan sentuh (seret kanvas `#fx` untuk belok, `#btnNitro` dan `#btnBrake` ditahan).
 - `src/render/atmos.js` memegang `pal`, palet zona yang sedang tampil; warna dunia dibaca dari situ, bukan dari `COL`.
 - `src/render/*` dunia 3D; `src/fx.js` kanvas 2D di atasnya untuk percikan, pop, dan hitung mundur.
 

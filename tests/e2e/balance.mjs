@@ -71,7 +71,7 @@ function simulate(bot) {
     }
     // aim off for momentum and for the bend pushing the car outwards
     const drift = track.segments[Math.floor(G.pos / SEG) % track.segments.length].curve * G.diff.pull;
-    const err = aim - G.playerX - (G.steerS * 2.1 - drift) * 0.09;
+    const err = aim - G.playerX - (G.vx - drift) * 0.09;
     input.left = err < -0.03; input.right = err > 0.03;
     update(DT);
     time += DT;

@@ -11,7 +11,8 @@ import { Sky } from './sky.js';
 import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
-import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat } from './vehicles.js';
+import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat, envRoll } from './vehicles.js';
+import { Smoke, SkidMarks } from './tyres.js';
 import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
 import { zoneOf, PAINTS } from '../levels.js';
@@ -80,6 +81,16 @@ function softDot() {
   return new THREE.CanvasTexture(c);
 }
 
+/** Damped spring; `kick` its velocity for a jolt. */
+class Spring {
+  constructor(stiff, damp) { this.k = stiff; this.c = damp; this.x = 0; this.v = 0; }
+  to(target, dt) {
+    this.v += ((target - this.x) * this.k - this.v * this.c) * dt;
+    this.x += this.v * dt;
+    return this.x;
+  }
+}
+
 /* ---------- world ---------- */
 export class World {
   constructor(scene, camera, quality) {
@@ -88,6 +99,7 @@ export class World {
     this.warp = 0;          // nitro smear strength, read by main.js
     this.camBack = CAM.back;
     this.wasCrashed = false;
+    this.viewH = innerHeight;   // drawing-buffer height, set by main.js
     this.quality = quality;
 
     scene.fog = new THREE.Fog(COL.fog, FOG.near, FOG.far);
@@ -113,6 +125,15 @@ export class World {
     this.gates = new Gates(scene);
     this.trail = quality.particles ? new Trail(scene, 260) : null;
 
+    this.smoke = new Smoke(scene, quality.particles ? 90 : 36);
+    this.skids = new SkidMarks(scene, 70);
+    this.pitch = new Spring(150, 11);     // suspension: a little loose, so it settles after a jolt
+    this.lean = new Spring(130, 10);
+    this.heave = new Spring(210, 12);
+    this.surge = new Spring(60, 13);      // the camera being left behind and catching up
+    this.lastVx = 0;
+    this.lastSlope = 0;
+
     this.player = makePlayerCar();
     scene.add(this.player);
 
@@ -131,7 +152,6 @@ export class World {
     this.camYaw = 0;
     this.fov = CAM.fov;
     this.roll = 0;
-    this.bounce = 0;
     this._v = new THREE.Vector3();
     this._target = new THREE.Vector3();
     this._camPos = new THREE.Vector3();
@@ -144,6 +164,7 @@ export class World {
     glidePalette(zone, dt);
     this.scene.fog.color.copy(pal.fog);
     this.hemi.color.copy(pal.hemi);
+    this.road.wet.value += ((zone.weather === 'rain' ? 1 : 0) - this.road.wet.value) * Math.min(1, dt);
     this.road.update(t);
     this.props.update(track);
     this.city.update(t);
@@ -162,21 +183,58 @@ export class World {
     this.player.visible = true;
     const paint = PAINTS[G.paint].color;
     if (this.paint !== paint) { this.paint = paint; u.mats[0].color.set(paint); u.mats[0].emissive.set(paint); }
-    this.bounce = playing && G.speed > 0 ? Math.sin(t * 22) * Math.min(6, G.speed / 1500) : 0;
-    this.player.position.set(pp.x, pp.y + this.bounce, pp.z);
-    // yaw slightly into the steer, roll against it, pitch a touch under braking
-    this.player.rotation.set(G.braking ? 0.02 : -spdPct * 0.008, pp.heading - G.steerS * 0.14, -G.steerS * 0.07);
-    if (G.state === ST.CRASH) {
-      // spin out: a decaying yaw wobble and a lurch as the speed bleeds off
-      const k = clamp(G.crashT / 1.5, 0, 1);
-      const spin = Math.sin((1.5 - G.crashT) * 7) * 0.55 * k;
-      this.player.rotation.y = pp.heading + spin;
-      this.player.rotation.z = -spin * 0.35;
-      this.player.rotation.x = -0.06 * k;
-      const hop = (1.5 - G.crashT) / 0.55;
-      if (hop < 1) this.player.position.y += Math.sin(hop * Math.PI) * CAR.height * 0.8;
-      if (!this.wasCrashed && this.trail) {
-        for (let i = 0; i < 90; i++) {
+    const speed = playing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
+    const step = Math.min(dt, 1 / 30);
+    if (dt > 0) {
+      const latG = clamp((G.vx - this.lastVx) / dt, -14, 14) * 0.5 + G.vx * 0.9 + G.slip * 3;
+      this.lastVx = G.vx;
+      const seg = track.segments[path.segIndex[path.playerRow | 0]];
+      const slope = seg.y - seg.y0;
+      if (G.knock) { this.lean.v -= G.knock * 2.6; this.heave.v += 500; G.knock = 0; }
+      if (G.shifted) this.pitch.v += 0.35;        // lurch between gears
+      this.heave.v -= (slope - this.lastSlope) * spdPct * 9;   // light over crests, heavy in dips
+      this.lastSlope = slope;
+      const rough = playing && speed > 0 ? (G.offroad ? 34 : 5) * Math.min(1, speed / 5000) : 0;
+      this.pitch.to(clamp(-G.accel * 0.075, -0.075, 0.11), step);
+      this.lean.to(clamp(-latG * 0.038, -0.16, 0.16), step);
+      this.heave.to(rnd(-rough, rough) * 3, step);
+    }
+    this.player.position.set(pp.x, pp.y, pp.z);
+    // positive slip = tail out to the left while turning right
+    this.player.rotation.set(0, pp.heading - G.steerS * 0.08 - G.vx * 0.045 - G.slip, 0);
+    u.sprung.position.y = clamp(this.heave.x, -45, 90);
+    u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
+    const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
+    for (const w of u.wheels) {
+      if (!locked) w.spin.rotation.x += Math.min((speed * 3 * dt) / u.wheelR, 0.9) + (w.front ? 0 : G.skid * 0.4);
+      if (w.front) w.hub.rotation.y = -G.steerS * 0.42 + G.slip * 1.15;     // countersteer in a drift
+    }
+    envRoll.x = (envRoll.x + dt * speed * 0.00045) % (Math.PI * 2);
+
+    /* tyres: smoke and marks from the rear wheels */
+    if (G.state !== this.lastState && G.state === ST.COUNT) this.skids.clear();
+    this.lastState = G.state;
+    const yaw = G.wreck && G.state >= ST.CRASH ? G.wreck.yaw : G.slip;
+    for (let k = 0; k < 2; k++) {
+      const lat = G.playerX + (k ? 1 : -1) * 0.246 * Math.cos(yaw) - 0.366 * Math.sin(yaw);
+      const z = G.pos - 269 * Math.cos(yaw) + (k ? -1 : 1) * 180 * Math.sin(yaw);
+      const on = playing && G.state !== ST.PAUSE && Math.abs(lat) < 1.42 ? G.skid : 0;
+      if (dt > 0) this.skids.draw(k, z, lat, on);
+      if (dt > 0 && on > 0.4 && Math.random() < on * dt * 55) this.smoke.puff(z, lat, G.speed * 0.72, on);
+    }
+    this.skids.update();
+    this.smoke.update(dt, this.camera, this.viewH, pal.fog);
+
+    if (G.state === ST.CRASH || (G.state === ST.OVER && G.wreck)) {
+      // momentum carries on: game.js spins the wreck, here it also hops and rocks
+      const since = 1.7 - Math.max(G.crashT, 0);
+      this.player.rotation.y = pp.heading + G.wreck.yaw;
+      const hop = since / 0.75;
+      if (hop < 1) { u.sprung.position.y += Math.sin(hop * Math.PI) * CAR.height * 0.45; u.sprung.rotation.x -= Math.sin(hop * Math.PI) * 0.2; }
+      if (!this.wasCrashed && G.state === ST.CRASH) {
+        this.pitch.v += 3.2; this.lean.v += rnd(-3, 3);
+        for (let i = 0; i < 16; i++) this.smoke.puff(G.pos + 300, G.playerX + rnd(-0.2, 0.2), G.speed * rnd(0.4, 1.1), 1);
+        if (this.trail) for (let i = 0; i < 90; i++) {
           const a = rnd(0, 6.28), v = rnd(800, 5200), hot = Math.random();
           this.trail.emit(pp.x, pp.y + CAR.height * 0.6, pp.z + CAR.length * 0.4,
             Math.cos(a) * v, rnd(300, 5200), Math.sin(a) * v, 2.4, 0.5 + hot * 1.3, hot * 0.4, rnd(0.4, 1.1));
@@ -243,8 +301,12 @@ export class World {
         obj.position.y += Math.max(0, c.fly.y);
         obj.rotation.set(c.fly.t * 5, p.heading + c.fly.spin * c.fly.t, c.fly.spin * c.fly.t * 0.8);
       } else if (c.oncoming) obj.rotation.y += Math.PI;
+      if (c.wreck) obj.rotation.y += c.wreck.yaw;
+      // traffic has weight too: nose dips under braking
+      c.dip = (c.dip || 0) + ((c.braking ? 0.05 : 0) - (c.dip || 0)) * Math.min(1, dt * 6);
+      if (!c.fly) obj.rotation.x = c.dip;
       const ud = obj.userData;
-      ud.body.material[2] = c.oncoming ? headMat : tailMat;
+      ud.body.material[2] = c.oncoming ? headMat : c.braking || c.wreck ? brakeMat : tailMat;
       ud.beam.visible = !!c.oncoming;
       const turning = c.signal > 0 || Math.abs(c.tx - c.x) > 0.02;
       const lit = turning && !c.fly && Math.sin(t * 22) > -0.3;
@@ -258,15 +320,16 @@ export class World {
     }
 
     /* camera */
-    const targetLat = G.playerX * 0.72;
+    const targetLat = G.playerX * 0.72 - G.slip * 0.22;      // swing out to show the car's flank in a drift
     this.camLat += (targetLat - this.camLat) * Math.min(1, dt * CAM.lag);
     // drop back when the nitro kicks in, close in on a wreck
     const wantBack = CAM.back * (G.state === ST.CRASH || G.state === ST.OVER ? 0.8 : G.boosting && playing ? 1.12 : 1);
     this.camBack += (wantBack - this.camBack) * Math.min(1, dt * 3);
-    const camRow = path.playerRow - this.camBack / SEG_R;
+    if (dt > 0) this.surge.to(playing ? clamp(G.accel, -1.3, 1.1) : 0, step);
+    const camRow = path.playerRow - (this.camBack + this.surge.x * 620) / SEG_R;
     const cp = sample(camRow, this.camLat, ROAD_TOP + CAM.height, ROADW);
     this._camPos.set(cp.x, cp.y, cp.z);
-    const lp = sample(path.playerRow + CAM.lookAhead, G.playerX * 0.35, ROAD_TOP + CAM.lookUp, ROADW);
+    const lp = sample(path.playerRow + CAM.lookAhead, G.playerX * 0.35 + G.slip * 0.5, ROAD_TOP + CAM.lookUp - this.surge.x * 90, ROADW);
     this._target.set(lp.x, lp.y, lp.z);
 
     if (G.shake > 0) {

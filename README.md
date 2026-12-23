@@ -40,11 +40,11 @@ npm run preview      # serves the build on http://localhost:8951
 | --- | --- |
 | `←` `→` / `A` `D` | Steer |
 | `Shift` / `↑` / `W` | Nitro |
-| `↓` / `S` | Brake |
+| `↓` / `S` | Brake; brake + steer hard = drift, keep steering to hold it |
 | `Space` / `Enter` | Start / retry |
 | `P` / `Esc` | Pause |
 | `M` | Mute |
-| Drag (touch) | Steer; the round button is nitro |
+| Drag (touch) | Steer; round buttons are nitro and brake |
 
 ## Graphics quality
 
@@ -58,6 +58,7 @@ hold up during a run. Profiles live in `src/config.js` (`QUALITY`).
 index.html            HUD, overlays, styles, import map, module entry
 src/
   config.js           tuning: gameplay constants (unchanged), render scale, camera, palette, quality
+  drive.js            car physics: gearbox, brakes, tyre grip, drift
   levels.js           level length, difficulty curve, zone palettes, car colours
   track.js            procedural track (segments with curve + height)
   game.js             rules + state machine
@@ -72,6 +73,7 @@ src/
     props.js          lamp posts, palms, billboards
     vehicles.js       low-poly car/truck geometry and materials
     atmos.js          zone palette blending, rain/snow/embers, speed lines
+    tyres.js          tyre smoke and skid marks (kept in track coordinates)
     gates.js          neon arches: next level, distance record
     items.js          coins and pickups
     world.js          poses everything from game state; chase camera

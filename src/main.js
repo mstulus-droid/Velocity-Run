@@ -101,6 +101,7 @@ function loop(now) {
     G.t += dt;
     G.pos = (G.pos + dt * 2400) % track.length;
   }
+  world.viewH = gameCanvas.height;
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
   R.setWarp(world.warp);
   R.render();

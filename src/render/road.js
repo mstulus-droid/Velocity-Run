@@ -57,6 +57,23 @@ export class Road {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, toneMapped: false });
+    // asphalt: grain, darker polished wheel tracks, and puddles in the rain
+    this.ruv = new Float32Array(verts * 2);
+    geo.setAttribute('aRoad', new THREE.BufferAttribute(this.ruv, 2).setUsage(THREE.DynamicDrawUsage));
+    this.wet = { value: 0 };
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uGrain: { value: makeGrainTexture() }, uWet: this.wet, uSky: { value: pal.low } });
+      sh.vertexShader = 'attribute vec2 aRoad; varying vec2 vRoad;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRoad = aRoad;');
+      sh.fragmentShader = 'varying vec2 vRoad; uniform sampler2D uGrain; uniform float uWet; uniform vec3 uSky;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        if (abs(vRoad.x) < 1.42) {
+          float grain = texture2D(uGrain, vRoad * vec2(1.5, .5)).r;
+          diffuseColor.rgb *= .55 + .9 * grain;
+          float lane = abs(vRoad.x - .66 * clamp(floor(vRoad.x / .66 + .5), -1., 1.));
+          diffuseColor.rgb *= 1. - .22 * smoothstep(.07, .0, abs(lane - .17));
+          float pool = smoothstep(.5, .62, texture2D(uGrain, vRoad * vec2(.35, .045)).g);
+          diffuseColor.rgb += uSky * uWet * (.1 + .5 * pool);
+        }`);
+    };
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
@@ -127,11 +144,17 @@ export class Road {
             C[c++] = cc.r; C[c++] = cc.g; C[c++] = cc.b;
           }
         }
+        if (colorsDirty) {
+          const s0 = path.segIndex[i], la = st.a.lat, lb = st.b.lat;
+          let k = v * 2; const R = this.ruv;
+          R[k++] = la; R[k++] = s0; R[k++] = lb; R[k++] = s0; R[k++] = lb; R[k++] = s0 + 1;
+          R[k++] = la; R[k++] = s0; R[k++] = lb; R[k++] = s0 + 1; R[k++] = la; R[k++] = s0 + 1;
+        }
         v += 6;
       }
     }
     this.mesh.geometry.attributes.position.needsUpdate = true;
-    if (colorsDirty) this.mesh.geometry.attributes.color.needsUpdate = true;
+    if (colorsDirty) this.mesh.geometry.attributes.color.needsUpdate = this.mesh.geometry.attributes.aRoad.needsUpdate = true;
 
     /* ground */
     const GP = this.gpos, GU = this.guv;
@@ -164,6 +187,26 @@ export class Road {
     this.ground.geometry.attributes.position.needsUpdate = true;
     this.ground.geometry.attributes.uv.needsUpdate = true;
   }
+}
+
+/** r: fine asphalt speckle; g: soft blotches that become puddles. Tiles. */
+function makeGrainTexture() {
+  const S = 256, px = new Uint8Array(S * S * 4);
+  const wave = Array.from({ length: 14 }, () => [(1 + Math.random() * 5) | 0, ((Math.random() * 11) | 0) - 5, Math.random() * 6.28]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let b = 0;
+    for (const [a, c, ph] of wave) b += Math.sin(((a * x + c * y) / S) * Math.PI * 2 + ph);
+    const i = (y * S + x) * 4;
+    px[i] = 128 + (Math.random() - 0.5) * 150 + b * 3;
+    px[i + 1] = 128 + b * 16;
+    px[i + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(px, S, S);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true; tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** Grid line mask: white lines on black, tiled by UV. */

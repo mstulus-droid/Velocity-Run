@@ -55,13 +55,14 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ dist, score, coins, kmh, nitro, boosting, level, levelP, comboP }) {
+export function updateHud({ dist, score, coins, kmh, nitro, boosting, level, levelP, gear, comboP }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
   text('hDist', fmtDist(dist));
   text('hScore', score);
   text('hCoins', '⬤ ' + coins);
   text('hLevel', t('level') + ' ' + level);
   put('kmh', Math.round(kmh), (v) => { $('speedVal').innerHTML = v + ' <small>KM/H</small>'; });
+  text('hGear', gear);
   put('nitro', Math.round(nitro), (v) => { $('nitroFill').style.width = v + '%'; });
   put('levelP', Math.round(levelP * 200) / 200, (v) => { $('lvlFill').style.transform = `scaleX(${v})`; });
   put('comboP', Math.round(comboP * 100) / 100, (v) => { $('combo').style.setProperty('--left', v); });

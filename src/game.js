@@ -7,7 +7,8 @@
 import { SEGLEN, LANE_X, UNITS_PER_M, CAR_COLORS, rnd, clamp } from './config.js';
 import { track, buildTrack, findSegment } from './track.js';
 import { Snd } from './audio.js';
-import { steerAxis, boostHeld, input } from './input.js';
+import { steerAxis, boostHeld, brakeHeld } from './input.js';
+import { drive, newDrive } from './drive.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { $, t } from './i18n.js';
@@ -17,7 +18,7 @@ export const ST = { MENU: 0, COUNT: 1, PLAY: 2, CRASH: 3, OVER: 4, PAUSE: 5 };
 
 export const G = {
   state: ST.MENU, prevState: ST.MENU,
-  pos: 0, playerX: 0, speed: 0, steerS: 0,
+  pos: 0, playerX: 0, speed: 0, ...newDrive(), wreck: null, bumpT: 0, knock: 0,
   distM: 0, coinCount: 0, nearMisses: 0, nmScore: 0,
   combo: 0, comboT: 0, maxCombo: 0,
   nitro: 40, boosting: false, shield: false,
@@ -35,6 +36,7 @@ export const G = {
 };
 
 const FEVER_T = 6;        // seconds of overdrive after a full ×8 combo
+let driftTipAt = 0;       // metres until the drift hint shows again
 const COMBO_T = 4;        // seconds to land the next near miss
 
 export function maxSpeed() { return G.diff.speed * (G.boosting ? 1.45 : 1); }
@@ -78,7 +80,7 @@ function placeCar(c, zMin = SEGLEN * 185, zMax = SEGLEN * 400) {
     z, x: lx, tx: lx, truck, halfW: truck ? 0.34 : 0.27,
     cruise: convoy ? mate.cruise : D.speed * rnd(0.30, 0.48) * (truck ? 0.75 : 1),
     color: CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0],
-    passed: false, changeT: rnd(2, 7), signal: 0, blink: 0, yieldT: 0, fly: null, wobble: Math.random() * 6.28,
+    passed: false, along: false, wreck: null, braking: false, changeT: rnd(2, 7), signal: 0, blink: 0, yieldT: 0, fly: null, wobble: Math.random() * 6.28,
   });
   c.speed = c.cruise;
   lastPlaced = convoy ? null : c;     // pairs only, never a wall of three
@@ -127,6 +129,14 @@ function keepRoadOpen() {
 
 function driveCar(c, dt) {
   const D = G.diff;
+  if (c.wreck) {                      // the car the player ran into: shoved ahead, spinning to a stop
+    const w = c.wreck;
+    w.yaw += w.spin * dt; w.spin *= Math.exp(-dt * 2.2);
+    c.x += w.vx * dt; w.vx *= Math.exp(-dt * 2.5);
+    c.speed *= Math.exp(-dt * 1.6);
+    c.z = (c.z + c.speed * dt) % track.length;
+    return;
+  }
   if (!c.oncoming) {
     /* speed: hold the cruise, tuck in behind a slower car, or hurry to open a gap */
     let want = c.cruise;
@@ -138,6 +148,7 @@ function driveCar(c, dt) {
       if (o.oncoming) { if (g > 0 && g < SEGLEN * 75) dodge = true; }
       else if (g > 0 && g < SEGLEN * 8) want = Math.min(want, o.speed * (g < SEGLEN * 6 ? 0.92 : 1));
     }
+    c.braking = want < c.speed * 0.93;
     c.speed += (want - c.speed) * Math.min(1, dt * 2.5);
 
     /* lane changes are always announced with a blinker */
@@ -170,6 +181,24 @@ function driveCar(c, dt) {
   c.z += c.speed * dt;
   if (c.z >= track.length) c.z -= track.length;
   if (c.z < 0) c.z += track.length;
+}
+
+/**
+ * Door to door: the two cars were already side by side when they touched, so
+ * it is a shove, not a wreck. Costs speed and the combo, and throws the car
+ * back the way it came, which may well be into something worse.
+ */
+function sideswipe(c) {
+  const dir = Math.sign(G.playerX - c.x) || 1;
+  G.playerX = c.x + dir * (c.halfW + 0.285);
+  G.vx = dir * 1.5;
+  c.passed = true;                    // no near-miss reward for a hit
+  if (G.bumpT > 0) return;
+  G.bumpT = 0.3;
+  G.speed *= 0.86; G.knock = dir; G.shake = Math.max(G.shake, 9);
+  if (G.fever <= 0) { G.combo = 0; G.comboT = 0; UI.setCombo(0); }
+  Snd.scrape();
+  FX.sparksAt(c.z, (G.playerX + c.x) / 2, 18, -dir);
 }
 
 /** Punt a car into the air (overdrive, or the shield taking a hit). */
@@ -219,7 +248,7 @@ export function newGame() {
   buildTrack();
   G.cars = []; G.coins = []; G.pickups = [];
   FX.clearFx();
-  G.pos = 0; G.playerX = 0; G.speed = 0; G.steerS = 0;
+  G.pos = 0; G.playerX = 0; G.speed = 0; Object.assign(G, newDrive()); G.wreck = null; G.bumpT = 0; G.knock = 0; driftTipAt = 150;
   G.distM = 0; G.coinCount = 0; G.nearMisses = 0; G.nmScore = 0;
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
   G.nitro = 40; G.boosting = false; G.shield = false;
@@ -235,7 +264,7 @@ export function newGame() {
   UI.hudOn(true);
   UI.setCombo(0); UI.setShield(false); UI.setFever(false);
   $('hBest').textContent = G.bestScore;
-  UI.updateHud({ dist: 0, score: 0, coins: 0, kmh: 0, nitro: G.nitro, boosting: false, level: 1, levelP: 0, comboP: 0 });
+  UI.updateHud({ dist: 0, score: 0, coins: 0, kmh: 0, nitro: G.nitro, boosting: false, level: 1, levelP: 0, gear: 1, comboP: 0 });
   if ('ontouchstart' in window) $('touchHint').classList.add('on');
   G.countT = 3.0; G.lastCount = 4;
   G.state = ST.COUNT;
@@ -279,7 +308,7 @@ export function pauseGame() {
   if (G.state !== ST.PLAY && G.state !== ST.COUNT) return;
   G.prevState = G.state; G.state = ST.PAUSE;
   UI.show('pauseOv', true);
-  Snd.setEngine(0);
+  Snd.setEngine(0); Snd.setTyres(0);
 }
 export function resumeGame() {
   if (G.state !== ST.PAUSE) return;
@@ -303,7 +332,15 @@ function crash(c) {
     G.speed *= 0.5;
     return;
   }
-  G.state = ST.CRASH; G.crashT = 1.5; G.shake = 22; G.combo = 0; G.comboT = 0;
+  // both cars keep the momentum they had: ours loses most of its speed to the
+  // other one and spins away from the point of impact
+  const side = Math.sign(G.playerX - c.x) || (Math.random() < 0.5 ? -1 : 1);
+  G.wreck = { yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
+  c.wreck = { yaw: 0, spin: side * rnd(3, 5), vx: -side * rnd(0.3, 0.6) };
+  c.speed = c.oncoming ? G.speed * 0.15 : G.speed * 0.72;
+  G.speed *= c.oncoming ? 0.2 : 0.5;
+  G.boosting = false; G.drift = 0;
+  G.state = ST.CRASH; G.crashT = 1.7; G.shake = 22; G.combo = 0; G.comboT = 0;
   UI.setCombo(0);
   FX.ring('#ff5a3c');
   Snd.crash(); Snd.stopEngine();
@@ -323,7 +360,9 @@ export function update(dt) {
 
   if (G.state === ST.COUNT) {
     G.countT -= dt;
-    Snd.setEngine(0.35 + 0.3 * Math.abs(Math.sin(G.t * 5)));
+    // blipping the throttle on the line, then spinning the tyres just before GO
+    G.rpm = 0.35 + 0.4 * Math.abs(Math.sin(G.t * 5)); G.skid = G.countT < 0.9 ? 1 : 0;
+    Snd.setEngine(G.rpm); Snd.setTyres(G.skid * 0.6);
     const n = Math.ceil(G.countT);
     if (n < G.lastCount && n > 0) { G.lastCount = n; Snd.count(); }
     if (G.countT <= 0) { G.state = ST.PLAY; Snd.go(); FX.pop('GO!', 0.4, '#06ffa5', 2); }
@@ -333,9 +372,15 @@ export function update(dt) {
 
   if (G.state === ST.CRASH) {
     G.crashT -= dt;
-    G.speed = Math.max(0, G.speed - dt * 9000);
-    G.pos += G.speed * dt;
-    if (G.pos >= track.length) G.pos -= track.length;
+    dt *= G.crashT > 1.35 ? 0.35 : 1;                 // the impact itself in slow motion
+    const w = G.wreck;
+    G.speed = Math.max(0, G.speed - dt * 2600);
+    w.yaw += w.spin * dt; w.spin *= Math.exp(-dt * 2);
+    G.playerX = clamp(G.playerX + w.vx * dt, -1.9, 1.9); w.vx *= Math.exp(-dt * 2);
+    G.skid = G.speed > 300 ? 1 : 0;
+    Snd.setTyres(G.skid * 0.7);
+    G.pos = (G.pos + G.speed * dt) % track.length;
+    for (const c of G.cars) if (!c.fly) driveCar(c, dt);
     FX.updateFx(dt);
     if (G.crashT <= 0) endGame();
     return;
@@ -343,9 +388,6 @@ export function update(dt) {
   if (G.state !== ST.PLAY) { FX.updateFx(dt); return; }
 
   if (G.hitstopT > 0) { G.hitstopT -= dt; dt *= 0.3; }   // brief slow-mo on a near miss
-
-  const steer = steerAxis();
-  G.steerS += (steer - G.steerS) * Math.min(1, dt * 11);
 
   const wasBoosting = G.boosting;
   if (G.graceT > 0) G.graceT -= dt;
@@ -359,20 +401,27 @@ export function update(dt) {
   if (G.boosting && !wasBoosting) Snd.nitroGo();
   if (G.boosting && G.fever <= 0) G.nitro = Math.max(0, G.nitro - 30 * dt);
 
-  const mx = maxSpeed();
-  G.braking = input.brake;
-  if (input.brake) G.speed = Math.max(G.speed - mx * 1.5 * dt, mx * 0.22);
-  else G.speed = Math.min(G.speed + mx * 0.34 * dt, mx);
-  if (G.speed > mx) G.speed = Math.max(mx, G.speed - mx * 1.6 * dt);
-  const spdPct = G.speed / mx;
+  const seg = findSegment(G.pos);
+  const spdPct = drive(G, dt, { steer: steerAxis(), brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve });
+  if (G.bumpT > 0) G.bumpT -= dt;
+  if (G.shifted) Snd.shift();
+  if (G.driftEnd > 0.45) {
+    const held = Math.min(G.driftEnd, 3), gain = Math.round(held * 20) * 10 * (G.fever > 0 ? 2 : 1);
+    G.nmScore += gain; G.nitro = Math.min(100, G.nitro + held * 12);
+    G.speed += G.diff.speed * 0.05;                   // the tyres bite and fling the car out
+    FX.pop('DRIFT +' + gain, 0.52, '#8ffcff', 1.2);
+    driftTipAt = Infinity; localStorage.setItem('vr_drifted', '1');
+  }
+  if (G.distM > driftTipAt) {
+    driftTipAt = G.distM + 900;
+    if (!localStorage.getItem('vr_drifted')) FX.pop(t('driftTip'), 0.26, '#8ffcff', 1.5);
+  }
   if (!G.boosting) G.nitro = Math.min(100, G.nitro + (spdPct > 0.7 ? 2.5 : 1.2) * dt);
 
-  G.offroad = Math.abs(G.playerX) > 1.05;
   if (G.offroad) {
-    G.speed = Math.max(G.speed - dt * 7500, mx * 0.42);
     G.shake = Math.max(G.shake, 3.5);
     G.skidT -= dt;
-    if (G.skidT <= 0 && G.speed > mx * 0.3) { G.skidT = 0.15; Snd.noise(0.12, 0.09, 500); }
+    if (G.skidT <= 0 && spdPct > 0.3) { G.skidT = 0.15; Snd.noise(0.12, 0.09, 500); }
   }
 
   G.pos += G.speed * dt;
@@ -385,11 +434,6 @@ export function update(dt) {
     G.recordPassed = true;
     FX.pop('★ ' + t('recordPass') + ' ★', 0.3, '#ffd23f', 1.7); FX.ring('#ffd23f'); Snd.mile();
   }
-
-  const seg = findSegment(G.pos);
-  G.playerX += G.steerS * dt * 2.1 * (0.45 + 0.55 * spdPct);
-  G.playerX -= seg.curve * spdPct * spdPct * dt * G.diff.pull;
-  G.playerX = clamp(G.playerX, -1.9, 1.9);
 
   if (G.comboT > 0 && G.fever <= 0) {
     G.comboT -= dt;
@@ -419,11 +463,13 @@ export function update(dt) {
     // speed on a slow device can't step clean through a car
     const swept = c.passed ? 0 : Math.max(0, (G.speed - c.speed) * dt);
     if (dz > -SEGLEN * 0.5 - swept && dz < SEGLEN * 1.4 && Math.abs(G.playerX - c.x) < c.halfW + 0.28) {
+      if (c.along && G.fever <= 0) { sideswipe(c); continue; }
       crash(c);
       if (G.state === ST.CRASH) return;
       continue;
     }
 
+    c.along = dz > -SEGLEN * 0.5 && dz < SEGLEN * 1.4;
     if (!c.passed && dz < -SEGLEN * 0.5) {
       c.passed = true;
       const d = Math.abs(G.playerX - c.x);
@@ -485,8 +531,8 @@ export function update(dt) {
   }
   G.pickups = G.pickups.filter((p) => !p.taken);
 
-  UI.updateHud({ dist: G.distM, score: scoreNow(), coins: G.coinCount, kmh: G.kmh, nitro: G.nitro, boosting: G.boosting, level: G.level, levelP: levelProgress(), comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T });
-  Snd.setEngine(spdPct);
+  UI.updateHud({ dist: G.distM, score: scoreNow(), coins: G.coinCount, kmh: G.kmh, nitro: G.nitro, boosting: G.boosting, level: G.level, levelP: levelProgress(), gear: G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T });
+  Snd.setEngine(G.rpm, G.boosting); Snd.setTyres(G.offroad ? 0 : G.skid);
 
   FX.updateFx(dt);
 }

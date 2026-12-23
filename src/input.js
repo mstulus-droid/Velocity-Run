@@ -7,7 +7,7 @@ import { $ } from './i18n.js';
 
 export const input = {
   left: false, right: false, boost: false, brake: false,
-  touchId: null, touchStartX: 0, touchCurX: 0, boostTouch: false,
+  touchId: null, touchStartX: 0, touchCurX: 0, boostTouch: false, brakeTouch: false,
 };
 
 /** -1..1 steering from whichever device is being used. */
@@ -20,6 +20,8 @@ export function steerAxis() {
 }
 
 export function boostHeld() { return input.boost || input.boostTouch; }
+
+export function brakeHeld() { return input.brake || input.brakeTouch; }
 
 export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   addEventListener('keydown', (e) => {
@@ -57,8 +59,17 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   addEventListener('pointerup', endTouch);
   addEventListener('pointercancel', endTouch);
 
-  const btnNitro = $('btnNitro');
-  btnNitro.addEventListener('pointerdown', (e) => { e.preventDefault(); input.boostTouch = true; });
-  addEventListener('pointerup', () => { input.boostTouch = false; });
-  addEventListener('pointercancel', () => { input.boostTouch = false; });
+  // Each button follows its own finger, so letting go of the steering drag
+  // (or the other button) never releases it.
+  const hold = (id, key) => {
+    const b = $(id);
+    let finger = null;
+    const set = (on) => { input[key] = on; b.classList.toggle('held', on); };
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); finger = e.pointerId; set(true); });
+    const release = (e) => { if (e.pointerId === finger) { finger = null; set(false); } };
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+  };
+  hold('btnNitro', 'boostTouch');
+  hold('btnBrake', 'brakeTouch');
 }

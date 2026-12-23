@@ -98,6 +98,17 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #btnNitro.ready{box-shadow:0 0 20px rgba(0,245,255,.4)}
 #btnNitro.boost{background:var(--cyan);color:#032028;box-shadow:0 0 34px rgba(0,245,255,.75)}
 
+/* gigi yang sedang dipakai */
+#speedRow{display:flex;align-items:center;gap:10px}
+#hGear{min-width:30px;height:34px;border-radius:5px;transform:skewX(-10deg);border:1px solid rgba(255,190,11,.6);background:rgba(20,8,0,.45);
+  font:900 20px/32px 'Orbitron',sans-serif;text-align:center;color:var(--yellow)}
+/* rem di layar sentuh, di seberang tombol nitro; di papan tik ada panah bawah */
+#btnBrake{display:none;position:absolute;bottom:calc(88px + env(safe-area-inset-bottom,0px));left:14px;width:66px;height:66px;border-radius:50%;
+  border:2px solid rgba(255,90,70,.6);background:rgba(50,8,8,.5);color:#ff9a88;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;
+  letter-spacing:.1em;pointer-events:auto;touch-action:none}
+#btnBrake.held{background:#ff4a38;color:#2a0300;box-shadow:0 0 30px rgba(255,74,56,.7)}
+@media (hover:none),(pointer:coarse){#btnBrake{display:block}#shieldIco{bottom:calc(164px + env(safe-area-inset-bottom,0px))}}
+
 #touchHint{position:absolute;bottom:34%;left:0;right:0;text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;
   letter-spacing:.3em;color:rgba(255,255,255,.4);display:none;animation:hintPulse 1.6s infinite}
 #touchHint.on{display:block}
@@ -336,10 +347,11 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
   <div id="shieldIco">◈ SHIELD</div>
   <div id="touchHint">◄ GESER UNTUK BELOK ►</div>
   <div id="speedWrap">
-    <span id="speedVal">0 <small>KM/H</small></span>
+    <div id="speedRow"><b id="hGear">1</b><span id="speedVal">0 <small>KM/H</small></span></div>
     <div id="nitroBar"><div id="nitroFill"></div></div>
   </div>
   <button id="btnNitro">NITRO</button>
+  <button id="btnBrake" data-key="brake">REM</button>
   <div class="hudbtns">
     <button class="iconbtn" id="btnMute" title="Mute">♪</button>
     <button class="iconbtn" id="btnPause" title="Pause">❚❚</button>
