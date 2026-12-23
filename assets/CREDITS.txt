@@ -1,0 +1,87 @@
+VELOCITY RUN: SOUND AND CAR CREDITS
+
+Every sound in the game is cut from a recording; nothing is synthesised.
+Engine recordings were cut into short loops, each brought to one steady rpm,
+filtered and levelled. The other sounds were trimmed and levelled. The car
+models were scaled, recoloured and converted to the game's own file format.
+The makes named below only describe what was recorded. None of these makers or
+authors is connected with the game, and the car names in the game are made up.
+
+Licences
+  CC0         https://creativecommons.org/publicdomain/zero/1.0/
+  CC BY 3.0   https://creativecommons.org/licenses/by/3.0/
+  CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+
+
+ENGINES (assets/audio)
+
+i4   Mercedes-Benz 190E 16V on a dyno, by Chippy569. CC0
+     https://freesound.org/s/162515/  https://freesound.org/s/162509/
+     https://freesound.org/s/162512/
+v6   V6 formula race car at a hillclimb, by Ears68. CC0
+     https://freesound.org/s/185152/
+i6t  Toyota Supra on a dyno ("Import car revs on Chassis Dyno with Turbo"),
+     by editboy23. CC0  https://freesound.org/s/496171/
+v8   Chevrolet Caprice, by romanholtwick. CC0  https://freesound.org/s/391671/
+     Ford 460 ("Big Block V8 Rev"), by Henaway. CC0
+     https://freesound.org/s/127980/
+v8f  Ferrari 360 Spider, by PritzProductions. CC0
+     https://freesound.org/s/241083/
+v10  "Lamborghini Gallardo LP560-4 Spyder (2013) - engine and exhaust sound",
+     by Luxury Cars Videos (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Lamborghini_Gallardo_LP560-4_Spyder_(2013)_-_engine_and_exhaust_sound_(YouTube_xVkDeIOTwRE).opus
+     "Lamborghini Huracan Performante - engine and exhaust sound",
+     by FiExhaust (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Lamborghini_Huracan_Performante_-_engine_and_exhaust_sound_(YouTube_mgrAYKhz5gM).opus
+     "Lambo Start Up Sound", by JaimeLopes. CC0
+     https://freesound.org/s/564373/
+w12  "Audi A8 - engine and exhaust sound", by Automotive Sports (YouTube).
+     CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Audi_A8_-_engine_and_exhaust_sound_(YouTube_dM_rrLXqRC8).opus
+v12  "Ferrari F50 - engine and exhaust sound", by randomcarssounds (YouTube).
+     CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Ferrari_F50_-_engine_and_exhaust_sound_(YouTube_lXnOouQrUtM).opus
+     "Ferrari Enzo - engine and exhaust sound", by Luxury Cars Videos
+     (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Ferrari_Enzo_-_engine_and_exhaust_sound_(YouTube_lbF-36BGnNc).opus
+v8s  Supercharged Holden V8 on a dyno, by Ears68. CC0
+     https://freesound.org/s/177184/
+f1   2012 Red Bull Renault V8, by Ears68. CC0
+     https://freesound.org/s/181187/
+
+
+OTHER SOUNDS (assets/audio/sfx.mp3)
+
+crash    magnuswaker, CC0  https://freesound.org/s/592388/
+crash, hit  dslrguide, CC0  https://freesound.org/s/321482/
+scrape   Pól, CC0  https://freesound.org/s/385939/
+shift    greatsoundstube, CC0  https://freesound.org/s/629324/
+pops     craigsmith, CC0  https://freesound.org/s/675723/
+passes   Breviceps, CC0  https://freesound.org/s/462862/
+         martypinso, CC0  https://freesound.org/s/22598/
+         Percy Duke, CC BY 3.0  https://freesound.org/s/25907/
+nitro    "20061111AirCompressorRelease" by daveincamas, CC BY 4.0
+         https://freesound.org/s/25709/
+horn     "VEHHorn-CU_Car, Doppler Effect, Pass By Element" by designerschoice,
+         CC BY 4.0  https://freesound.org/s/811231/
+cheer    Kinoton, CC0  https://freesound.org/s/511788/
+ding     Khrinx, CC0  https://freesound.org/s/333696/
+coin     Rocotilos, CC0  https://freesound.org/s/343462/
+squeal   audible-edge, CC0  https://freesound.org/s/71739/
+gravel   kyles, CC0  https://freesound.org/s/637161/
+
+
+CARS (assets/cars)
+
+i4, i6t, v8s  "Rally Car 01", "Sports Car 01", "Race Car 01" by vinish.dev,
+              CC BY 4.0
+              https://vinish.dev/free-3d-models/low-poly-cars
+v12           "80s Car" by Nick Ladd, CC BY 3.0
+              https://poly.pizza/m/7tPSW5UYD20
+v6, w12       "Sports Car", "Car" by Quaternius, CC0
+              https://poly.pizza/m/1mkmFkAz5v  https://poly.pizza/m/Cz6yDaUcM9
+v8, v8f       "Muscle", "Sports" by Rgsdev, CC0
+              https://opengameart.org/content/free-low-poly-vehicles-pack
+f1            "Racing car" by scaranto, CC0
+              https://poly.pizza/m/EMcTJiXibv
+v10           the game's own model

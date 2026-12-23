@@ -209,15 +209,16 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
 #btnPlay .un{display:inline-flex;align-items:center;gap:10px;transform:skewX(14deg)}
 #btnPlay:hover{transform:skewX(-14deg) translateY(-2px);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),inset 0 2px 0 rgba(255,255,255,.4),0 8px 0 #6b002e,0 0 50px rgba(255,0,110,.7)}
 
-/* warna mobil: yang terkunci menampilkan level yang harus dicapai */
-#paints{display:flex}
-#paints button{pointer-events:auto;width:42px;height:40px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
-#paints i{width:28px;height:22px;transform:skewX(-14deg);border-radius:4px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.35);
-  font:700 12px/22px 'Orbitron',sans-serif;color:#fff;text-align:center;transition:transform .15s}
-#paints button.on i{outline:2px solid #fff;outline-offset:3px}
-#paints button:not(:disabled):hover i{transform:skewX(-14deg) scale(1.12)}
-#paints button:disabled{cursor:default}
-#paints button:disabled i{background:color-mix(in srgb,var(--c) 28%,#12061c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);color:rgba(255,255,255,.8)}
+/* garasi: mobil yang terkunci menampilkan level yang harus dicapai */
+#cars{display:flex}
+#cars button{pointer-events:auto;width:33px;height:40px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+#cars i{width:23px;height:22px;transform:skewX(-14deg);border-radius:4px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.35);
+  font:700 11px/22px 'Orbitron',sans-serif;color:#fff;text-align:center;transition:transform .15s}
+#carName{margin-top:-6px;font-family:'Exo 2',sans-serif;font-style:italic;font-weight:600;font-size:14px;color:#fff}
+#cars button.on i{outline:2px solid #fff;outline-offset:3px}
+#cars button:not(:disabled):hover i{transform:skewX(-14deg) scale(1.12)}
+#cars button:disabled{cursor:default}
+#cars button:disabled i{background:color-mix(in srgb,var(--c) 28%,#12061c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);color:rgba(255,255,255,.8)}
 
 .console .howto{justify-self:end;display:grid;grid-template-columns:repeat(2,auto);gap:9px 16px}
 .howto .k{display:flex;align-items:center;gap:9px;font-family:'Exo 2',sans-serif;font-style:italic;font-weight:600;font-size:13px;
@@ -236,6 +237,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
   .subtitle br{display:none}
 }
 @media (max-width:1000px) and (min-width:761px){
+  #cars button{width:29px}
   .console{padding:16px 16px 14px;gap:12px}
   .dial{zoom:.8}
   .gauge{gap:10px}
@@ -285,8 +287,8 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
 #nextFill{position:absolute;inset:0;background:linear-gradient(90deg,#b0004c,var(--neon));transform-origin:0 50%;transform:scaleX(0)}
 #overOv.on #nextFill{transform:scaleX(var(--p,0));transition:transform 1.1s cubic-bezier(.16,1,.3,1) .35s}
 #nextTxt{position:relative;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;line-height:28px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9)}
-#newPaint{display:none;margin:0 0 10px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--green)}
-#newPaint.on{display:block}
+#newCar{display:none;margin:0 0 10px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--green)}
+#newCar.on{display:block}
 #overOv .card{transform:translateY(26px) scale(.96);transition:transform .45s cubic-bezier(.16,1,.3,1)}
 #overOv.on .card{transform:none}
 /* HP mendatar: kartu akhir tiga kolom supaya tombolnya tidak keluar layar */
@@ -374,7 +376,8 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
     <div class="ignite">
       <div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <button class="btn btn-primary" id="btnPlay"><span class="un">▶ <span data-key="play">TANCAP GAS</span></span></button>
-      <div id="paints" role="group"></div>
+      <div id="cars" role="group"></div>
+      <div id="carName"></div>
     </div>
     <div class="howto">
       <div class="k"><span class="key">◄ ►</span><span data-key="steer">BELOK</span></div>
@@ -410,7 +413,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
       <div class="scorebox"><div class="lab" data-key="nearmiss">NEAR MISS</div><div class="val" id="finalNM">0</div></div>
       <div class="scorebox"><div class="lab" data-key="maxCombo">COMBO MAKS</div><div class="val" id="finalCombo">×0</div></div>
     </div>
-    <div id="newPaint" data-key="newPaint">Warna mobil baru terbuka</div>
+    <div id="newCar"></div>
     <div id="nextLvl"><div id="nextFill"></div><span id="nextTxt"></span></div>
     <div id="topSpeedStrip"><span data-key="level">LEVEL</span>: <b id="finalLevel">1</b> · <span data-key="topSpeed">TOP SPEED</span>: <b id="finalTop">0 km/h</b></div>
     <div class="row">
@@ -420,7 +423,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#d8ffff 0%,#00f
   </div>
 </div>
 
-<div class="backlink"><a href="https://studio.rhadzor.id/games.html">← RHADZOR ARCADE</a></div>
+<div class="backlink"><a href="https://studio.rhadzor.id/games.html">← RHADZOR ARCADE</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

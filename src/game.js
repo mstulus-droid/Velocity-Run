@@ -11,8 +11,9 @@ import { steerAxis, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive } from './drive.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
-import { $, t } from './i18n.js';
-import { difficulty, levelLen, LEVEL_NOTE, PAINTS } from './levels.js';
+import { $, t, LANG } from './i18n.js';
+import { difficulty, levelLen, LEVEL_NOTE } from './levels.js';
+import { CARS, topCar, carLabel } from './cars.js';
 
 export const ST = { MENU: 0, COUNT: 1, PLAY: 2, CRASH: 3, OVER: 4, PAUSE: 5 };
 
@@ -24,16 +25,20 @@ export const G = {
   nitro: 40, boosting: false, shield: false,
   crashT: 0, shake: 0, t: 0, hitstopT: 0,
   countT: 0, lastCount: 0,
-  topKmh: 0, kmh: 0, pickupT: 8, skidT: 0,
+  topKmh: 0, kmh: 0, pickupT: 8,
   offroad: false, braking: false,
   cars: [], coins: [], pickups: [],
   level: 1, levelStart: 0, levelEnd: levelLen(1), diff: difficulty(1, 0),
   fever: 0, graceT: 0, oncomingT: 0, coinRun: 0, coinRunT: 0, recordPassed: false,
   bestLevel: +localStorage.getItem('vr_bestlevel') || 1,
-  paint: +localStorage.getItem('vr_paint') || 0,
+  car: 0,
   best: +localStorage.getItem('vr_best') || 0,
   bestScore: +localStorage.getItem('vr_bestscore') || 0,
 };
+
+// the saved car, or the best one already earned
+G.car = Math.min(+(localStorage.getItem('vr_car') ?? Infinity), topCar(G.bestLevel));
+Snd.setCar(CARS[G.car].id);
 
 const FEVER_T = 6;        // seconds of overdrive after a full ×8 combo
 let driftTipAt = 0;       // metres until the drift hint shows again
@@ -234,14 +239,15 @@ export function toMenu() {
   UI.show('menu', true); UI.show('overOv', false); UI.show('pauseOv', false);
   UI.hudOn(false);
   $('menuBest').textContent = G.bestScore + ' pts · ' + UI.fmtDist(G.best);
-  UI.showPaints(PAINTS, G.bestLevel, G.paint);
+  UI.showCars(CARS, G.bestLevel, G.car);
   Snd.stopEngine();
 }
 
-export function setPaint(i) {
-  G.paint = i;
-  localStorage.setItem('vr_paint', i);
-  UI.showPaints(PAINTS, G.bestLevel, G.paint);
+export function setCar(i) {
+  G.car = i;
+  localStorage.setItem('vr_car', i);
+  Snd.setCar(CARS[i].id);
+  UI.showCars(CARS, G.bestLevel, i);
 }
 
 export function newGame() {
@@ -281,6 +287,8 @@ function levelUp() {
   UI.levelBanner(G.level, bonus, LEVEL_NOTE[G.level]);
   FX.celebrate();
   Snd.levelUp();
+  const won = CARS.find((c) => c.level === G.level && c.level > G.bestLevel);
+  if (won) FX.pop('★ ' + carLabel(won, LANG) + ' ★', 0.5, '#06ffa5', 2.4);
 }
 
 function startFever() {
@@ -298,9 +306,9 @@ function endGame() {
   const isBest = score > G.bestScore && score > 0;
   if (isBest) { G.bestScore = score; localStorage.setItem('vr_bestscore', G.bestScore); Snd.best(); }
   if (total > G.best) { G.best = total; localStorage.setItem('vr_best', G.best); }
-  const unlocked = PAINTS.some((p) => p.level > G.bestLevel && p.level <= G.level);
+  const unlocked = topCar(G.level) > topCar(G.bestLevel) ? CARS[topCar(G.level)] : null;
   if (G.level > G.bestLevel) { G.bestLevel = G.level; localStorage.setItem('vr_bestlevel', G.bestLevel); }
-  if (unlocked) setPaint(PAINTS.filter((p) => p.level <= G.level).length - 1);   // wear the new one straight away
+  if (unlocked) setCar(topCar(G.level));      // take the new one out straight away
   UI.showGameOver({ level: G.level, left: Math.ceil(G.levelEnd - G.distM), levelP: levelProgress(), unlocked, score, bestScore: G.bestScore, dist: total, coins: G.coinCount, nearMisses: G.nearMisses, maxCombo: G.maxCombo, topKmh: G.topKmh, isBest });
 }
 
@@ -327,7 +335,7 @@ function crash(c) {
   if (G.shield) {
     launch(c);
     G.shield = false; UI.setShield(false); G.graceT = 1;
-    Snd.noise(0.25, 0.3, 1200); G.shake = 10;
+    Snd.smash(); G.shake = 10;
     FX.pop('SHIELD SAVED YOU!', 0.42, '#00f5ff', 1.2);
     G.speed *= 0.5;
     return;
@@ -378,7 +386,6 @@ export function update(dt) {
     w.yaw += w.spin * dt; w.spin *= Math.exp(-dt * 2);
     G.playerX = clamp(G.playerX + w.vx * dt, -1.9, 1.9); w.vx *= Math.exp(-dt * 2);
     G.skid = G.speed > 300 ? 1 : 0;
-    Snd.setTyres(G.skid * 0.7);
     G.pos = (G.pos + G.speed * dt) % track.length;
     for (const c of G.cars) if (!c.fly) driveCar(c, dt);
     FX.updateFx(dt);
@@ -404,7 +411,7 @@ export function update(dt) {
   const seg = findSegment(G.pos);
   const spdPct = drive(G, dt, { steer: steerAxis(), brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve });
   if (G.bumpT > 0) G.bumpT -= dt;
-  if (G.shifted) Snd.shift();
+  if (G.shifted) Snd.shift(G.gear > 1);
   if (G.driftEnd > 0.45) {
     const held = Math.min(G.driftEnd, 3), gain = Math.round(held * 20) * 10 * (G.fever > 0 ? 2 : 1);
     G.nmScore += gain; G.nitro = Math.min(100, G.nitro + held * 12);
@@ -420,8 +427,6 @@ export function update(dt) {
 
   if (G.offroad) {
     G.shake = Math.max(G.shake, 3.5);
-    G.skidT -= dt;
-    if (G.skidT <= 0 && spdPct > 0.3) { G.skidT = 0.15; Snd.noise(0.12, 0.09, 500); }
   }
 
   G.pos += G.speed * dt;
@@ -532,7 +537,7 @@ export function update(dt) {
   G.pickups = G.pickups.filter((p) => !p.taken);
 
   UI.updateHud({ dist: G.distM, score: scoreNow(), coins: G.coinCount, kmh: G.kmh, nitro: G.nitro, boosting: G.boosting, level: G.level, levelP: levelProgress(), gear: G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T });
-  Snd.setEngine(G.rpm, G.boosting); Snd.setTyres(G.offroad ? 0 : G.skid);
+  Snd.setEngine(G.rpm, G.boosting, 1 - G.brakeP); Snd.setTyres(G.offroad ? 0 : G.skid, G.offroad ? spdPct : 0);
 
   FX.updateFx(dt);
 }

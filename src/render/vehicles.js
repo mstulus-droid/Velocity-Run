@@ -270,23 +270,17 @@ export function makeTruck(hex) {
 
 export function makePlayerCar() {
   if (!playerGeo) playerGeo = carGeometry({ width: CAR.width, height: CAR.height, length: CAR.length, spoiler: true });
-  const mats = [bodyMaterial(0xe6006a), trimMat, tailMatPlayer];
-  const mesh = new THREE.Mesh(playerGeo, mats);
   const root = new THREE.Group();
   // the body rides on springs above wheels that stay on the road
   const sprung = new THREE.Group();
-  sprung.add(mesh);
   root.add(sprung, makeShadow(CAR.width, CAR.length));
   const W4 = wheelMeshes();
-  const wheels = [];
-  for (const front of [true, false]) for (const sx of [-1, 1]) {
-    const hub = new THREE.Group(), spin = new THREE.Group();
-    spin.add(new THREE.Mesh(W4.tyre, W4.rubber), new THREE.Mesh(W4.rim, W4.alloy));
-    hub.add(spin);
-    hub.position.set(sx * CAR.width * (front ? 0.43 : 0.47), W4.R, CAR.length * 0.31 * (front ? 1 : -1));
-    root.add(hub);
-    wheels.push({ hub, spin, front });
-  }
+  const own = {
+    body: new THREE.Mesh(playerGeo, [bodyMaterial(0xe6006a), trimMat, tailMatPlayer]),
+    wheels: [true, false].flatMap((front) => [-1, 1].map((sx) => makeWheel(
+      [new THREE.Mesh(W4.tyre, W4.rubber), new THREE.Mesh(W4.rim, W4.alloy)],
+      sx * CAR.width * (front ? 0.43 : 0.47), W4.R, CAR.length * 0.31 * (front ? 1 : -1), W4.R, front))),
+  };
 
   // underglow — additive pink pool of light on the road
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(CAR.width * 1.9, CAR.length * 1.3), new THREE.MeshBasicMaterial({
@@ -321,9 +315,58 @@ export function makePlayerCar() {
   shell.visible = false;
   root.add(shell);
 
-  root.userData = { body: mesh, sprung, wheels, wheelR: W4.R, mats, glow, flames, shell };
+  root.userData = { sprung, glow, flames, shell };
+  wearCar(root, own);
+  root.userData.own = own;
   return root;
 }
+
+function makeWheel(meshes, x, y, z, r, front) {
+  const hub = new THREE.Group(), spin = new THREE.Group();
+  spin.add(...meshes);
+  hub.add(spin);
+  hub.position.set(x, y, z);
+  return { hub, spin, front, r };
+}
+
+/** Swap the player's bodywork and wheels; everything else on the car stays. */
+export function wearCar(root, car) {
+  const u = root.userData;
+  if (u.body) { u.sprung.remove(u.body); for (const w of u.wheels) root.remove(w.hub); }
+  u.body = car.body; u.wheels = car.wheels;
+  u.sprung.add(car.body);
+  for (const w of car.wheels) root.add(w.hub);
+}
+
+const paintedTrim = reflective(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x556677, envMap, combine: THREE.AddOperation, reflectivity: 0.22 }));
+const models = {};
+/**
+ * A car model from assets/cars. File: uint32 header length, JSON header, then
+ * for all vertices int16 positions (1/8 unit), int8 normals, uint8 linear
+ * colours, four values each. The body has a group for paint, trim and glass,
+ * tail lights and headlights; each wheel is centred on its own hub.
+ */
+export const loadCar = (id) => (models[id] ??= (async () => {
+  const res = await fetch(new URL(`../../assets/cars/${id}.bin`, import.meta.url));
+  if (!res.ok) throw new Error(`${id}.bin: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const hl = new DataView(buf).getUint32(0, true), n = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  const at = 4 + hl, V = n.verts;
+  const raw = new Int16Array(buf, at, V * 4), nor = new Int8Array(buf, at + V * 8, V * 4), col = new Uint8Array(buf, at + V * 12, V * 4);
+  const part = ({ start, count }) => {
+    const g = new THREE.BufferGeometry(), a = start * 4, b = (start + count) * 4;
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(raw.subarray(a, b), (v) => v / 8), 4));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a, b), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(col.slice(a, b).map((v, i) => (i % 4 === 3 ? 255 : v)), 4, true));
+    return g;
+  };
+  const geo = part(n.body);
+  for (const [s, c, m] of n.body.groups) if (c) geo.addGroup(s, c, m);
+  return {
+    body: new THREE.Mesh(geo, [bodyMaterial(0xffffff), paintedTrim, tailMatPlayer, headMat]),
+    wheels: n.wheels.map((w) => makeWheel([new THREE.Mesh(part(w), paintedTrim)], w.x, w.y, w.z, w.r, w.front)),
+  };
+})());
 
 let glowTex = null;
 function glowTexture() {

@@ -8,7 +8,9 @@ Difficulty climbs slowly through endless levels: each gate raises the speed and
 the traffic a little, and new hazards join along the way (lane changers from
 level 2, trucks 3, side-by-side pairs 4, wrong-way drivers 6). The look changes
 every two levels. A ×8 combo starts OVERDRIVE: six seconds of free nitro in
-which you smash through traffic. Best level reached unlocks car colours.
+which you smash through traffic. Reaching a level for the first time unlocks a
+car; there are ten, each with its own model and its own recorded engine (V6,
+V8, V10, W12, V12 and more, see `src/cars.js`).
 
 The world is a real road mesh with hills and bends,
 a neon city either side, lamp posts, palms and billboards, low-poly cars with
@@ -59,10 +61,12 @@ index.html            HUD, overlays, styles, import map, module entry
 src/
   config.js           tuning: gameplay constants (unchanged), render scale, camera, palette, quality
   drive.js            car physics: gearbox, brakes, tyre grip, drift
-  levels.js           level length, difficulty curve, zone palettes, car colours
+  levels.js           level length, difficulty curve, zone palettes
+  cars.js             the garage: unlock level, colour and engine of each car
   track.js            procedural track (segments with curve + height)
   game.js             rules + state machine
-  input.js audio.js   keyboard/touch, Web Audio synth
+  input.js audio.js   keyboard/touch; sound played from recordings
+  sounds.js           where each engine loop and effect sits in assets/audio/*.mp3
   ui.js fx.js i18n.js DOM HUD, 2D overlay effects (sparks, pops, countdown), copy
   main.js             boot + loop + quality switching
   render/
@@ -71,13 +75,14 @@ src/
     sky.js            dome, sun, stars, mountain ridges (camera-following backdrop)
     city.js           instanced neon buildings
     props.js          lamp posts, palms, billboards
-    vehicles.js       low-poly car/truck geometry and materials
+    vehicles.js       traffic geometry, materials, and the loader for assets/cars/*.bin
     atmos.js          zone palette blending, rain/snow/embers, speed lines
     tyres.js          tyre smoke and skid marks (kept in track coordinates)
     gates.js          neon arches: next level, distance record
     items.js          coins and pickups
     world.js          poses everything from game state; chase camera
     renderer.js       WebGL renderer + bloom
+assets/audio, cars    engine loops, sound effects, car models; sources and licences in CREDITS.txt
 vendor/               three.module.js + the post-processing addons used
 tests/e2e/            playthrough smoke test and screenshot capture (Playwright)
 ```

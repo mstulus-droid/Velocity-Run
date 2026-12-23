@@ -60,9 +60,3 @@ export const ZONES = [
     far: 0x1c0b55, near: 0x0d052c, hemi: 0xb79cff, win: 0xd9ccff },
 ];
 export const zoneOf = (L) => ZONES[Math.floor((L - 1) / 2) % ZONES.length];
-
-/* ---------- paint jobs, unlocked by the best level ever reached ---------- */
-export const PAINTS = [
-  { level: 1, color: 0xe6006a }, { level: 3, color: 0x00c8e0 }, { level: 5, color: 0xffb000 },
-  { level: 8, color: 0x05d98b }, { level: 12, color: 0x8b2cff }, { level: 16, color: 0xf4f1ff },
-];

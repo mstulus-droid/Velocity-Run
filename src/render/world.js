@@ -11,17 +11,18 @@ import { Sky } from './sky.js';
 import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
-import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat, envRoll } from './vehicles.js';
+import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat, envRoll, wearCar, loadCar } from './vehicles.js';
 import { Smoke, SkidMarks } from './tyres.js';
 import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
-import { zoneOf, PAINTS } from '../levels.js';
+import { zoneOf } from '../levels.js';
+import { CARS } from '../cars.js';
 import { G, ST, wrapDz } from '../game.js';
 
 const ROAD_TOP = 42;   // slab thickness, see road.js
 // how far up the road the car sits on the title screen: clear of the tagline
 // on wide screens, above the taller dashboard on phones
-const menuRows = (aspect) => (aspect > 1 ? 2.4 : 7);
+const menuRows = (aspect) => (aspect > 1 ? 2.4 : 10);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
@@ -181,8 +182,8 @@ export class World {
     this.gates.update(G, t, playing);
     const u = this.player.userData;
     this.player.visible = true;
-    const paint = PAINTS[G.paint].color;
-    if (this.paint !== paint) { this.paint = paint; u.mats[0].color.set(paint); u.mats[0].emissive.set(paint); }
+    const { id, color: paint } = CARS[G.car];
+    if (this.carId !== id) { this.carId = id; this.changeCar(id, paint); }
     const speed = playing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
     const step = Math.min(dt, 1 / 30);
     if (dt > 0) {
@@ -206,7 +207,7 @@ export class World {
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
     const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
     for (const w of u.wheels) {
-      if (!locked) w.spin.rotation.x += Math.min((speed * 3 * dt) / u.wheelR, 0.9) + (w.front ? 0 : G.skid * 0.4);
+      if (!locked) w.spin.rotation.x += Math.min((speed * 3 * dt) / w.r, 0.9) + (w.front ? 0 : G.skid * 0.4);
       if (w.front) w.hub.rotation.y = -G.steerS * 0.42 + G.slip * 1.15;     // countersteer in a drift
     }
     envRoll.x = (envRoll.x + dt * speed * 0.00045) % (Math.PI * 2);
@@ -360,6 +361,16 @@ export class World {
     // the menu drifts at the attract-mode speed set in main.js
     this.atmos.update(dt, this.camera, this.camYaw, zone, playing ? G.speed : 2400, Math.max(rush, spdPct * 0.35));
     this.sky.update(this.camera.position, this.camYaw, dt, t);
+  }
+
+  async changeCar(id, paint) {
+    const own = this.player.userData.own;
+    let car = own;
+    // a model that fails to load leaves the player in the game's own car
+    if (id !== 'v10') try { car = await loadCar(id); } catch (e) { console.warn('car model', e); }
+    if (this.carId !== id) return;             // another one was picked meanwhile
+    wearCar(this.player, car);
+    car.body.material[0].color.set(paint); car.body.material[0].emissive.set(paint);
   }
 
   /** Screen position (0..1) of a point on the track — used by the 2D sparks. */

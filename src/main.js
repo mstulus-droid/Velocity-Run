@@ -6,8 +6,9 @@ import { Snd } from './audio.js';
 import { $, applyLang, setLang, I18N, LANG } from './i18n.js';
 import { initInput, input } from './input.js';
 import * as FX from './fx.js';
-import { PAINTS } from './levels.js';
-import { G, ST, update, newGame, toMenu, setPaint, pauseGame, resumeGame } from './game.js';
+import { showCars } from './ui.js';
+import { CARS } from './cars.js';
+import { G, ST, update, newGame, toMenu, setCar, pauseGame, resumeGame } from './game.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 
@@ -54,18 +55,20 @@ $('btnQuit').onclick = () => { $('pauseOv').classList.remove('on'); toMenu(); };
 $('btnResume').onclick = resumeGame;
 $('btnPause').onclick = () => { G.state === ST.PAUSE ? resumeGame() : pauseGame(); };
 $('btnMute').onclick = toggleMute;
+$('credits').href = new URL('../assets/CREDITS.txt', import.meta.url);      // asked for by the CC BY recordings and models
 if (Snd.muted) $('btnMute').textContent = '✕';
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
-$('langId').onclick = () => { setLang('id'); refreshQualityLabel(); };
-$('langEn').onclick = () => { setLang('en'); refreshQualityLabel(); };
+const switchLang = (l) => { setLang(l); refreshQualityLabel(); showCars(CARS, G.bestLevel, G.car); };
+$('langId').onclick = () => switchLang('id');
+$('langEn').onclick = () => switchLang('en');
 
-PAINTS.forEach((p, i) => {
+CARS.forEach((c, i) => {
   const b = document.createElement('button');
-  b.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
+  b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0'));
   b.append(document.createElement('i'));
-  b.onclick = () => setPaint(i);
-  $('paints').append(b);
+  b.onclick = () => { setCar(i); Snd.ensure(); Snd.rev(); };
+  $('cars').append(b);
 });
 
 /* quality switch lives in the pause menu */

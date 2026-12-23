@@ -19,6 +19,8 @@ const MIME = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.bin': 'application/octet-stream',
 };
 
 const port = Number(process.env.PORT || 8950);

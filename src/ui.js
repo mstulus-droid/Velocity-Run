@@ -1,6 +1,7 @@
 // Everything that touches the DOM: HUD readouts, overlays, the flash on crash.
 
-import { $, t } from './i18n.js';
+import { $, t, LANG } from './i18n.js';
+import { carLabel } from './cars.js';
 import { clamp } from './config.js';
 
 export const fmtDist = (m) => (m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.floor(m) + ' m');
@@ -34,14 +35,15 @@ export function levelBanner(level, bonus, noteKey) {
   b.classList.add('on');
 }
 
-/** Paint swatches on the title screen; locked ones show the level they need. */
-export function showPaints(paints, bestLevel, chosen) {
-  [...$('paints').children].forEach((el, i) => {
-    const open = paints[i].level <= bestLevel;
+/** The garage on the title screen; locked cars show the level they need. */
+export function showCars(cars, bestLevel, chosen) {
+  $('carName').textContent = carLabel(cars[chosen], LANG);
+  [...$('cars').children].forEach((el, i) => {
+    const open = cars[i].level <= bestLevel;
     el.disabled = !open;
     el.classList.toggle('on', i === chosen);
-    el.setAttribute('aria-label', t('paint') + ' ' + (i + 1) + (open ? '' : ' (' + t('level') + ' ' + paints[i].level + ')'));
-    el.querySelector('i').textContent = open ? '' : paints[i].level;
+    el.setAttribute('aria-label', carLabel(cars[i], LANG) + (open ? '' : ' (' + t('level') + ' ' + cars[i].level + ')'));
+    el.querySelector('i').textContent = open ? '' : cars[i].level;
   });
 }
 
@@ -89,7 +91,8 @@ export function showGameOver(s) {
   $('finalLevel').textContent = s.level;
   $('nextFill').style.setProperty('--p', s.levelP);
   $('nextTxt').textContent = t('toNext').replace('{m}', s.left).replace('{l}', s.level + 1);
-  $('newPaint').classList.toggle('on', s.unlocked);
+  $('newCar').classList.toggle('on', !!s.unlocked);
+  if (s.unlocked) $('newCar').textContent = t('newCar') + ': ' + carLabel(s.unlocked, LANG);
   $('vrNewBest').classList.toggle('on', s.isBest);
   show('overOv', true);
   hudOn(false);
