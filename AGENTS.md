@@ -6,7 +6,7 @@ Endless racer synthwave dalam 3D sungguhan (Three.js): selap-selip trafik, kombo
 - `index.html` (HUD, overlay, CSS, import map) + modul ES di `src/` + Three.js 0.170 yang divendor di `vendor/`.
 - Dua cara jalan dengan kode yang sama: statis (import map memetakan `three` ke `vendor/three.module.js`) atau Vite (`npm run dev`, `npm run build` ke `dist/`).
 - Font Google: Outfit + JetBrains Mono (HUD, kartu akhir), Orbitron (judul, dasbor, tombol), Exo 2 miring (kalimat layar judul).
-- Bahasa di `src/i18n.js` (`I18N`, `data-key`), pilihan di localStorage `rhadzor-lang`. Simpanan: `vr_best` (jarak), `vr_bestscore`, `vr_muted`, `vr_quality`.
+- Bahasa di `src/i18n.js` (`I18N`, `data-key`), pilihan di localStorage `rhadzor-lang`. Simpanan: `vr_best` (jarak), `vr_bestscore`, `vr_bestlevel`, `vr_paint`, `vr_muted`, `vr_quality`.
 
 ## Cara jalan & deploy
 - Lokal: **wajib lewat server** (modul ES tidak jalan dari `file://`): `python -m http.server 8950` atau `npm run serve`, buka `http://localhost:8950/`.
@@ -16,10 +16,14 @@ Endless racer synthwave dalam 3D sungguhan (Three.js): selap-selip trafik, kombo
 ## Struktur
 - `src/main.js` boot, loop, pemilihan kualitas (turun otomatis kalau < ~38 fps).
 - `src/game.js` aturan dan mesin keadaan `ST = MENU 0, COUNT 1, PLAY 2, CRASH 3, OVER 4, PAUSE 5`; `newGame`, `toMenu`, `endGame`, `crash`.
+- `src/levels.js` semua angka kesulitan (`difficulty(level, progres)`), panjang level, 6 zona warna (ganti tiap 2 level), warna mobil. Sesudah mengubahnya jalankan `node tests/e2e/balance.mjs` (bot tiga tingkat): "road closed" harus 0.
 - `src/input.js` keyboard (panah/WASD, Shift/↑ nitro, ↓ rem, Space/Enter mulai, P jeda, M bisu) dan sentuh (seret kanvas `#fx` untuk belok, `#btnNitro` ditahan).
+- `src/render/atmos.js` memegang `pal`, palet zona yang sedang tampil; warna dunia dibaca dari situ, bukan dari `COL`.
 - `src/render/*` dunia 3D; `src/fx.js` kanvas 2D di atasnya untuk percikan, pop, dan hitung mundur.
 
 ## Jebakan
+- `keepRoadOpen()` di `game.js` menjamin selalu ada celah; jangan memunculkan mobil tanpa lewat `placeCar`.
+- `playthrough.mjs` bisa gagal "barely moved" di laptop ini karena memakai SwiftShader (versi lama juga begitu); jalankan dengan `--use-angle=d3d11` untuk memastikan.
 - Potret headless butuh WebGL: pakai `periksa-tampilan ... --gpu`. Tanpa GPU, SwiftShader lambat dan hitung mundur 3 detik berjalan dalam waktu game yang melar; uji memendekkannya lewat `window.__vr.G.countT = 0.01`.
 - Saat menu, loop tetap menggerakkan dunia (attract mode), jadi potret menu selalu "berubah" antar frame.
 - Kualitas grafis tersimpan di `vr_quality`; uji yang mengubahnya harus menghapusnya lagi.

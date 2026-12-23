@@ -99,13 +99,25 @@ function carGeometry({ width, height, length, spoiler }) {
     { geo: placed(wheel(), wx, wheelR, -wz, 0, 0, Math.PI / 2), group: 1 },
     { geo: placed(wheel(), -wx, wheelR, wz, 0, 0, Math.PI / 2), group: 1 },
     { geo: placed(wheel(), wx, wheelR, wz, 0, 0, Math.PI / 2), group: 1 },
-    // tail light bar (tail is at -z), just proud of the bevelled face
-    { geo: placed(new THREE.BoxGeometry(W * 0.80, H * 0.10, 20), 0, LIFT + H * 0.40, -lightZ), group: 2 },
+    // dark rear bumper and number plate recess
+    { geo: placed(new THREE.BoxGeometry(W * 0.90, H * 0.15, 24), 0, LIFT + H * 0.06, -lightZ), group: 1 },
+    { geo: placed(new THREE.BoxGeometry(W * 0.26, H * 0.13, 22), 0, LIFT + H * 0.24, -lightZ), group: 1 },
     // headlights (nose at +z)
     { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), -W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
     { geo: placed(new THREE.BoxGeometry(W * 0.22, H * 0.09, 16), W * 0.30, LIFT + H * 0.34, lightZ), group: 2 },
   ];
-  if (spoiler) {
+  // tail is at -z, lights sit just proud of the bevelled face: the player has
+  // a full-width light bar and exhausts, traffic a lamp on each side
+  if (!spoiler) {
+    for (const sx of [-1, 1]) parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.24, H * 0.13, 24), sx * W * 0.34, LIFT + H * 0.40, -lightZ), group: 2 });
+  } else {
+    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.86, H * 0.17, 20), 0, LIFT + H * 0.41, -lightZ), group: 1 });
+    parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.80, H * 0.055, 30), 0, LIFT + H * 0.44, -lightZ), group: 2 });
+    for (const sx of [-1, 1]) {
+      parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.20, H * 0.05, 30), sx * W * 0.30, LIFT + H * 0.36, -lightZ), group: 2 });
+      parts.push({ geo: placed(new THREE.CylinderGeometry(H * 0.075, H * 0.075, 90, 12), sx * W * 0.26, LIFT + H * 0.07, -lightZ, Math.PI / 2), group: 1 });
+      parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.03, H * 0.035, L * 0.5), sx * W * 0.53, LIFT + H * 0.05, 0), group: 2 });   // side skirts
+    }
     parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.94, H * 0.06, L * 0.075), 0, LIFT + H * 0.86, -L * 0.45), group: 1 });
     parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.05, H * 0.26, L * 0.05), -W * 0.40, LIFT + H * 0.70, -L * 0.46), group: 1 });
     parts.push({ geo: placed(new THREE.BoxGeometry(W * 0.05, H * 0.26, L * 0.05), W * 0.40, LIFT + H * 0.70, -L * 0.46), group: 1 });
@@ -157,12 +169,40 @@ export function makeShadow(w, l) {
 }
 
 /* ---------- public factories ---------- */
+/* blinkers and the pool of light on the road, shared by all traffic */
+const blinkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a00).multiplyScalar(3), toneMapped: false });
+const poolMats = {};
+function poolMat(hex, opacity) {
+  return (poolMats[hex] ??= new THREE.MeshBasicMaterial({
+    map: glowTexture(), color: hex, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  }));
+}
+function addLights(root, w, h, l) {
+  // userData.blink[0] is the driver's left, [1] the right; local +x is left
+  root.userData.blink = [1, -1].map((s) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w * 0.13, h * 0.26, l * 0.05), blinkMat);
+    m.position.set(s * w * 0.5, h * 0.5, -l * 0.49);
+    m.visible = false;
+    root.add(m);
+    return m;
+  });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5, l * 1.1), poolMat(0xff2020, 0.8));
+  pool.rotation.x = -Math.PI / 2; pool.position.set(0, 6, -l * 0.8); pool.renderOrder = 3;
+  root.add(pool);
+  // wrong-way cars show their nose: white lamps and a long beam
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, l * 3), poolMat(0xfff0c0, 1));
+  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 7, l * 1.7); beam.renderOrder = 3; beam.visible = false;
+  root.add(beam);
+  root.userData.beam = beam;
+}
+
 export function makeTrafficCar(hex) {
   if (!carGeo) carGeo = carGeometry({ width: CAR.width, height: CAR.height, length: CAR.length, spoiler: false });
   const mesh = new THREE.Mesh(carGeo, [bodyMaterial(hex), trimMat, tailMat]);
   const root = new THREE.Group();
   root.add(mesh, makeShadow(CAR.width, CAR.length));
   root.userData.body = mesh;
+  addLights(root, CAR.width, CAR.height, CAR.length);
   return root;
 }
 
@@ -172,6 +212,7 @@ export function makeTruck(hex) {
   const root = new THREE.Group();
   root.add(mesh, makeShadow(CAR.truckWidth, CAR.truckLength));
   root.userData.body = mesh;
+  addLights(root, CAR.truckWidth, CAR.truckHeight, CAR.truckLength);
   return root;
 }
 
@@ -188,6 +229,11 @@ export function makePlayerCar() {
   }));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 5; glow.renderOrder = 3;
   root.add(glow);
+
+  // headlights sweeping the road ahead
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(CAR.width * 2.4, CAR.length * 5), poolMat(0xbfe8ff, 0.3));
+  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 6, CAR.length * 2.8); beam.renderOrder = 3;
+  root.add(beam);
 
   // nitro flames: two cones out the back, scaled by boost
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.cyan).multiplyScalar(2.6), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });

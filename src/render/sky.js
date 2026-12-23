@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { COL, SKY_R } from '../config.js';
+import { pal } from './atmos.js';
 
 const R = SKY_R;   // dome radius — inside the camera's far plane
 
@@ -20,19 +21,29 @@ export class Sky {
     const domeMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        top: { value: new THREE.Color(COL.skyTop) },
-        mid: { value: new THREE.Color(COL.skyMid) },
-        low: { value: new THREE.Color(COL.skyLow) },
+        top: { value: pal.top }, mid: { value: pal.mid }, low: { value: pal.low },
+        uAurora: { value: 0 }, uT: { value: 0 },
       },
       vertexShader: `
-        varying float vH;
-        void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        varying vec3 vP;
+        void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying float vH;
+        uniform vec3 top; uniform vec3 mid; uniform vec3 low; uniform float uAurora, uT; varying vec3 vP;
+        // one hanging curtain: a wavy lower hem that fades upwards, with fine rays
+        float curtain(float a, float h, float hem, float k){
+          float y = h - hem - .05 * sin(a * 3. * k + uT * .35) - .025 * sin(a * 7. * k - uT * .5);
+          float rays = .55 + .45 * sin(a * 46. * k + 3. * sin(a * 9. + uT * .4));
+          return smoothstep(0., .02, y) * exp(-max(y, 0.) * 9.) * rays;
+        }
         void main(){
-          float h = clamp(vH, -0.05, 1.0);
+          float h = clamp(vP.y, -0.05, 1.0);
           vec3 c = h < 0.18 ? mix(low, mid, smoothstep(-0.05, 0.18, h)) : mix(mid, top, smoothstep(0.18, 0.75, h));
+          if (uAurora > .01) {
+            float a = atan(vP.x, vP.z);
+            c += uAurora * (vec3(.05, .85, .45) * curtain(a, h, .22, 1.) + vec3(.45, .12, .8) * curtain(a + 1.7, h, .32, .8)) * .75;
+          }
           gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
         }`,
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(R, 36, 18), domeMat);
@@ -79,10 +90,9 @@ export class Sky {
     halo.position.set(0, R * 0.055, R * 0.92);     // +z is "ahead" at heading 0
     halo.rotation.y = Math.PI;
     halo.renderOrder = -98;
+    this.halo = halo;
     this.sunPivot.add(halo);
-    this.sun = new THREE.Mesh(new THREE.PlaneGeometry(sunSize, sunSize), new THREE.MeshBasicMaterial({
-      map: makeSunTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false,
-    }));
+    this.sun = new THREE.Mesh(new THREE.PlaneGeometry(sunSize, sunSize), makeSunMaterial());
     this.sun.position.set(0, R * 0.06, R * 0.9);
     this.sun.rotation.y = Math.PI;
     this.sun.renderOrder = -97;
@@ -111,29 +121,37 @@ export class Sky {
     this.sunPivot.rotation.y = this.sunYaw;
     this.stars.rotation.y = this.farYaw + t * 0.004;
     this.stars.material.opacity = 0.75 + 0.2 * Math.sin(t * 1.7);
+
+    this.dome.material.uniforms.uAurora.value = pal.aurora;
+    this.dome.material.uniforms.uT.value = t;
+    this.sun.material.uniforms.uT.value = t;
+    this.halo.material.color.copy(pal.halo);
+    this.halo.scale.setScalar(1 + 0.03 * Math.sin(t * 1.3));
+    this.ridgeFar.material.color.copy(pal.far);
+    this.ridgeNear.material.color.copy(pal.near);
   }
 }
 
 /* ---------- textures & geometry ---------- */
 
-function makeSunTexture() {
-  const S = 512;
-  const c = document.createElement('canvas'); c.width = S; c.height = S;
-  const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, S);
-  g.addColorStop(0, '#ffe08a'); g.addColorStop(0.45, '#ff5e8a'); g.addColorStop(1, '#ff006e');
-  x.fillStyle = g;
-  x.beginPath(); x.arc(S / 2, S / 2, S * 0.48, 0, Math.PI * 2); x.fill();
-  // the stripes: wider towards the bottom, like a scanline sunset
-  x.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 7; i++) {
-    const yy = S * 0.5 + S * 0.05 + i * S * 0.065;
-    const h = Math.max(3, S * 0.016 * (i * 0.55 + 0.6));
-    x.fillRect(0, yy, S, h);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+/** Synth sun: two-colour disc with dark bands that sink slowly and widen. */
+function makeSunMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { a: { value: pal.sunA }, b: { value: pal.sunB }, uT: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      uniform vec3 a, b; uniform float uT; varying vec2 vUv;
+      void main(){
+        float d = length(vUv - .5);
+        float disc = 1. - smoothstep(.474, .48, d);
+        float low = clamp((.56 - vUv.y) / .56, 0., 1.);              // 0 at the middle, 1 at the foot
+        float band = abs(fract(vUv.y * 13. + uT * .22) - .5) * 2.;
+        float cut = smoothstep(0., .06, low) * (1. - smoothstep(.12 + low * .5, .2 + low * .5, band));
+        gl_FragColor = vec4(mix(b, a, smoothstep(.12, .95, vUv.y)), disc * (1. - cut));
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 function makeStarTexture() {
@@ -151,9 +169,9 @@ function makeHaloTexture() {
   const c = document.createElement('canvas'); c.width = S; c.height = S;
   const x = c.getContext('2d');
   const g = x.createRadialGradient(S / 2, S / 2, S * 0.08, S / 2, S / 2, S * 0.5);
-  g.addColorStop(0, 'rgba(255,40,140,0.55)');
-  g.addColorStop(0.45, 'rgba(255,0,110,0.18)');
-  g.addColorStop(1, 'rgba(255,0,110,0)');
+  g.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.18)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, S, S);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

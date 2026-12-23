@@ -1,12 +1,13 @@
 // Everything that touches the DOM: HUD readouts, overlays, the flash on crash.
 
-import { $ } from './i18n.js';
+import { $, t } from './i18n.js';
+import { clamp } from './config.js';
 
 export const fmtDist = (m) => (m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.floor(m) + ' m');
 
 export function show(id, on) { $(id).classList.toggle('on', on); }
 
-export function hudOn(on) { $('hud').classList.toggle('on', on); }
+export function hudOn(on) { $('lvlBanner').classList.remove('on'); $('hud').classList.toggle('on', on); }
 
 export function setCombo(n) {
   const cb = $('combo');
@@ -17,14 +18,53 @@ export function setCombo(n) {
   cb.classList.add('on');
 }
 
+export function setFever(on) {
+  $('hud').classList.toggle('fever', on);
+  if (on) $('lvlBanner').classList.remove('on');   // OVERDRIVE takes the stage
+}
+
+/** Big "LEVEL n" announcement; the note says what is new on the road. */
+export function levelBanner(level, bonus, noteKey) {
+  const b = $('lvlBanner');
+  b.querySelector('b').textContent = t('level') + ' ' + level;
+  b.querySelector('i').textContent = '+' + bonus;
+  b.querySelector('span').textContent = noteKey ? t(noteKey) : '';
+  b.classList.remove('on');
+  void b.offsetWidth;
+  b.classList.add('on');
+}
+
+/** Paint swatches on the title screen; locked ones show the level they need. */
+export function showPaints(paints, bestLevel, chosen) {
+  [...$('paints').children].forEach((el, i) => {
+    const open = paints[i].level <= bestLevel;
+    el.disabled = !open;
+    el.classList.toggle('on', i === chosen);
+    el.setAttribute('aria-label', t('paint') + ' ' + (i + 1) + (open ? '' : ' (' + t('level') + ' ' + paints[i].level + ')'));
+    el.querySelector('i').textContent = open ? '' : paints[i].level;
+  });
+}
+
 export function setShield(on) { $('shieldIco').classList.toggle('on', on); }
 
-export function updateHud({ dist, score, coins, kmh, nitro, boosting }) {
-  $('hDist').textContent = fmtDist(dist);
-  $('hScore').textContent = score;
-  $('hCoins').textContent = '⬤ ' + coins;
-  $('speedVal').innerHTML = Math.round(kmh) + ' <small>KM/H</small>';
-  $('nitroFill').style.width = nitro + '%';
+// The HUD is refreshed every frame; only touch the DOM when a value changes.
+const shown = {};
+function put(key, value, write) {
+  if (shown[key] === value) return;
+  shown[key] = value;
+  write(value);
+}
+
+export function updateHud({ dist, score, coins, kmh, nitro, boosting, level, levelP, comboP }) {
+  const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
+  text('hDist', fmtDist(dist));
+  text('hScore', score);
+  text('hCoins', '⬤ ' + coins);
+  text('hLevel', t('level') + ' ' + level);
+  put('kmh', Math.round(kmh), (v) => { $('speedVal').innerHTML = v + ' <small>KM/H</small>'; });
+  put('nitro', Math.round(nitro), (v) => { $('nitroFill').style.width = v + '%'; });
+  put('levelP', Math.round(levelP * 200) / 200, (v) => { $('lvlFill').style.transform = `scaleX(${v})`; });
+  put('comboP', Math.round(comboP * 100) / 100, (v) => { $('combo').style.setProperty('--left', v); });
   const b = $('btnNitro');
   b.classList.toggle('boost', boosting);
   b.classList.toggle('ready', !boosting && nitro > 25);
@@ -38,15 +78,29 @@ export function flash() {
 }
 
 export function showGameOver(s) {
-  $('finalScore').textContent = s.score;
+  countUp($('finalScore'), s.score);
   $('finalBest').textContent = s.bestScore;
   $('finalDist').textContent = fmtDist(s.dist);
   $('finalCoins').textContent = s.coins;
   $('finalNM').textContent = s.nearMisses;
   $('finalCombo').textContent = '×' + s.maxCombo;
   $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
+  $('finalLevel').textContent = s.level;
+  $('nextFill').style.setProperty('--p', s.levelP);
+  $('nextTxt').textContent = t('toNext').replace('{m}', s.left).replace('{l}', s.level + 1);
+  $('newPaint').classList.toggle('on', s.unlocked);
   $('vrNewBest').classList.toggle('on', s.isBest);
   show('overOv', true);
   hudOn(false);
   $('touchHint').classList.remove('on');
+}
+
+function countUp(el, to) {
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = clamp((now - t0) / 900, 0, 1);
+    el.textContent = Math.round(to * (1 - (1 - p) ** 3));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  step(t0);
 }

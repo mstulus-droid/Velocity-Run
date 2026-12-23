@@ -72,7 +72,11 @@ export const Snd = {
     }
   },
 
-  coin() { this.tone(1320, 1980, 0.09, 'triangle', 0.13); },
+  coin(run = 0) { const f = 1320 * 2 ** (run / 12); this.tone(f, f * 1.5, 0.09, 'triangle', 0.13); },
+  warn() { [0, 0.18, 0.36].forEach((w) => this.tone(740, 520, 0.14, 'square', 0.12, w)); },
+  levelUp() { [392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.2, 'sawtooth', 0.07, i * 0.07)); },
+  fever() { this.tone(180, 1800, 0.7, 'sawtooth', 0.13); [784, 988, 1175].forEach((f, i) => this.tone(f, f, 0.25, 'square', 0.07, 0.25 + i * 0.09)); },
+  smash() { this.noise(0.28, 0.35, 1500); this.tone(220, 60, 0.25, 'square', 0.16); },
   nitroGo() { this.tone(280, 1400, 0.5, 'sawtooth', 0.13); },
   shield() { this.tone(500, 1000, 0.2, 'sine', 0.15); },
   tick(combo) { this.tone(560 + combo * 90, 560 + combo * 90, 0.07, 'square', 0.1); },

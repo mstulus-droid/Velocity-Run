@@ -11,7 +11,7 @@
 //     it was tuned with. See ROAD.md-worthy note: the old renderer drew traffic
 //     as flat sprites, so length never had to agree with anything.
 
-/* ---------- track / gameplay (unchanged from the 2D build) ---------- */
+/* ---------- track / gameplay (unchanged from the 2D build; difficulty lives in levels.js) ---------- */
 export const SEGLEN = 200;          // length of one road segment, game units
 export const ROADW = 2200;          // half-width of the road, game units
 export const DRAW_DIST = 190;       // segments the game logic looks ahead (spawning)
@@ -85,9 +85,9 @@ export const CAR_COLORS = [0x00f5ff, 0xffbe0b, 0xb829dd, 0x06ffa5, 0xff8c42, 0x3
 // Picked once at boot from the device, then downgraded automatically if the
 // frame rate can't hold up (see main.js).
 export const QUALITY = {
-  tinggi: { label: 'TINGGI', maxPixelRatio: 2, bloom: true, bloomStrength: 0.55, antialias: true, stars: 900, props: 46, buildings: 96, particles: true },
-  sedang: { label: 'SEDANG', maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.45, antialias: true, stars: 500, props: 34, buildings: 64, particles: true },
-  rendah: { label: 'RENDAH', maxPixelRatio: 1, bloom: false, bloomStrength: 0, antialias: false, stars: 260, props: 22, buildings: 36, particles: false },
+  tinggi: { label: 'TINGGI', maxPixelRatio: 2, bloom: true, bloomStrength: 0.55, antialias: true, stars: 900, props: 46, weather: 700, buildings: 96, particles: true },
+  sedang: { label: 'SEDANG', maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.45, antialias: true, stars: 500, props: 34, weather: 420, buildings: 64, particles: true },
+  rendah: { label: 'RENDAH', maxPixelRatio: 1, bloom: false, bloomStrength: 0, antialias: false, stars: 260, props: 22, weather: 160, buildings: 36, particles: false },
 };
 export const QUALITY_ORDER = ['tinggi', 'sedang', 'rendah'];
 

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { ROADW, COL } from '../config.js';
 import { path, ROWS, sample } from './path.js';
+import { pal } from './atmos.js';
 
 const hash = (n) => { let x = (n * 374761393 + 668265263) | 0; x = (x ^ (x >>> 13)) * 1274126177; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 
@@ -26,6 +27,7 @@ function windowTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -34,6 +36,7 @@ export class City {
     const tex = windowTexture();
     const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.62, color: 0x7a5a98 });
     const roofMat = new THREE.MeshLambertMaterial({ color: COL.building });
+    this.mat = mat;
     this.classes = [];
     const total = quality.buildings;
     // (height in road half-widths, window repeat) per class
@@ -58,7 +61,9 @@ export class City {
     this.up = new THREE.Vector3(0, 1, 0);
   }
 
-  update() {
+  update(t) {
+    this.mat.emissive.copy(pal.win);
+    this.mat.emissiveIntensity = 0.62 + 0.1 * Math.sin(t * 3);
     for (const c of this.classes) c.used = 0;
     // Slots every 3 rows; the segment index (not the row) seeds the hash so a
     // building stays put while the window slides over it.

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { ROADW, COL } from '../config.js';
 import { path, ROWS } from './path.js';
+import { pal } from './atmos.js';
 
 const QUADS = ROWS - 1;
 
@@ -20,6 +21,15 @@ const edge = new THREE.Color(COL.neonSoft).multiplyScalar(1.25);  // > 1 so bloo
 const lane = new THREE.Color(COL.cyan).multiplyScalar(0.95);
 const side = new THREE.Color(COL.slabSide);
 const sideGlow = new THREE.Color(COL.neon).multiplyScalar(0.55);
+
+/** Pull this frame's zone colours into the strip colours. */
+function tint() {
+  asphaltA.copy(pal.asphalt); asphaltB.copy(pal.asphalt).multiplyScalar(0.72);
+  rumbleA.copy(pal.rumble);
+  edge.copy(pal.edge).multiplyScalar(1.25);
+  lane.copy(pal.lane).multiplyScalar(0.95);
+  sideGlow.copy(pal.edge).multiplyScalar(0.5);
+}
 
 const SLAB = 42;   // road slab thickness above the ground
 
@@ -61,12 +71,24 @@ export class Road {
     ggeo.setAttribute('position', new THREE.BufferAttribute(this.gpos, 3).setUsage(THREE.DynamicDrawUsage));
     ggeo.setAttribute('uv', new THREE.BufferAttribute(this.guv, 2).setUsage(THREE.DynamicDrawUsage));
     const gmat = new THREE.MeshBasicMaterial({ map: makeGridTexture(), fog: true, toneMapped: false });
+    // The texture is only a line mask; the shader paints it in zone colours and
+    // sends a wave of light down the grid towards the player.
+    this.uT = { value: 0 };
+    gmat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uLine: { value: pal.grid }, uBase: { value: pal.ground }, uT: this.uT });
+      sh.fragmentShader = 'uniform vec3 uLine, uBase; uniform float uT;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        float line = texture2D(map, vMapUv).r;
+        float wave = pow(.5 + .5 * sin(vMapUv.y * .39270 + uT * 3.), 6.);
+        diffuseColor.rgb = mix(uBase, uLine, line * (.6 + .9 * wave)) + uLine * wave * .05;`);
+    };
     this.ground = new THREE.Mesh(ggeo, gmat);
     this.ground.frustumCulled = false;
     scene.add(this.ground);
   }
 
-  update() {
+  update(t) {
+    this.uT.value = t;
+    tint();
     const P = this.pos, C = this.col;
     const colorsDirty = path.baseIndex !== this.lastBase;
     this.lastBase = path.baseIndex;
@@ -144,28 +166,22 @@ export class Road {
   }
 }
 
-/** Synthwave grid: dark ground with thin magenta lines, tiled by UV. */
+/** Grid line mask: white lines on black, tiled by UV. */
 function makeGridTexture() {
   const S = 256;
   const c = document.createElement('canvas');
   c.width = S; c.height = S;
   const x = c.getContext('2d');
-  x.fillStyle = '#1a0930';
+  x.fillStyle = '#000';
   x.fillRect(0, 0, S, S);
-  const grad = x.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, 'rgba(255,0,110,0.06)');
-  grad.addColorStop(1, 'rgba(0,245,255,0.04)');
-  x.fillStyle = grad; x.fillRect(0, 0, S, S);
-  x.strokeStyle = '#b02cff';
+  x.strokeStyle = '#fff';
   x.lineWidth = 5;
-  x.globalAlpha = 0.85;
   x.beginPath();
   x.moveTo(0, 2.5); x.lineTo(S, 2.5);
   x.moveTo(2.5, 0); x.lineTo(2.5, S);
   x.stroke();
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;

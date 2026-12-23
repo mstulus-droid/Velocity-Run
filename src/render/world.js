@@ -11,10 +11,16 @@ import { Sky } from './sky.js';
 import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
-import { makePlayerCar, makeTrafficCar, makeTruck, tailMatPlayer, brakeMat } from './vehicles.js';
+import { makePlayerCar, makeTrafficCar, makeTruck, tailMat, headMat, tailMatPlayer, brakeMat } from './vehicles.js';
+import { Atmos, glidePalette, pal } from './atmos.js';
+import { Gates } from './gates.js';
+import { zoneOf, PAINTS } from '../levels.js';
 import { G, ST, wrapDz } from '../game.js';
 
 const ROAD_TOP = 42;   // slab thickness, see road.js
+// how far up the road the car sits on the title screen: clear of the tagline
+// on wide screens, above the taller dashboard on phones
+const menuRows = (aspect) => (aspect > 1 ? 2.4 : 7);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
@@ -79,6 +85,9 @@ export class World {
   constructor(scene, camera, quality) {
     this.scene = scene;
     this.camera = camera;
+    this.warp = 0;          // nitro smear strength, read by main.js
+    this.camBack = CAM.back;
+    this.wasCrashed = false;
     this.quality = quality;
 
     scene.fog = new THREE.Fog(COL.fog, FOG.near, FOG.far);
@@ -93,13 +102,15 @@ export class World {
     rim.position.set(0.45, 0.35, -1).multiplyScalar(10000);
     const amb = new THREE.AmbientLight(0x4a2a6a, 0.35);
     scene.add(hemi, sun, rim, amb);
-    this.sun = sun; this.rim = rim;
+    this.sun = sun; this.rim = rim; this.hemi = hemi;
 
     this.road = new Road(scene);
     this.sky = new Sky(scene, quality);
     this.items = new Items(scene);
     this.props = new Props(scene, quality);
     this.city = new City(scene, quality);
+    this.atmos = new Atmos(scene, quality);
+    this.gates = new Gates(scene);
     this.trail = quality.particles ? new Trail(scene, 260) : null;
 
     this.player = makePlayerCar();
@@ -107,10 +118,12 @@ export class World {
 
     // traffic: one slot per possible car, each holding both body styles
     this.traffic = [];
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 34; i++) {
       const car = makeTrafficCar(0xffffff), truck = makeTruck(0xffffff);
       car.visible = truck.visible = false;
-      scene.add(car, truck);
+      // parts never move inside a car, and idle cars leave the scene entirely:
+      // three.js would otherwise recompute hundreds of matrices a frame
+      for (const o of [car, truck]) for (const part of o.children) { part.updateMatrix(); part.matrixAutoUpdate = false; }
       this.traffic.push({ car, truck, color: -1 });
     }
 
@@ -127,19 +140,29 @@ export class World {
 
   update(dt, t) {
     rebuildPath(G.pos);
-    this.road.update();
+    const zone = zoneOf(G.level);
+    glidePalette(zone, dt);
+    this.scene.fog.color.copy(pal.fog);
+    this.hemi.color.copy(pal.hemi);
+    this.road.update(t);
     this.props.update(track);
-    this.city.update();
+    this.city.update(t);
     this.items.update(G, t);
 
     const playing = G.state === ST.COUNT || G.state === ST.PLAY || G.state === ST.CRASH || G.state === ST.PAUSE;
     const spdPct = clamp(G.speed / 11000, 0, 1);
 
     /* player car */
-    const pp = sample(path.playerRow, G.playerX, ROAD_TOP, ROADW);
+    // on the title screen the car cruises further up the road, so the chosen
+    // paint shows in the gap between the title and the dashboard
+    // (sample() reuses one object; later calls overwrite it, hence the copy)
+    const pp = { ...sample(path.playerRow + (playing ? 0 : menuRows(this.camera.aspect)), playing ? G.playerX : Math.sin(t * 0.7) * 0.3, ROAD_TOP, ROADW) };
+    this.gates.update(G, t, playing);
     const u = this.player.userData;
-    this.player.visible = playing;
-    this.bounce = G.speed > 0 ? Math.sin(t * 22) * Math.min(6, G.speed / 1500) : 0;
+    this.player.visible = true;
+    const paint = PAINTS[G.paint].color;
+    if (this.paint !== paint) { this.paint = paint; u.mats[0].color.set(paint); u.mats[0].emissive.set(paint); }
+    this.bounce = playing && G.speed > 0 ? Math.sin(t * 22) * Math.min(6, G.speed / 1500) : 0;
     this.player.position.set(pp.x, pp.y + this.bounce, pp.z);
     // yaw slightly into the steer, roll against it, pitch a touch under braking
     this.player.rotation.set(G.braking ? 0.02 : -spdPct * 0.008, pp.heading - G.steerS * 0.14, -G.steerS * 0.07);
@@ -150,10 +173,24 @@ export class World {
       this.player.rotation.y = pp.heading + spin;
       this.player.rotation.z = -spin * 0.35;
       this.player.rotation.x = -0.06 * k;
+      const hop = (1.5 - G.crashT) / 0.55;
+      if (hop < 1) this.player.position.y += Math.sin(hop * Math.PI) * CAR.height * 0.8;
+      if (!this.wasCrashed && this.trail) {
+        for (let i = 0; i < 90; i++) {
+          const a = rnd(0, 6.28), v = rnd(800, 5200), hot = Math.random();
+          this.trail.emit(pp.x, pp.y + CAR.height * 0.6, pp.z + CAR.length * 0.4,
+            Math.cos(a) * v, rnd(300, 5200), Math.sin(a) * v, 2.4, 0.5 + hot * 1.3, hot * 0.4, rnd(0.4, 1.1));
+        }
+      }
     }
+    this.wasCrashed = G.state === ST.CRASH;
+    const fever = G.fever > 0;
     const flameScale = G.boosting ? 0.9 + Math.random() * 0.35 : 0.001;
     for (const f of u.flames) f.scale.set(1, flameScale, 1);
-    u.shell.visible = G.shield;
+    u.shell.visible = G.shield || fever;
+    u.shell.material.color.set(fever ? 0xffb000 : COL.cyan);
+    u.shell.material.opacity = fever ? 0.4 + 0.15 * Math.sin(t * 24) : 0.16;
+    u.glow.material.color.set(fever ? 0xffb000 : paint);
     u.shell.rotation.y = t * 0.8;
     u.body.material[2] = G.braking ? brakeMat : tailMatPlayer;
     u.glow.material.opacity = 0.75 + 0.25 * Math.sin(t * 9);
@@ -169,7 +206,7 @@ export class World {
           this.trail.emit(
             pp.x + ox + bx * CAR.length * 0.5, pp.y + CAR.height * 0.36, pp.z + oz + bz * CAR.length * 0.5,
             bx * 9000 + rnd(-300, 300), rnd(-100, 500), bz * 9000 + rnd(-300, 300),
-            cyan ? 0.2 : 1, cyan ? 1.9 : 1.6, 2.2, rnd(0.18, 0.32));
+            ...(fever ? [2.4, cyan ? 1.5 : 0.7, 0.2] : [cyan ? 0.2 : 1, cyan ? 1.9 : 1.6, 2.2]), rnd(0.18, 0.32));
         }
       }
       if (G.offroad && G.state === ST.PLAY && G.speed > 0) {
@@ -202,13 +239,31 @@ export class World {
       const lean = clamp((c.tx - c.x) * 0.6, -0.12, 0.12);
       obj.position.set(p.x, p.y + Math.sin(t * 17 + c.wobble) * 3, p.z);
       obj.rotation.set(0, p.heading - lean * 0.8, -lean * 0.5);
+      if (c.fly) {
+        obj.position.y += Math.max(0, c.fly.y);
+        obj.rotation.set(c.fly.t * 5, p.heading + c.fly.spin * c.fly.t, c.fly.spin * c.fly.t * 0.8);
+      } else if (c.oncoming) obj.rotation.y += Math.PI;
+      const ud = obj.userData;
+      ud.body.material[2] = c.oncoming ? headMat : tailMat;
+      ud.beam.visible = !!c.oncoming;
+      const turning = c.signal > 0 || Math.abs(c.tx - c.x) > 0.02;
+      const lit = turning && !c.fly && Math.sin(t * 22) > -0.3;
+      ud.blink[0].visible = lit && c.blink < 0;
+      ud.blink[1].visible = lit && c.blink > 0;
       obj.visible = true;
+    }
+
+    for (const { car, truck } of this.traffic) for (const o of [car, truck]) {
+      if (o.visible !== !!o.parent) o.visible ? this.scene.add(o) : this.scene.remove(o);
     }
 
     /* camera */
     const targetLat = G.playerX * 0.72;
     this.camLat += (targetLat - this.camLat) * Math.min(1, dt * CAM.lag);
-    const camRow = path.playerRow - CAM.back / SEG_R;
+    // drop back when the nitro kicks in, close in on a wreck
+    const wantBack = CAM.back * (G.state === ST.CRASH || G.state === ST.OVER ? 0.8 : G.boosting && playing ? 1.12 : 1);
+    this.camBack += (wantBack - this.camBack) * Math.min(1, dt * 3);
+    const camRow = path.playerRow - this.camBack / SEG_R;
     const cp = sample(camRow, this.camLat, ROAD_TOP + CAM.height, ROADW);
     this._camPos.set(cp.x, cp.y, cp.z);
     const lp = sample(path.playerRow + CAM.lookAhead, G.playerX * 0.35, ROAD_TOP + CAM.lookUp, ROADW);
@@ -237,6 +292,10 @@ export class World {
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
 
     this.camYaw = pp.heading;
+    const rush = G.boosting && playing ? 1 : 0;
+    this.warp += (rush - this.warp) * Math.min(1, dt * 6);
+    // the menu drifts at the attract-mode speed set in main.js
+    this.atmos.update(dt, this.camera, this.camYaw, zone, playing ? G.speed : 2400, Math.max(rush, spdPct * 0.35));
     this.sky.update(this.camera.position, this.camYaw, dt, t);
   }
 

@@ -4,9 +4,13 @@ Synthwave endless racer for the browser, now in real 3D (Three.js). Weave
 through traffic at 300+ km/h, chain near-miss combos, charge the nitro and hold
 the throttle for as long as you last. UI in Indonesian and English.
 
-The game rules — speed curve, traffic, near-miss scoring, nitro, shield, the
-crash window — are carried over unchanged from the original 2D canvas build.
-Only the way the world is drawn is new: a real road mesh with hills and bends,
+Difficulty climbs slowly through endless levels: each gate raises the speed and
+the traffic a little, and new hazards join along the way (lane changers from
+level 2, trucks 3, side-by-side pairs 4, wrong-way drivers 6). The look changes
+every two levels. A ×8 combo starts OVERDRIVE: six seconds of free nitro in
+which you smash through traffic. Best level reached unlocks car colours.
+
+The world is a real road mesh with hills and bends,
 a neon city either side, lamp posts, palms and billboards, low-poly cars with
 lit tail lights, a striped synth sun over a mountain horizon, and bloom.
 
@@ -54,6 +58,7 @@ hold up during a run. Profiles live in `src/config.js` (`QUALITY`).
 index.html            HUD, overlays, styles, import map, module entry
 src/
   config.js           tuning: gameplay constants (unchanged), render scale, camera, palette, quality
+  levels.js           level length, difficulty curve, zone palettes, car colours
   track.js            procedural track (segments with curve + height)
   game.js             rules + state machine
   input.js audio.js   keyboard/touch, Web Audio synth
@@ -66,6 +71,8 @@ src/
     city.js           instanced neon buildings
     props.js          lamp posts, palms, billboards
     vehicles.js       low-poly car/truck geometry and materials
+    atmos.js          zone palette blending, rain/snow/embers, speed lines
+    gates.js          neon arches: next level, distance record
     items.js          coins and pickups
     world.js          poses everything from game state; chase camera
     renderer.js       WebGL renderer + bloom
@@ -83,6 +90,7 @@ ahead of its logical spot so bumpers touch exactly when the crash triggers.
 ```bash
 npm run serve                 # in one terminal
 npm run test:e2e              # boot, race, crash, game over, retry, pause, phone framing
+node tests/e2e/balance.mjs    # bots of three skill levels: how far does each get?
 npm run shots                 # writes review screenshots to tests/e2e/shots/
 ```
 

@@ -1,4 +1,4 @@
-// Two-language UI copy. Unchanged from the 2D build.
+// Two-language UI copy.
 
 export const I18N = {
   id: {
@@ -9,6 +9,11 @@ export const I18N = {
     paused: 'JEDA', resume: 'LANJUT', backMenu: 'MENU', crashed: 'TABRAKAN!',
     newBest: '★ REKOR BARU ★', retry: 'LAGI', nearmiss: 'NEAR MISS',
     maxCombo: 'COMBO MAKS', topSpeed: 'TOP SPEED', graphics: 'GRAFIS',
+    level: 'LEVEL', paint: 'WARNA MOBIL', wrongWay: 'LAWAN ARAH', tight: 'TIPIS!', recordPass: 'REKOR LEWAT', record: 'REKOR',
+    toNext: '{m} m lagi ke level {l}', newPaint: 'Warna mobil baru terbuka',
+    lvSignal: 'Mobil mulai pindah jalur. Lihat seinnya.', lvTruck: 'Truk mulai banyak.',
+    lvConvoy: 'Ada yang jalan beriringan. Cari celahnya.', lvOncoming: 'Awas, ada yang lawan arah di jalur kanan!',
+    lvReckless: 'Sein makin mendadak.', lvAnyLane: 'Lawan arah bisa muncul di semua jalur!',
   },
   en: {
     badge: 'RHADZOR ARCADE',
@@ -18,12 +23,19 @@ export const I18N = {
     paused: 'PAUSED', resume: 'RESUME', backMenu: 'MENU', crashed: 'CRASHED!',
     newBest: '★ NEW BEST ★', retry: 'RETRY', nearmiss: 'NEAR MISS',
     maxCombo: 'MAX COMBO', topSpeed: 'TOP SPEED', graphics: 'GRAPHICS',
+    level: 'LEVEL', paint: 'CAR COLOUR', wrongWay: 'WRONG WAY', tight: 'SO CLOSE!', recordPass: 'RECORD BEATEN', record: 'RECORD',
+    toNext: '{m} m to level {l}', newPaint: 'New car colour unlocked',
+    lvSignal: 'Cars start changing lanes. Watch the blinkers.', lvTruck: 'More trucks from here on.',
+    lvConvoy: 'Some drive side by side. Find the gap.', lvOncoming: 'Wrong-way drivers in the right lane!',
+    lvReckless: 'Blinkers come later now.', lvAnyLane: 'Wrong-way drivers in any lane!',
   },
 };
 
 export const $ = (id) => document.getElementById(id);
 
 export let LANG = localStorage.getItem('rhadzor-lang') || 'id';
+
+export const t = (key) => I18N[LANG][key];
 
 export function applyLang() {
   document.querySelectorAll('[data-key]').forEach((el) => {

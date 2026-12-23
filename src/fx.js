@@ -1,5 +1,5 @@
 // Screen-space juice drawn on a 2D canvas above the WebGL one: sparks, floating
-// score pops, the countdown, and the boost speed lines. Keeping these in 2D is
+// score pops, shock rings, near-miss streaks and the countdown. Keeping these in 2D is
 // deliberate — they are UI-flavoured effects that should stay crisp and sit on
 // top of the bloom, and the code carried straight over from the 2D build.
 
@@ -8,6 +8,8 @@ import { rnd } from './config.js';
 let cv, ctx, W = 800, H = 600;
 let parts = [];
 let pops = [];
+let rings = [];
+let streaks = [];
 let project = null;   // set by main.js: (trackZ, laneX) -> {x, y} in 0..1 screen space
 
 export function initFx(canvas) {
@@ -45,32 +47,65 @@ export function burstAtTrack(z, laneX, n, color) {
 }
 
 export function pop(txt, sy, color, size = 1) {
-  pops.push({ sx: 0.5, sy, txt, life: size > 1.4 ? 1.2 : 0.9, c: color, size });
+  for (const p of pops) if (Math.abs(p.sy - sy) < 0.05) p.sy -= 0.05;   // make room instead of overprinting
+  pops.push({ sx: 0.5, sy, txt, life: size > 1.4 ? 1.2 : 0.9, age: 0, c: color, size });
 }
 
-export function clearFx() { parts = []; pops = []; }
+/** Expanding shock ring around the car. */
+export function ring(color) { rings.push({ t: 0, c: color }); }
+
+/** Slipstream lines down one side of the screen as a car is brushed past. */
+export function sideStreak(side, strong) {
+  for (let i = 0; i < (strong ? 12 : 6); i++) {
+    streaks.push({ side, y: rnd(0.45, 0.85), t: -rnd(0, 0.08), len: rnd(0.12, 0.3), c: strong ? '255,122,208' : '255,240,200' });
+  }
+}
+
+/** Level-up: ring plus confetti from both lower corners. */
+export function celebrate() {
+  ring('#06ffa5');
+  const cols = ['255,0,110', '0,245,255', '255,190,11', '6,255,165'];
+  for (let i = 0; i < 70; i++) {
+    const left = i % 2 === 0;
+    spark(left ? 0.02 : 0.98, 0.8, {
+      vx: rnd(0.1, 0.75) * (left ? 1 : -1), vy: rnd(-1.5, -0.5), life: rnd(0.8, 1.5), r: rnd(2, 5), c: cols[i % 4], grav: 1.7,
+    });
+  }
+}
+
+export function clearFx() { parts = []; pops = []; rings = []; streaks = []; }
 
 export function updateFx(dt) {
   for (const p of parts) { p.life -= dt; p.sx += p.vx * dt; p.sy += p.vy * dt; p.vy += (p.grav || 0) * dt; }
   parts = parts.filter((p) => p.life > 0);
-  for (const p of pops) { p.life -= dt; p.sy -= 0.08 * dt; }
+  for (const p of pops) { p.life -= dt; p.age += dt; p.sy -= 0.08 * dt; }
   pops = pops.filter((p) => p.life > 0);
+  for (const g of rings) g.t += dt * 1.6;
+  rings = rings.filter((g) => g.t < 1);
+  for (const k of streaks) k.t += dt * 3.4;
+  streaks = streaks.filter((k) => k.t < 1);
 }
 
-export function drawFx({ t, boosting, countdown }) {
+export function drawFx({ countdown }) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  if (boosting) {
-    ctx.strokeStyle = 'rgba(0,245,255,.28)';
-    ctx.lineWidth = Math.max(1.5, W / 600);
+  for (const g of rings) {
+    const e = 1 - (1 - g.t) ** 3;
+    ctx.globalAlpha = 1 - g.t;
+    ctx.strokeStyle = g.c;
+    ctx.lineWidth = Math.max(1, H * 0.02 * (1 - g.t));
+    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.66, W * 0.6 * e, H * 0.42 * e, 0, 0, 7); ctx.stroke();
+  }
+  for (const k of streaks) {
+    if (k.t <= 0) continue;
+    const x = 0.5 + k.side * (0.16 + k.t * 0.5), dy = (k.y - 0.42) * k.t * 0.6;
+    ctx.globalAlpha = (1 - k.t) * 0.7;
+    ctx.strokeStyle = `rgb(${k.c})`;
+    ctx.lineWidth = Math.max(1.5, H * 0.004);
     ctx.beginPath();
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + t * 4;
-      const r1 = Math.min(W, H) * 0.34, r2 = Math.min(W, H) * (0.6 + ((i * 37) % 20) / 100);
-      ctx.moveTo(W / 2 + Math.cos(a) * r1, H * 0.5 + Math.sin(a) * r1);
-      ctx.lineTo(W / 2 + Math.cos(a) * r2, H * 0.5 + Math.sin(a) * r2);
-    }
+    ctx.moveTo(x * W, (k.y + dy) * H);
+    ctx.lineTo((x + k.side * k.len * k.t) * W, (k.y + dy + k.len * k.t * 0.3) * H);
     ctx.stroke();
   }
 
@@ -84,7 +119,10 @@ export function drawFx({ t, boosting, countdown }) {
   ctx.textAlign = 'center';
   for (const p of pops) {
     ctx.globalAlpha = Math.min(1, p.life * 2);
-    ctx.font = `700 ${Math.round(H * 0.028 * (p.size || 1))}px "JetBrains Mono",monospace`;
+    // punch in from oversized, then settle; never wider than the screen
+    const punch = 1 + 0.6 * Math.max(0, 1 - p.age / 0.14) ** 2;
+    const px = Math.min(H * 0.028 * p.size, (W * 0.92) / (p.txt.length * 0.62));
+    ctx.font = `700 ${Math.round(px * punch)}px "JetBrains Mono",monospace`;
     ctx.fillStyle = p.c;
     ctx.shadowColor = p.c; ctx.shadowBlur = 18;
     ctx.fillText(p.txt, p.sx * W, p.sy * H);

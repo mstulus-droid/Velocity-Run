@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { ROADW, COL } from '../config.js';
 import { path, ROWS, sample } from './path.js';
 import { placed, concat } from './geo.js';
+import { pal } from './atmos.js';
 
 const U = ROADW;   // the 2D build sized props against the road half-width; so do we
 
@@ -96,13 +97,14 @@ const trunkMat = new THREE.MeshLambertMaterial({ color: 0x1c0836 });
 const leafMat = new THREE.MeshLambertMaterial({ color: 0x0fbf7f, emissive: COL.green, emissiveIntensity: 0.28, side: THREE.DoubleSide });
 const rimMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(COL.cyan).multiplyScalar(2.0), toneMapped: false });
 let poolMat, panelMat;
+const WHITE = new THREE.Color(0xffffff);
 
 function makePoolTexture() {
   const S = 128;
   const c = document.createElement('canvas'); c.width = S; c.height = S;
   const x = c.getContext('2d');
   const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(255,94,160,0.5)'); g.addColorStop(1, 'rgba(255,94,160,0)');
+  g.addColorStop(0, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, S, S);
   return new THREE.CanvasTexture(c);
 }
@@ -157,6 +159,9 @@ export class Props {
   }
 
   update(track) {
+    lampMat.color.copy(pal.edge).lerp(WHITE, 0.25).multiplyScalar(2.4);
+    poolMat.color.copy(pal.edge);
+    rimMat.color.copy(pal.lane).multiplyScalar(2);
     const used = { post: 0, palm: 0, sign: 0 };
     const segs = track.segments;
     for (let i = 0; i < ROWS; i++) {

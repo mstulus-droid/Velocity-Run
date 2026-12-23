@@ -4,9 +4,10 @@ import { QUALITY, QUALITY_ORDER } from './config.js';
 import { buildTrack, track } from './track.js';
 import { Snd } from './audio.js';
 import { $, applyLang, setLang, I18N, LANG } from './i18n.js';
-import { initInput } from './input.js';
+import { initInput, input } from './input.js';
 import * as FX from './fx.js';
-import { G, ST, update, newGame, toMenu, pauseGame, resumeGame } from './game.js';
+import { PAINTS } from './levels.js';
+import { G, ST, update, newGame, toMenu, setPaint, pauseGame, resumeGame } from './game.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 
@@ -59,6 +60,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 $('langId').onclick = () => { setLang('id'); refreshQualityLabel(); };
 $('langEn').onclick = () => { setLang('en'); refreshQualityLabel(); };
 
+PAINTS.forEach((p, i) => {
+  const b = document.createElement('button');
+  b.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
+  b.append(document.createElement('i'));
+  b.onclick = () => setPaint(i);
+  $('paints').append(b);
+});
+
 /* quality switch lives in the pause menu */
 function refreshQualityLabel() {
   $('btnQuality').textContent = I18N[LANG].graphics + ': ' + QUALITY[qualityKey].label;
@@ -93,8 +102,9 @@ function loop(now) {
     G.pos = (G.pos + dt * 2400) % track.length;
   }
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
+  R.setWarp(world.warp);
   R.render();
-  FX.drawFx({ t: G.t, boosting: G.boosting && G.state === ST.PLAY, countdown: G.state === ST.COUNT ? G.countT : 0 });
+  FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0 });
 
   // Auto-downgrade: a sustained stretch under ~38 fps while actually racing
   // steps the quality down once (never up — flapping looks worse than low).
@@ -114,4 +124,4 @@ toMenu();
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, world, renderer: R, track };
+window.__vr = { G, ST, newGame, update, input, world, renderer: R, track };
