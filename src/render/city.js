@@ -4,11 +4,11 @@
 // road window slides past it and comes back every lap.
 
 import * as THREE from 'three';
-import { ROADW, SEGLEN, UNITS_PER_M } from '../config.js';
+import { ROADW } from '../config.js';
 import { path, ROWS, sample } from './path.js';
-import { pal, zoneAtRow } from './atmos.js';
-import { G, ROLL_OUT } from '../game.js';
-import { ROUTE_LEN } from '../levels.js';
+import { pal } from './atmos.js';
+import { G } from '../game.js';
+import { zoneOf } from '../levels.js';
 import { track } from '../track.js';
 import { shared, hash, HEAD, FINISH } from './geo.js';
 
@@ -55,7 +55,7 @@ export class City {
             float who = h2(id + (abs(vN.x) > .5 ? 0. : 57.)), lit = step(1. - awake, who);
             vec3 warm = mix(uWin, vec3(.75, .87, 1.), step(.82, h2(id + 9.)) + (kind > .8 ? .6 : 0.));
             float room = .35 + .65 * h2(id + 21.); room *= mix(1.15, .55, f.y) * (.75 + .5 * step(.5, fract(f.x * 2. + who * 3.)));     // curtains, a lamp near the floor
-            float fres = pow(1. - abs(dot(N, V)), 3.);
+            float fres = pow(max(1. - abs(dot(N, V)), 0.), 3.);
             vec3 glass = mix(vec3(.02, .025, .035), uLow * .5 + uMid * .4, .15 + .75 * fres);
             vec3 pane = glass + warm * lit * room * 1.05;
             vec3 avg = mix(stone * l, glass + warm * awake * .55, area);
@@ -85,19 +85,17 @@ export class City {
 
   update() {
     let n = 0;
+    const zone = zoneOf(G.level);
+    if (!zone.city) { this.mesh.count = 0; return; }
     const from = Math.max(0, (path.playerRow | 0) - 34);
     for (let i = from; i < ROWS && n < this.max; i++) {
       const seg = path.segIndex[i];
       if (seg % STEP) continue;
       if (this.nearTunnel(seg)) continue;
-      const zone = zoneAtRow(i);
-      if (!zone.city) continue;
-      // the hospital's own plot, right of the road
-      const door = ((ROUTE_LEN + ROLL_OUT - G.distM) * UNITS_PER_M) / SEGLEN + path.playerRow - i;
       for (const side of [-1, 1]) for (const back of [0, 1]) {
         if (n >= this.max) break;
         const k = seg * 4 + side + 1 + back;
-        if (hash(k) > zone.city * (back ? 0.8 : 0.72) || (zone.side === 'sea' && side < 0) || (side > 0 && Math.abs(door) < 22)) continue;
+        if (hash(k) > zone.city * (back ? 0.8 : 0.72) || (zone.side === 'sea' && side < 0)) continue;
         const w = ROADW * (1.3 + hash(k + 11) * 1.2), d = ROADW * (back ? 1.6 + hash(k + 17) : 1.15 + hash(k + 17) * 0.45);
         const lat = side * (back ? 6.4 + hash(k + 5) * 5 : 3 + hash(k + 5) * 0.5 + w / ROADW / 2);
         const tall = hash(k + 19) ** 2.4, h = ROADW * (back ? 4 + tall * 12 : 1.7 + tall * 6) * (0.55 + 0.45 * Math.min(1, zone.city));

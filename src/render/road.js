@@ -63,7 +63,7 @@ const VERT = `
 
 /** Light falling on the road and what stands beside it. */
 const LIGHT = `
-  uniform vec4 uCar, uHunt; uniform float uLampsOn;
+  uniform vec4 uCar, uChaser; uniform float uLampsOn;
   vec3 lampLight(vec2 at){
     // posts at 0 (left) and 12 (right) of every 24 segments
     vec2 l = vec2(at.x + .95, mod(at.y + 12., 24.) - 12.), r = vec2(at.x - .95, mod(at.y, 24.) - 12.);
@@ -74,7 +74,7 @@ const LIGHT = `
     vec2 d = (at - car.xy) * vec2(${ROADW}., ${SEG_R}. * dir);
     if (d.y < 500.) return vec3(0.);
     float w = 620. + d.y * .2;
-    float two = exp(-pow((d.x - 330.) / w, 2.)) + exp(-pow((d.x + 330.) / w, 2.));
+    float two = exp(-pow(abs(d.x - 330.) / w, 2.)) + exp(-pow(abs(d.x + 330.) / w, 2.));
     return vec3(1., .93, .82) * car.z * two * smoothstep(500., 2600., d.y) * exp(-d.y / 9000.) * .7;
   }`;
 
@@ -84,7 +84,7 @@ export class Road {
       ...shared,
       uAsphalt: { value: pal.asphalt }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uGround: { value: pal.ground }, uWin: { value: pal.win },
       uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uCity: { value: 0 },
-      uCar: { value: new THREE.Vector4() }, uHunt: { value: new THREE.Vector4() }, uLampsOn: { value: 1 },
+      uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 },
       uMirror: { value: null }, uMirrorOn: { value: 0 }, uPlane: { value: ROAD_TOP },
     };
     const make = (fragmentShader) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: HEAD + LIGHT + fragmentShader });
@@ -121,7 +121,7 @@ export class Road {
         c = mix(c, vec3(.55, .62, .68), uSnow * max(drift, smoothstep(.62, .3, track + .35 * broad.g) * .06));
         c = mix(c, vec3(.36, .23, .14), uSand * drift * .8);
 
-        vec3 heads = beam(at, uCar, 1.) + beam(at, uHunt, 1.);
+        vec3 heads = beam(at, uCar, 1.) + beam(at, uChaser, 1.);
         // strips on the tunnel ceiling
         vec3 light = uAmb * .62 + uSunCol * .16 + lampLight(at) * 1.25;
         light = mix(light, vec3(1., .82, .6) * (.5 + .35 * smoothstep(1.4, .0, abs(fract(at.y / 4.) - .5) * 4.)), vRoad.z);
@@ -240,13 +240,13 @@ export class Road {
     this.inside = new Float32Array(ROWS);
   }
 
-  /** car, hunt: {lat, row, on} of what has its headlights on; mirror: reflection texture or null */
-  update({ car, hunt, mirror, plane, rain, lamps }) {
+  /** car, chaser: {lat, row, on} of what has its headlights on; mirror: reflection texture or null */
+  update({ car, chaser, mirror, plane, rain, lamps }) {
     const u = this.uniforms, s0 = path.segIndex[0];
     for (let i = 0; i < ROWS; i++) this.inside[i] = track.segments[path.segIndex[i]].tunnel ? 1 : 0;
     u.uWet.value = pal.wet; u.uRain.value = rain; u.uSnow.value = pal.snow; u.uSand.value = pal.sand; u.uSea.value = pal.sea; u.uCity.value = pal.city;
     u.uCar.value.set(car.lat, s0 + car.row, car.on, 0);
-    u.uHunt.value.set(hunt?.lat ?? 0, s0 + (hunt?.row ?? 0), hunt?.on ?? 0, 0);
+    u.uChaser.value.set(chaser?.lat ?? 0, s0 + (chaser?.row ?? 0), chaser?.on ?? 0, 0);
     u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? 1 : 0;
     u.uPlane.value = plane; u.uLampsOn.value = lamps;
     this.surface.update(this.inside);

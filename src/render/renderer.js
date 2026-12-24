@@ -44,6 +44,10 @@ export class Renderer {
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.antialias ? 4 : 0 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.55, 0.9);
+    // one undefined pixel (0/0 somewhere in a material) would be blurred over the whole frame and turn it black
+    // (tested by its bits: compilers drop comparisons that only a NaN would fail)
+    const pick = this.bloom.materialHighPassFilter, line = 'vec4 texel = texture2D( tDiffuse, vUv );';
+    pick.fragmentShader = pick.fragmentShader.replace(line, line + ' if (any(equal(floatBitsToUint(texel) & 0x7f800000u, uvec4(0x7f800000u)))) texel = vec4(0.);');
     this.composer.addPass(this.bloom);
     this.warp = new ShaderPass(WarpShader);
     this.warp.enabled = false;

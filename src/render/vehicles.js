@@ -195,7 +195,7 @@ export function makePlayerCar() {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color() }, uT: shared.uT },
     vertexShader: 'varying vec3 vN, vV, vP; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vP = position; vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
     fragmentShader: `uniform vec3 uColor; uniform float uT; varying vec3 vN, vV, vP;
-      void main(){ float rim = pow(1. - abs(dot(vN, vV)), 2.4); float band = pow(.5 + .5 * sin(vP.z * 9. - uT * 6.), 8.);
+      void main(){ float rim = pow(max(1. - abs(dot(vN, vV)), 0.), 2.4); float band = pow(.5 + .5 * sin(vP.z * 9. - uT * 6.), 8.);
         gl_FragColor = vec4(uColor * (rim * .34 + band * .04), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -256,8 +256,34 @@ function carrier() {
   return all;
 }
 
-/* ---------- traffic ---------- */
+/** A garage car as one solid model (wheels fixed on, kit included), for the rivals. */
+async function solid(car) {
+  const m = await loadModel(car.model ?? car.id), kit = KITS[car.kit]?.(), pos = [], nor = [], col = [], idx = [], out = new THREE.BufferGeometry();
+  const add = (geo, from, count, dx = 0, dy = 0, dz = 0) => {
+    const P = geo.attributes.position, N = geo.attributes.normal, C = geo.attributes.color, seen = new Map();
+    for (let i = from; i < from + count; i++) {
+      const v = geo.index ? geo.index.getX(i) : i;
+      if (!seen.has(v)) { seen.set(v, pos.length / 3); pos.push(P.getX(v) + dx, P.getY(v) + dy, P.getZ(v) + dz); nor.push(N.getX(v), N.getY(v), N.getZ(v)); col.push(C.getX(v), C.getY(v), C.getZ(v)); }
+      idx.push(seen.get(v));
+    }
+  };
+  for (const g of m.body.groups) {
+    const start = idx.length;
+    add(m.body, g.start, g.count);
+    if (g.materialIndex === 1) {
+      for (const w of m.wheels) add(w.geo, 0, w.geo.index.count, w.x, w.y, w.z);
+      if (kit) add(kit, 0, kit.index ? kit.index.count : kit.attributes.position.count);
+    }
+    out.addGroup(start, idx.length - start, g.materialIndex);
+  }
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(idx);
+  return { body: out, tail: m.tail, head: m.head };
+}
+
+/* ---------- traffic and rivals ---------- */
 const MAX = 36;
+const RACER = { len: CAR.length, halfW: 0.265 };
 const perCar = (sh, body) => {
   sh.vertexShader = 'attribute vec3 aPaint; attribute vec3 aLamp; varying vec3 vPaint, vLamp; varying float vSide;\n'
     + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPaint = aPaint; vLamp = aLamp; vSide = position.x;');
@@ -275,36 +301,48 @@ export class Fleet {
     this.under = new THREE.InstancedMesh(flat(), shade(), MAX);
     this.under.frustumCulled = false; this.under.renderOrder = 2; this.under.layers.set(1); this.under.count = 0;
     scene.add(this.under);
-    this.ready = Promise.all(Object.keys(KINDS).map(async (kind) => {
-      const model = kind === 'ramp' ? { body: carrier(), tail: { x: 630, y: 330 }, head: { x: 510, y: 420 } } : await loadModel('t-' + kind), geo = model.body;
-      const paint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), lamp = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
-      const see = new THREE.InstancedBufferAttribute(new Float32Array(MAX).fill(1), 1);
-      geo.setAttribute('aPaint', paint); geo.setAttribute('aLamp', lamp); geo.setAttribute('aSee', see);
-      const mesh = new THREE.InstancedMesh(geo, [fleetPaint, trimMat, fleetTail, headMat, glassMat], MAX);
-      mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
-      scene.add(mesh);
-      this.kinds[kind] = { mesh, paint, lamp, see, tail: model.tail ?? { x: 440, y: 470 }, head: model.head ?? { x: 480, y: 480 } };
-    }));
+    this.scene = scene;
+    for (const kind of Object.keys(KINDS)) this.stock(kind, kind === 'ramp' ? Promise.resolve({ body: carrier(), tail: { x: 630, y: 330 }, head: { x: 510, y: 420 } }) : loadModel('t-' + kind), MAX);
     this.m = new THREE.Matrix4(); this.c = new THREE.Color(); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ';
   }
+  /** Get a kind of car ready to be drawn, up to `max` of them. */
+  async stock(kind, loading, max) {
+    this.kinds[kind] = null;                               // on its way
+    try {
+      const model = await loading, geo = model.body;
+      const paint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3), lamp = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      const see = new THREE.InstancedBufferAttribute(new Float32Array(max).fill(1), 1);
+      geo.setAttribute('aPaint', paint); geo.setAttribute('aLamp', lamp); geo.setAttribute('aSee', see);
+      const mesh = new THREE.InstancedMesh(geo, [fleetPaint, trimMat, fleetTail, headMat, glassMat], max);
+      mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
+      this.scene.add(mesh);
+      this.kinds[kind] = { mesh, max, paint, lamp, see, tail: model.tail ?? { x: 440, y: 470 }, head: model.head ?? { x: 480, y: 480 } };
+    } catch (e) { console.warn('model', kind, e); }
+  }
+  /** The fleet's name for a rival's car; the model is fetched the first time. */
+  racer(car) {
+    const kind = 'r-' + car.id;
+    if (!(kind in this.kinds)) this.stock(kind, solid(car), 5);
+    return kind;
+  }
   lamps(kind) { return this.kinds[kind] ?? { tail: { x: 440, y: 470 }, head: { x: 440, y: 470 } }; }
-  begin() { for (const k in this.kinds) this.kinds[k].mesh.count = 0; this.under.count = 0; }
+  begin() { for (const k of Object.values(this.kinds)) if (k) k.mesh.count = 0; this.under.count = 0; }
   /** @returns an Object3D posed like the car, to place lamps from (reused by the next call) */
   add(kind, x, y, z, rx, ry, rz, paint, brake, left, right, ground = y, see = 1) {
     const k = this.kinds[kind], o = this.o;
     o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(1); o.updateMatrix();
-    if (!k || k.mesh.count >= MAX) return o;
+    if (!k || k.mesh.count >= k.max) return o;
     const i = k.mesh.count++;
     k.mesh.setMatrixAt(i, o.matrix);
     this.c.set(paint); k.paint.setXYZ(i, this.c.r, this.c.g, this.c.b); k.lamp.setXYZ(i, brake, left, right); k.see.setX(i, see);
     if (y - ground < 300 && this.under.count < MAX) {
-      const { len, halfW } = KINDS[kind];
+      const { len, halfW } = KINDS[kind] ?? RACER;
       this.under.setMatrixAt(this.under.count++, this.m.compose(this.o.position.clone().setY(ground + 4), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(halfW * 4350, 1, len)));
     }
     return o;
   }
   end() {
-    for (const k of Object.values(this.kinds)) if (k.mesh.count) k.mesh.instanceMatrix.needsUpdate = k.paint.needsUpdate = k.lamp.needsUpdate = k.see.needsUpdate = true;
+    for (const k of Object.values(this.kinds)) if (k?.mesh.count) k.mesh.instanceMatrix.needsUpdate = k.paint.needsUpdate = k.lamp.needsUpdate = k.see.needsUpdate = true;
     this.under.instanceMatrix.needsUpdate = true;
   }
 }

@@ -16,9 +16,9 @@ for (const quality of ['tinggi', 'sedang', 'rendah']) {
   await page.waitForFunction(() => window.__vr);
   for (const city of [0, 2, 4]) {
     const info = await page.evaluate(async (from) => {
-      const { G, save, newGame, renderer: { renderer: r } } = window.__vr;
+      const { G, newGame, renderer: { renderer: r } } = window.__vr;
       const frame = () => new Promise((res) => requestAnimationFrame(res));
-      save.zone = 5; G.from = from; newGame(); G.countT = 0.01;
+      G.bestLevel = 12; G.level = from * 2 + 1; newGame(); G.countT = 0.01;
       for (let t = performance.now(); performance.now() - t < 2500;) await frame();
       const gl = r.getContext(), px = new Uint8Array(4), ms = [];
       for (let i = 0; i < 120; i++) {

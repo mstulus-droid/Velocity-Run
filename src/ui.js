@@ -1,44 +1,40 @@
-// Everything that touches the DOM: HUD readouts, title screen, workshop, the
-// end-of-run cards, the flash on a crash.
+// Everything that touches the DOM: HUD readouts, title screen, garage, the
+// result card, the flash on a crash.
 
 import { $, t, num, LANG } from './i18n.js';
 import { CARS, carLabel } from './cars.js';
-import { clamp } from './config.js';
-import { ZONES, LAST_LEVEL, ROUTE_LEN, levelStart, zoneIndex } from './levels.js';
-import { save, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay } from './save.js';
+import { clamp, UNITS_PER_M } from './config.js';
+import { RIVALS, raceLen, prize, zoneOf } from './levels.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay } from './save.js';
 
-export const fmtDist = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', LANG === 'en' ? '.' : ',') + ' km' : Math.floor(m) + ' m');
+const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
+const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
+/** 83.42 -> 1:23,4 */
+const fmtTime = (s) => Math.floor(s / 60) + ':' + comma((Math.floor((s % 60) * 10) / 10).toFixed(1).padStart(4, '0'));
+const coins = (n) => '⬤ ' + num(n);
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const cityName = (z) => (LANG === 'en' ? z.en : z.id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
 export function show(id, on) { $(id).classList.toggle('on', on); }
 
 export function hudOn(on) {
-  $('lvlBanner').classList.remove('on'); $('radio').classList.remove('on'); $('touchHint').classList.remove('on');
+  $('lvlBanner').classList.remove('on'); $('touchHint').classList.remove('on');
   $('hud').classList.toggle('on', on);
 }
 
 const replay = (e) => { e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };   // restart a CSS animation
 
 /* ---------- title screen ---------- */
-let pickCity = () => {};
-export function onPickCity(fn) { pickCity = fn; }
-
 export function showMenu(G) {
-  const route = $('route');
-  route.replaceChildren(...ZONES.map((z, i) => {
-    const b = el('button', i === G.from ? 'on' : '');
-    b.disabled = i > save.zone;
-    b.append(el('i'), el('span', '', cityName(z)));
-    b.onclick = () => pickCity(i);
-    return b;
-  }), el('b', 'cross', '✚'));
-  route.style.setProperty('--at', save.zone / ZONES.length);
-  $('play').textContent = G.from ? t('carryOn').replace('{c}', cityName(ZONES[G.from])) : t('play');
-  $('shiftNo').textContent = t('shift') + G.shift;
+  const L = G.level, best = save.times[L];
+  $('raceLevel').textContent = t('level') + ' ' + L;
+  $('raceCity').textContent = cityName(zoneOf(L));
+  $('raceInfo').replaceChildren(...[fmtDist(raceLen(L)), t('opponents').replace('{n}', RIVALS), t('prizeFor').replace('{n}', num(prize(L, 1)))].map((text) => el('span', '', text)));
+  $('raceBest').textContent = best ? t('bestTime').replace('{t}', fmtTime(best)) : '';
+  $('btnPrev').disabled = L <= 1; $('btnUp').disabled = L >= G.bestLevel;
+  $('btnPrev').setAttribute('aria-label', t('levelDown')); $('btnUp').setAttribute('aria-label', t('levelUp'));
   $('jobs').replaceChildren(...save.jobs.map(jobLine));
-  $('menuBest').textContent = num(G.bestScore);
-  $('menuWallet').textContent = '⬤ ' + num(save.wallet);
   showCars(G);
 }
 const jobText = (id, goal) => t('jb_' + id).replace('{n}', goal);
@@ -48,12 +44,12 @@ function jobLine(id) {
   return li;
 }
 
-/* ---------- workshop ---------- */
+/* ---------- garage ---------- */
 export function buildShop({ onCar, onBuy }) {
   CARS.forEach((c, i) => {
     const b = el('button');
-    b.style.setProperty('--c', '#' + c.color.toString(16).padStart(6, '0'));
-    b.append(el('i'));
+    b.style.setProperty('--c', hex(c.color));
+    b.append(el('i'), el('span'));
     b.onclick = () => onCar(i);
     $('cars').append(b);
   });
@@ -70,23 +66,22 @@ export function buildShop({ onCar, onBuy }) {
   }
 }
 
-const STATS = [['statTop', (s) => (s.top - 0.94) / 0.24], ['statAccel', (s) => (s.accel - 0.7) / 0.95], ['statGrip', (s) => (s.grip - 0.65) / 1], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
+const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => (s.accel - 0.7) / 1.05], ['statGrip', (s) => (s.grip - 0.65) / 1.1], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
 
-/** Which car, how it drives, and what can still be fitted to it. */
+/** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
-  const car = CARS[G.car];
+  const car = CARS[G.car], mine = owns(car), buy = $('btnBuyCar');
   $('carName').textContent = $('menuCar').textContent = carLabel(car, LANG);
   [...$('cars').children].forEach((b, i) => {
-    const open = CARS[i].level <= G.bestLevel;
-    const need = CARS[i].level > LAST_LEVEL ? t('lockedEnd') : t('lockedAt').replace('{l}', CARS[i].level);
-    b.disabled = !open;
-    b.classList.toggle('on', i === G.car);
-    b.title = open ? carLabel(CARS[i], LANG) : need;
-    b.setAttribute('aria-label', carLabel(CARS[i], LANG) + (open ? '' : ' (' + need + ')'));
-    b.firstChild.textContent = open ? '' : CARS[i].level > LAST_LEVEL ? '✚' : CARS[i].level;
+    const c = CARS[i], have = owns(c);
+    b.classList.toggle('on', i === G.car); b.classList.toggle('locked', !have);
+    b.setAttribute('aria-label', carLabel(c, LANG) + (have ? ' (' + t('mine') + ')' : ' (' + num(c.price) + ')'));
+    b.lastChild.textContent = have ? '✓' : c.price >= 1000 ? comma(String(c.price / 1000)) + (LANG === 'en' ? 'k' : 'rb') : c.price;
   });
-  const next = CARS.find((c) => c.level > G.bestLevel);
-  $('nextCar').textContent = next ? next.name + ': ' + (next.level > LAST_LEVEL ? t('lockedEnd') : t('lockedAt').replace('{l}', next.level)) : '';
+  $('carState').textContent = mine ? t('mine') : save.wallet < car.price ? t('lacking').replace('{n}', num(car.price - save.wallet)) : '';
+  buy.style.display = mine ? 'none' : '';
+  buy.textContent = t('buyCar') + ' ' + coins(car.price);
+  buy.disabled = save.wallet < car.price;
   const now = statsOf(car);
   $('stats').replaceChildren(...STATS.map(([key, f]) => {
     const row = el('div', 'stat', t(key)), bar = el('i');
@@ -94,15 +89,14 @@ export function showCars(G) {
     row.append(bar);
     return row;
   }));
-  $('shopWallet').textContent = '⬤ ' + num(save.wallet);
-  $('menuWallet').textContent = '⬤ ' + num(save.wallet);
+  $('shopWallet').textContent = $('menuWallet').textContent = coins(save.wallet);
   for (const row of $('parts').children) {
     const id = row.dataset.part, n = partLevel(id), price = partPrice(id);
     row.querySelector('b').textContent = t('pt_' + id);
     row.querySelector('span').textContent = t('pd_' + id);
     [...row.querySelector('.pips').children].forEach((p, i) => p.classList.toggle('on', i < n));
     const b = row.querySelector('button');
-    b.textContent = price === undefined ? t('full') : '⬤ ' + num(price);
+    b.textContent = price === undefined ? t('full') : coins(price);
     b.setAttribute('aria-label', t('buy') + ' ' + t('pt_' + id));
     b.disabled = price === undefined || price > save.wallet;
   }
@@ -121,35 +115,13 @@ export function setFever(on) {
   if (on) $('lvlBanner').classList.remove('on');   // OVERDRIVE takes the stage
 }
 
-/** The mirror: up while a hunter is behind, red while it is about to ram. */
-export function setHunt(h) {
-  $('hud').classList.toggle('hunted', !!h);
-  $('mirror').classList.toggle('danger', !!h && h.flash);
-}
-
-/** A new city or level; the note says what is new on the road. */
-export function levelBanner(title, bonus, noteKey) {
+/** Before the start: which race this is; the note says what is new on the road. */
+export function levelBanner(level, zone, noteKey) {
   const b = $('lvlBanner');
-  b.querySelector('b').textContent = title;
-  b.querySelector('i').textContent = '+' + num(bonus);
+  b.querySelector('b').textContent = t('level') + ' ' + level;
+  b.querySelector('i').textContent = cityName(zone);
   b.querySelector('span').textContent = noteKey ? t(noteKey) : '';
   replay(b);
-}
-
-let radioT = 0;
-/** Dispatch speaks: a subtitle that stays long enough to be read at speed. */
-export function radio(text) {
-  $('radioText').textContent = text;
-  replay($('radio'));
-  clearTimeout(radioT);
-  radioT = setTimeout(() => $('radio').classList.remove('on'), 2200 + text.length * 48);
-}
-
-/** The heart took a knock. */
-export function hurt(points) {
-  if (points < 1) return;
-  $('hurtBy').textContent = '−' + points;
-  replay($('hurtBy'));
 }
 export const coin = () => replay($('hCoins'));
 
@@ -163,24 +135,22 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ score, coins, kmh, nitro, boosting, level, levelP, left, gear, comboP, cargo, draft }) {
+export function updateHud({ place, of, near, time, coins: money, kmh, nitro, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
-  text('hScore', num(score));
-  text('hCoins', '⬤ ' + coins);
-  const next = level === LAST_LEVEL ? t('hospital') : level % 2 ? t('level') + ' ' + (level + 1) : cityName(ZONES[zoneIndex(level + 1)]);
-  text('hLevel', t('toCity').replace('{m}', left > 1000 ? fmtDist(left) : Math.ceil(left / 10) * 10 + ' m').replace('{c}', next));
+  put('place', place, (v) => { $('hPlace').firstChild.textContent = 'P' + v; $('hPlace').classList.toggle('podium', v <= 3); replay($('hPlace')); });
+  text('hOf', '/' + of);
+  text('hCoins', coins(money));
+  text('hTime', fmtTime(time));
+  text('hNear', near ? (near.dz > 0 ? '▲ ' : '▼ ') + near.name + ' ' + Math.round(Math.abs(near.dz) / UNITS_PER_M) + ' m' : '');
+  text('hLeft', t('toFinish').replace('{m}', fmtDist(left)));
   put('kmh', Math.round(kmh), (v) => { $('speedVal').firstChild.textContent = v; });
   text('hGear', gear);
   put('nitro', Math.round(nitro), (v) => { $('nitroFill').style.transform = `scaleX(${v / 100})`; });
   put('draft', Math.round(draft * 20) / 20, (v) => { $('draftFill').style.transform = `scaleX(${v})`; });
-  put('levelP', Math.round(levelP * 200) / 200, (v) => { $('lvlFill').style.transform = `scaleX(${v})`; });
   put('comboP', Math.round(comboP * 100) / 100, (v) => { $('combo').style.setProperty('--left', v); });
-  put('cargo', Math.ceil(cargo), (v) => {
-    $('heartVal').textContent = v + '%';
-    const h = $('heart');
-    h.style.setProperty('--beat', (0.42 + 0.0058 * v).toFixed(2) + 's');     // the weaker, the faster it beats
-    h.classList.toggle('low', v < 30); h.classList.toggle('mid', v >= 30 && v < 60);
-  });
+  const marks = $('lvlBar').children;                          // five rivals, then the player
+  [...dots, me].forEach((p, i) => put('dot' + i, Math.round(p * 400) / 4, (v) => { marks[i].style.left = v + '%'; }));
+  put('danger', danger, (v) => $('hud').classList.toggle('chased', v));      // the mirror: up while somebody is right behind
   const b = $('btnNitro');
   b.classList.toggle('boost', boosting);
   b.classList.toggle('ready', !boosting && nitro > 25);
@@ -193,57 +163,35 @@ export function flash(strength = 0.35) {
   requestAnimationFrame(() => { fl.style.transition = 'opacity .6s'; fl.style.opacity = 0; });
 }
 
-/* ---------- end of a run ---------- */
-function paid(list, s) {
-  list.replaceChildren(...s.jobs.map((j) => {
-    const li = el('li', '', '✓ ' + jobText(j.id, j.goal));
-    li.append(el('b', '', '+' + j.pay));
+/* ---------- the result ---------- */
+export function showResult(s) {
+  $('resPlace').textContent = s.place === 1 ? t('won') : t('placed').replace('{n}', s.place);
+  $('resPlace').classList.toggle('podium', s.passed);
+  $('resNote').textContent = s.opened ? t('opened').replace('{n}', s.level + 1) : t(s.passed ? 'stillOpen' : 'notYet');
+  $('resNote').classList.toggle('good', s.passed);
+  $('resTable').replaceChildren(...s.table.map((row, i) => {
+    const li = el('li', row.me ? 'me' : '');
+    li.append(el('b', '', i + 1), el('span', '', row.me ? t('you') : row.name), el('small', '', row.car.name), el('i', '', i ? '+' + comma((row.time - s.table[0].time).toFixed(1)) : fmtTime(row.time)));
     return li;
   }));
-}
-
-export function showGameOver(s) {
-  countUp($('finalScore'), s.score);
-  $('finalBest').textContent = num(s.bestScore);
-  $('finalDist').textContent = fmtDist(s.dist);
-  $('finalNM').textContent = s.nearMisses;
-  $('finalCombo').textContent = '×' + s.maxCombo;
-  $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
-  // how far along the route it ended, and what is left
-  $('roadMap').style.setProperty('--p', clamp(s.distM / ROUTE_LEN, 0, 1));
-  $('roadMap').replaceChildren(el('i', 'fill'), ...ZONES.slice(1).map((z, i) => {
-    const d = el('i', 'stop' + (zoneIndex(s.level) > i ? ' on' : ''));
-    d.style.left = (levelStart(i * 2 + 3) / ROUTE_LEN) * 100 + '%';
-    return d;
-  }), el('i', 'here'));
-  $('roadLeft').textContent = t('toCity').replace('{m}', fmtDist(Math.max(0, ROUTE_LEN - s.distM))).replace('{c}', t('hospital'));
-  paid($('jobsDone'), s);
-  $('finalPay').textContent = '⬤ +' + num(s.pay + s.jobs.reduce((n, j) => n + j.pay, 0));
-  $('finalWallet').textContent = '⬤ ' + num(s.wallet);
-  $('newCar').classList.toggle('on', !!s.unlocked);
-  if (s.unlocked) $('newCar').textContent = t('newCar') + ': ' + carLabel(s.unlocked, LANG);
-  $('vrNewBest').classList.toggle('on', s.isBest);
+  $('newTime').classList.toggle('on', s.isBest);
+  const gain = (name, n) => { const li = el('li', '', name); li.append(el('b', '', '+' + num(n))); return li; };
+  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
+  countUp($('resTotal'), s.total);
+  $('resWallet').textContent = coins(s.wallet);
+  $('finalNM').textContent = s.nearMisses; $('finalCombo').textContent = '×' + s.maxCombo; $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
+  // moving on is the main button once the next level is open
+  $('btnNext').style.display = s.passed ? '' : 'none';
+  $('btnNext').textContent = t('nextRace').replace('{n}', s.level + 1) + ' ▶';
+  $('btnRetry').className = 'btn ' + (s.passed ? 'btn-ghost' : 'btn-primary');
   show('overOv', true);
-  hudOn(false);
-}
-
-/** The heart arrived. */
-export function showEnding(s) {
-  $('endCargo').textContent = s.cargo + '%';
-  countUp($('endScore'), s.score);
-  $('endPay').textContent = '⬤ +' + num(s.pay + s.jobs.reduce((n, j) => n + j.pay, 0));
-  paid($('endJobs'), s);
-  $('endCar').classList.toggle('on', !!s.unlocked);
-  if (s.unlocked) $('endCar').textContent = t('newCar') + ': ' + carLabel(s.unlocked, LANG);
-  show('endOv', true);
-  hudOn(false);
 }
 
 function countUp(e, to) {
   const t0 = performance.now();
   const step = (now) => {
     const p = clamp((now - t0) / 900, 0, 1);
-    e.textContent = num(to * (1 - (1 - p) ** 3));
+    e.textContent = '⬤ +' + num(to * (1 - (1 - p) ** 3));
     if (p < 1) requestAnimationFrame(step);
   };
   step(t0);

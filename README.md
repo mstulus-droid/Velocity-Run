@@ -1,22 +1,18 @@
 # Velocity Run
 
-A night-time courier racer for the browser in real 3D (Three.js). There is a
-donor heart on the passenger seat; Naya, nine, is waiting for it six cities
-away, and it only keeps until dawn. UI in Indonesian and English.
+A night-time street racer for the browser in real 3D (Three.js). Six drivers,
+one finish line, a road full of traffic. UI in Indonesian and English.
 
-What pulls the player along:
-
-- **The heart is the health bar.** A wreck does not end the run, it costs cargo
-  condition; at 0 % the run is over. Medical kits and level gates give some back.
-- **Risk pays.** Near misses build a combo and refill the nitro; ×8 starts
-  OVERDRIVE (six seconds of smashing through traffic). Sitting in a car's
-  slipstream and pulling out late flings you past it. Drifts pay too.
-- **Hunters** come up from behind (watch the mirror), flash, and ram. Leave
-  their line, let them run into traffic, or hit them back with nitro.
-- **Car carriers** with the ramp down: drive up and fly over the traffic.
-- **A route with an end**: twelve levels, 27.9 km, hospital. After a delivery the
-  next night runs the same road harder. A run may start from any city reached.
-- **Between runs**: coins buy workshop parts, three side jobs, ten cars.
+- **One level is one race** (4 to 8 km, about a minute). Finish in the top three
+  and the next level opens. Six cities, two levels each, then round again, faster.
+- **Five rivals** drive through the same traffic, use nitro, make mistakes and
+  spin. Lean on them, or hit them from behind with nitro to take them out.
+- **Money** comes from the finishing place, coins, style and side jobs. It buys
+  ten cars, each with its own recorded engine, and five parts in five steps.
+- **Risk pays**: near misses build a combo and refill the nitro; x8 starts
+  OVERDRIVE. Slipstream, drift, and jumps off car carriers help too. Nitro right
+  on the green light gives a perfect start.
+- A wreck costs time, never the race.
 
 ## Run it
 
@@ -62,12 +58,12 @@ hold up during a run. Profiles live in `src/config.js` (`QUALITY`).
 index.html            HUD, overlays, styles, import map, module entry
 src/
   config.js           scale, camera, traffic kinds, quality profiles
-  levels.js           route, difficulty curve, the six cities (light, weather, plants)
-  cars.js             the garage: unlock level, colour, engine and character of each car
-  save.js             money, workshop parts, side jobs, furthest city (localStorage)
+  levels.js           race length, rivals' pace, prizes, difficulty curve, the six cities (light, weather, plants)
+  cars.js             the garage: price, colour, engine and character of each car
+  save.js             money, cars and parts bought, best times, side jobs (localStorage)
   track.js            procedural track (segments with curve, height, tunnels)
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
-  pursuit.js          the hunters: chase, wind up, ram, get baited
+  rivals.js           the other five: grid, steering through traffic, spins, places
   game.js             rules + state machine
   input.js audio.js   keyboard/touch; sound played from recordings
   sounds.js           where each engine sweep, effect and song sits in assets/
@@ -81,7 +77,7 @@ src/
     vehicles.js       model loader, paint, instanced traffic, lamp glows
     tyres.js items.js smoke and skid marks; coins and pickups
     atmos.js          palette blending between cities, rain/snow/embers
-    gates.js          gantries at level ends and the record; the hospital
+    gates.js          start and finish gantries
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror
 assets/               car models, recordings, music; sources and licences in CREDITS.txt
@@ -99,8 +95,8 @@ ahead of its logical spot so bumpers touch exactly when the crash triggers.
 
 ```bash
 npm run serve                 # in one terminal
-npm run test:e2e              # wreck, game over, workshop, pause, the ending, phone framing
-node tests/e2e/balance.mjs 10 2   # 10 runs by bots of three skill levels, from city 2
+npm run test:e2e              # wreck, takedown, winning, garage, losing, pause, phone framing
+node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
 npm run perf                  # frame time and draw calls per quality setting
 npm run shots                 # writes review screenshots to tests/e2e/shots/
 ```

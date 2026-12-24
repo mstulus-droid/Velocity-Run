@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { ROADW, SEG_R } from '../config.js';
 import { path, ROWS, sample } from './path.js';
 import { placed, concat, tinted, hash, shared, HEAD, FINISH } from './geo.js';
-import { pal, zoneAtRow } from './atmos.js';
+import { pal } from './atmos.js';
 import { WALL } from './road.js';
+import { zoneOf } from '../levels.js';
+import { G } from '../game.js';
 
 const U = ROADW;
 const POST_H = 3600, ARM = 1250;
@@ -72,8 +74,8 @@ function cactus() {
 const FLORA = { palm, pine, tree, cactus };
 
 /* ---------- billboards ---------- */
-const ADS = [['KURIR MALAM', 'antar sebelum fajar', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
-  ['RS FAJAR', 'IGD 24 jam', '#f2f5f7', '#d3122f'], ['DONOR ORGAN', 'satu orang, delapan nyawa', '#0d3b33', '#9dffd6'], ['BAN SAGARA', 'cengkeram di hujan', '#101418', '#7fe9ff']];
+const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
+  ['HOTEL SENJA', 'kamar masih ada', '#f2f5f7', '#d3122f'], ['BENGKEL PAKDE', 'dari baut sampai turbo', '#0d3b33', '#9dffd6'], ['BAN SAGARA', 'cengkeram di hujan', '#101418', '#7fe9ff']];
 function adTexture() {
   const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H * ADS.length;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -183,7 +185,7 @@ export class Props {
     this.lamp.color.copy(pal.lamp).multiplyScalar(4);
     const all = [this.posts, this.heads, this.signs, this.ads, this.tunnel, this.portals, ...Object.values(this.flora)];
     for (const m of all) m.mesh.count = 0;
-    const segs = track.segments, n = segs.length, L = pal.lamp;
+    const segs = track.segments, n = segs.length, L = pal.lamp, zone = zoneOf(G.level);
     for (let i = 0; i < ROWS - 1; i++) {
       const s = segs[path.segIndex[i]];
       if (s.tunnel) {
@@ -195,7 +197,6 @@ export class Props {
         continue;
       }
       if (!s.props.length) continue;
-      const zone = zoneAtRow(i);
       for (const pr of s.props) {
         if (pr.kind === 'post') {
           const p = sample(i, pr.side * (WALL + 0.05), 0, ROADW), yaw = p.heading + (pr.side < 0 ? Math.PI : 0);      // the arm (local +x) reaches over the road

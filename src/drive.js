@@ -28,7 +28,7 @@ export const newDrive = () => ({
 });
 
 /** Advance the car by dt. Leaves one-frame events in `shifted` and `driftEnd`. */
-export function drive(G, dt, { steer, brake, topSpeed, curve, stat }) {
+export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
   const cruise = G.diff.speed;
   const flying = G.air !== null;
   const v0 = G.speed;
@@ -65,6 +65,7 @@ export function drive(G, dt, { steer, brake, topSpeed, curve, stat }) {
   let a = 0;
   if (x < 1) a = g.pull * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
   else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
+  a -= clamp(slope * 0.12, -0.08, 0.08);    // hills: slower up, faster down, and the revs follow
   if (flying) a = -0.05;                    // wheels off the ground: no drive, no brakes
   a *= 1 - G.brakeP;
   if (!flying) a -= G.brakeP * (G.drift ? 0.3 : 1.45);

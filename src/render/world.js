@@ -1,5 +1,5 @@
 // The 3D world: owns every render piece and, once per frame, reads the game
-// state and poses them: road, backdrop, city, props, traffic, the hunter, the
+// state and poses them: road, backdrop, city, props, traffic, the rivals, the
 // player's car, and the cameras.
 
 import * as THREE from 'three';
@@ -22,7 +22,7 @@ import { G, ST, wrapDz } from '../game.js';
 
 // how far up the road the car sits on the title screen: clear of the tagline
 // on wide screens, above the taller dashboard on phones
-const menuRows = (aspect) => (aspect > 1 ? 0.6 : 5);
+const menuRows = (aspect) => (aspect > 2 ? 11 : aspect > 1 ? 3 : 7);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
@@ -108,7 +108,7 @@ export class World {
     this.surge = new Spring(60, 13);      // the camera being left behind and catching up
     this.lastVx = this.lastSlope = 0;
     this.camBack = CAM.back; this.camLat = 0; this.fov = CAM.fov; this.roll = 0; this.rolled = 0;
-    this.inside = 0; this.zone = null; this.envT = 0; this.hunterDip = 0;
+    this.inside = 0; this.zone = null; this.envT = 0;
     this._v = new THREE.Vector3(); this._target = new THREE.Vector3(); this._pos = new THREE.Vector3();
     this.setQuality(quality);
   }
@@ -162,11 +162,11 @@ export class World {
     this.gates.update(G, racing);
     this.poseTraffic(dt, t, racing);
     const pp = this.posePlayer(dt, t, racing);
-    this.poseHunter(dt, t, racing);
+    this.poseRivals(dt, t, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
       car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 },
-      hunt: this.hunterLight, mirror: this.R.reflection, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
+      chaser: this.chaserLight, mirror: this.R.reflection, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
     });
     this.poseCamera(dt, t, racing, pp);
     this.lastState = G.state;
@@ -241,7 +241,7 @@ export class World {
 
   /** Momentum carries on: game.js spins the wreck, here it also hops and throws sparks. */
   crashed(dt, pp, u) {
-    const total = G.cargo > 0 ? 1.15 : 1.9, since = total - Math.max(G.crashT, 0), hop = since / 0.6;
+    const since = G.crashFor - Math.max(G.crashT, 0), hop = since / 0.6;
     this.player.rotation.y = pp.heading + G.wreck.yaw;
     if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
     if (this.wasCrashed || G.state !== ST.CRASH) return;
@@ -302,24 +302,27 @@ export class World {
     }
   }
 
-  poseHunter(dt, t, racing) {
-    const h = racing ? G.hunt : null;
-    this.hunterLight = null; this.mirrorOn = false;
-    if (!h) return;
-    const row = path.playerRow - h.gap / SEGLEN;
-    this.mirrorOn = h.state !== 'down' && h.gap > -600 && G.state !== ST.OVER;
-    if (row < 1 || row > path.x.length - 2) return;
-    const p = sample(row, h.x, ROAD_TOP, ROADW);
-    const beat = h.flash && Math.sin(t * 30) > 0;
-    const o = this.fleet.add('suv', p.x, p.y, p.z, h.state === 'ram' ? -0.03 : 0, p.heading + h.yaw * (h.state === 'down' ? 1 : -1), 0, 0x050506, h.state === 'drop' ? 1 : 0, 0, 0, p.y, this.inTheWay(h, h.gap * 3, h.x, 2650, 0.28, dt));
-    const L = this.glows, w = h.state === 'down' ? 0 : 1;
-    for (const s of [-1, 1]) {
-      if (w) L.on(o, s * 460, 520, 1360, beat ? 900 : 560, 1.2, beat ? 0.2 : 1.1, beat ? 0.12 : 1);
-      L.on(o, s * 460, 520, -1350, 420, 0.5, 0.03, 0.02);
-      if (w) L.on(o, s * 250, 1010, 100, beat === s > 0 ? 1100 : 300, 1.8, 0.06, 0.05);        // red strobes on the roof
+  poseRivals(dt, t, racing) {
+    const F = this.fleet, L = this.glows;
+    this.chaserLight = null; this.mirrorOn = false;
+    if (!racing) return;
+    for (const r of G.rivals) {
+      const row = path.playerRow + r.dz / SEGLEN, kind = F.racer(r.car);
+      if (r.dz < 600 && r.dz > -9000 && G.state !== ST.ARRIVE && G.state !== ST.OVER) this.mirrorOn = true;
+      if (row < 1 || row > ROAD_ROWS - 8) continue;
+      const p = sample(row, r.x, ROAD_TOP, ROADW), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
+      r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
+      const o = F.add(kind, p.x, p.y + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip, p.heading + r.yaw, r.vx * 0.03, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt));
+      const { tail, head } = F.lamps(kind), k = brake ? 1.3 : 0.4;
+      for (const s of [-1, 1]) {
+        L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03);
+        L.on(o, s * head.x, head.y, CAR.length / 2 + 40, 620, 1.1, 1.05, 0.95);
+        if (boost) L.on(o, s * 280, 240, -CAR.length / 2 - 260, 950 * (0.8 + Math.random() * 0.4), 0.2, 0.55, 1.3);
+      }
+      if (r.dz < 0 && (!this.chaserLight || row > this.chaserLight.row)) this.chaserLight = { lat: r.x, row, on: 0.8 };      // its beams on the road beside us
+      if (r.spin && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos + r.dz, r.x, r.v * 0.8, 1);
+      if (G.state === ST.COUNT && G.countT < 0.9 && Math.random() < dt * 25) this.smoke.puff(G.pos + r.dz - 300, r.x + (Math.random() < 0.5 ? 0.2 : -0.2), 0, 0.7);
     }
-    if (w && h.gap > 0) this.hunterLight = { lat: h.x, row, on: beat ? 1.5 : 0.8 };
-    if (!w && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos - h.gap, h.x, h.v * 0.8, 1);
   }
 
   poseCamera(dt, t, racing, pp) {

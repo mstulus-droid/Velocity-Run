@@ -2,7 +2,7 @@ VELOCITY RUN: SOUND, MUSIC AND CAR CREDITS
 
 Everything here is cut from a recording or from a finished piece of music; no
 sound was synthesised for the game. Changes made: engines were trimmed, joined,
-filtered and levelled, the idles evened to one rpm, and the hunter engine lowered
+filtered and levelled, the idles evened to one rpm, and the rival engine lowered
 in pitch. Other sounds were trimmed, faded, filtered and levelled; the loops were
 joined end to start. Mist City and Neon City were shortened to loop, and all
 music was levelled. The makes below only describe what was recorded; no maker or
@@ -50,7 +50,7 @@ v8s    "DynomometerPulls-1700HP-DR0000_0073-cutNamplified.mp3", by Ears68. CC0
      https://freesound.org/s/177184/
 f1     "F1.BR.08.StartPractice.Barrichello.wav", by rfhache. CC BY 4.0
      https://freesound.org/s/101338/
-hunter "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
+rival  "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
      https://freesound.org/s/177184/
      "Race Car Jalopy Muscle Car Dragster Hot Rod Supercharger Big Block Engine Burnout High Performance Automobile Sports Car Vehicle Engine", by fudgealtoid. CC BY 4.0
      https://freesound.org/s/750729/
@@ -191,9 +191,6 @@ wind
 rain
      "Heavy_Rain_Loop.wav", by Rubaoliva. CC0
      https://freesound.org/s/624645/
-heart
-     "Heartbeat.wav", by HerbertBoland. CC BY 4.0
-     https://freesound.org/s/28343/
 
 
 MUSIC (assets/music)

@@ -9,7 +9,7 @@
 // stretched up and down.
 
 import { ENGINES, SFX, LOOPS, MUSIC } from './sounds.js';
-import { clamp } from './config.js';
+import { clamp, UNITS_PER_M } from './config.js';
 
 const files = {};      // name -> promise of the encoded bytes
 const buffers = {};    // name -> decoded AudioBuffer
@@ -18,19 +18,49 @@ const load = (name) => (files[name] ??= fetch(new URL(`../assets/audio/${name}.m
   return r.arrayBuffer();
 }));
 
+const LOUD = 0.62;           // master level, measured to land near -14 LUFS in a race
 const AHEAD = 0.1;           // seconds of slices kept scheduled
 const HANN = Float32Array.from({ length: 33 }, (_, i) => 0.5 - 0.5 * Math.cos((i / 32) * Math.PI * 2));
 const OVERLAP = 6;           // slices sounding at once: fewer and the splices flutter
 const pick = (n) => (Math.random() * n) | 0;
+// Rounds off the peaks of the recording: thicker, and it carries over the wind and the music.
+const SATURATE = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2.2) / Math.tanh(2.2));
+const GEAR_TOPS = [0.24, 0.44, 0.66, 0.88, 1.12, 1.6];      // the rivals change gear where the player does
+
+/**
+ * The recordings swell and fade as the car moves past the microphone, so marks
+ * at nearly the same rpm can differ a lot in level, and hopping between them
+ * would flutter. This gives every mark the gain that brings it to the usual
+ * level of its neighbours in rpm.
+ */
+function levelMarks(marks, buffer) {
+  const d = buffer.getChannelData(0), sr = buffer.sampleRate;
+  const loud = marks.map(([t, rpm]) => {
+    const half = (120 / rpm) * sr, a = Math.max(0, Math.round(t * sr - half)), b = Math.min(d.length, Math.round(t * sr + half));
+    let sum = 0; for (let i = a; i < b; i++) sum += d[i] * d[i];
+    return Math.sqrt(sum / (b - a)) || 1e-4;
+  });
+  return marks.map((m, i) => {
+    const kin = loud.filter((_, k) => Math.abs(marks[k][1] / m[1] - 1) < 0.12).sort((x, y) => x - y);
+    return [m[0], m[1], clamp(kin[kin.length >> 1] / loud[i], 0.4, 2.5)];
+  });
+}
+const levelled = {};       // engine id -> { on, off } with gains
 
 /** Plays one engine recording at whatever rpm it is told. */
 class Engine {
   constructor(ctx, id, to) {
     this.ctx = ctx; this.id = id; this.data = ENGINES[id];
+    this.marks = levelled[id] ??= { on: levelMarks(this.data.on, buffers[id]), off: this.data.off && levelMarks(this.data.off, buffers[id]) };
     this.filter = ctx.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 4000;
     this.gain = ctx.createGain(); this.gain.gain.value = 0;
     this.pan = ctx.createStereoPanner();
-    this.filter.connect(this.gain).connect(this.pan).connect(to);
+    const thick = ctx.createWaveShaper(), low = ctx.createBiquadFilter(), bite = ctx.createBiquadFilter();
+    thick.curve = SATURATE;
+    low.type = 'lowshelf'; low.frequency.value = 160; low.gain.value = 5;             // the thump in the chest
+    bite.type = 'peaking'; bite.frequency.value = 2400; bite.Q.value = 0.8; bite.gain.value = 3;      // the rasp
+    this.filter.connect(thick).connect(low).connect(bite).connect(this.gain).connect(this.pan).connect(to);
+    this.bend = 1;                                       // Doppler
     this.idle = loopOf(ctx, buffers[id], this.data.idleLoop, this.filter);
     this.rpm = this.data.idle; this.load = 0; this.next = 0;
     this.timer = setInterval(() => this.fill(), 25);
@@ -51,7 +81,7 @@ class Engine {
     while (this.next < now + AHEAD) this.slice();
   }
   slice() {
-    const { on, off, idle } = this.data;
+    const { idle } = this.data, { on, off } = this.marks;
     this.heard = (this.heard ?? this.rpm) + (this.rpm - (this.heard ?? this.rpm)) * 0.6;   // no steps between slices
     const rpm = this.heard, cycle = 120 / rpm;                  // two revs: every cylinder fires once
     const hop = Math.max(1, Math.round(0.018 / cycle)) * cycle;
@@ -72,11 +102,11 @@ class Engine {
     let mark = near[pick(near.length)];
     if (mark === this.last) mark = near[(near.indexOf(mark) + 1) % near.length];
     this.last = mark;
-    const [at, was] = mark, rate = rpm / was, len = hop * OVERLAP;
+    const [at, was, even] = mark, rate = (rpm / was) * this.bend, len = hop * OVERLAP;
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
     s.buffer = buffers[this.id]; s.playbackRate.value = rate;
     g.gain.value = 0;
-    g.gain.setValueCurveAtTime(HANN.map((v) => (v * vol * 2) / OVERLAP), this.next, len);
+    g.gain.setValueCurveAtTime(HANN.map((v) => (v * vol * even * 2) / OVERLAP), this.next, len);
     s.connect(g).connect(this.filter);
     let from = at - (len * rate) / 2;                       // centred on the mark, or whole cycles later at the very start
     while (from < 0) from += 120 / was;
@@ -103,17 +133,19 @@ export const Snd = {
   ctx: null, out: null,
   muted: localStorage.getItem('vr_muted') === '1',
   musicOff: localStorage.getItem('vr_music') === '0',
-  car: 'i4', eng: null, hunter: null, beds: null, tune: null, mood: '',
+  car: 'i4', eng: null, others: [], beds: null, tune: null, mood: '',
 
   ensure() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;                                    // no audio on this device
       const c = (this.ctx = new AC());
-      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 1;
+      this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : LOUD;
       this.out = c.createDynamicsCompressor();            // keeps a crash on top of a full-throttle engine from clipping
       this.out.threshold.value = -12; this.out.ratio.value = 5;
-      this.out.connect(this.master).connect(c.destination);
+      const top = (this.top = c.createDynamicsCompressor());           // and nothing gets past full scale
+      top.threshold.value = -5; top.knee.value = 0; top.ratio.value = 20; top.attack.value = 0.001; top.release.value = 0.08;
+      this.out.connect(this.master).connect(top).connect(c.destination);
       // the way a tunnel answers: an impulse response, mixed in only inside one
       this.room = c.createGain(); this.room.gain.value = 0;
       const echo = c.createConvolver(), ir = c.createBuffer(2, c.sampleRate * 1.6, c.sampleRate);
@@ -137,11 +169,11 @@ export const Snd = {
   setMuted(on) {
     this.muted = on;
     localStorage.setItem('vr_muted', on ? '1' : '0');
-    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.03);
+    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : LOUD, this.ctx.currentTime, 0.03);
   },
 
   /* ---------- music ---------- */
-  /** mood: 'menu', 'drive', 'tense' (hunted) or 'end' */
+  /** mood: 'menu', 'race', 'chase' (every other level) or 'end' */
   music(mood) {
     this.mood = mood;
     if (!this.ctx) return;
@@ -185,7 +217,7 @@ export const Snd = {
     this.car = id;
     load(id); this.decode(id);
   },
-  async startEngine() {
+  async startEngine(rivalCar) {
     if (!this.ctx) return;
     this.stopEngine();
     const run = (this.run = {}), id = this.car;
@@ -193,8 +225,12 @@ export const Snd = {
     if (this.run !== run) return;                       // stopped or restarted while decoding
     this.eng = new Engine(this.ctx, id, this.bus);
     this.beds = {};
-    for (const k of ['squeal', 'gravel', 'wind', 'rain', 'heart']) this.beds[k] = loopOf(this.ctx, buffers.loops, LOOPS[k], k === 'heart' ? this.out : this.bus);
-    this.decode('hunter');
+    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers.loops, LOOPS[k], this.bus);
+    if (!rivalCar) return;
+    // two of the others can be heard at a time, each with an engine of its own
+    const ids = ['rival', rivalCar];
+    await Promise.all(ids.map((k) => this.decode(k)));
+    if (this.run === run) this.others = ids.map((k) => new Engine(this.ctx, k, this.bus));
   },
   bed(name, vol, rate) {
     if (!this.beds) return;
@@ -215,28 +251,27 @@ export const Snd = {
   },
   setRain(k) { this.bed('rain', k * 0.35); },
   setRoom(inside) { if (this.ctx) this.room.gain.setTargetAtTime(inside ? 0.16 : 0, this.ctx.currentTime, inside ? 0.12 : 0.3); },
-  /** The heart is heard when it is in danger. */
-  setHeart(cargo) { this.bed('heart', clamp((45 - cargo) / 40, 0, 1) * 0.9, 1 + clamp((45 - cargo) / 90, 0, 0.5)); },
 
-  /* ---------- hunter ---------- */
-  setHunt(h) {
-    if (!h) { this.hunter?.stop(); this.hunter = null; return; }
-    if (!this.hunter) {
-      if (!buffers.hunter || !this.eng) return;
-      this.hunter = new Engine(this.ctx, 'hunter', this.bus);
-    }
-    const near = clamp(1 - Math.abs(h.gap) / 8000, 0, 1);
-    this.hunter.pan.pan.value = clamp(h.x * 0.8, -1, 1);
-    this.hunter.set(h.state === 'ram' ? 1 : 0.35 + 0.45 * near, 1, near ** 1.5 * 0.85, 700 + 6000 * near);
+  /* ---------- the other cars ---------- */
+  /** The nearest rival of each voice: louder as it closes in, left or right, and its pitch drops as it goes by. */
+  setRivals(G, t) {
+    this.others.forEach((eng, i) => {
+      const r = G.rivals.filter((o) => o.voice === i).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];
+      const near = r ? clamp(1 - Math.abs(r.dz) / 9000, 0, 1) : 0;
+      if (near <= 0) { eng.set(0, 0, 0, 800); return; }
+      const rel = r.v / G.diff.speed, waiting = r.v < 200;
+      const rpm = waiting ? 0.3 + 0.35 * Math.abs(Math.sin(t * (4 + i) + i * 2)) : clamp(rel / GEAR_TOPS.find((g) => g > rel || g === 1.6), 0.25, 1);
+      const away = ((r.v - G.speed) / UNITS_PER_M) * clamp(r.dz / 600, -1, 1);      // metres per second it is leaving at
+      eng.bend = clamp(340 / (340 + away), 0.85, 1.18);
+      eng.pan.pan.setTargetAtTime(clamp((r.x - G.playerX) * 0.9, -0.9, 0.9), this.ctx.currentTime, 0.05);
+      eng.set(rpm, r.braking || r.spin ? 0.1 : 1, near ** 1.6 * (waiting ? 0.3 : 0.75), 900 + 9000 * near);
+    });
   },
-  huntStart() { this.play('horn0', 0.35, 0.8); this.music('tense'); },
-  huntWind() { this.play('horn1', 0.75, 0.85); },
-  huntEnd() { this.setHunt(null); this.music('drive'); },
 
   stopEngine() {
     this.run = null;
-    this.setHunt(null);
-    this.eng?.stop(); this.eng = null;
+    for (const e of [this.eng, ...this.others]) e?.stop();
+    this.eng = null; this.others = [];
     if (!this.beds) return;
     const t = this.ctx.currentTime;
     for (const b of Object.values(this.beds)) { b.gain.gain.cancelScheduledValues(t); b.gain.gain.setTargetAtTime(0, t, 0.08); b.src.stop(t + 0.6); }
@@ -246,7 +281,6 @@ export const Snd = {
   quiet(on) {
     if (!this.ctx) return;
     this.bus.gain.setTargetAtTime(on ? 0 : 1, this.ctx.currentTime, 0.05);
-    this.bed('heart', 0);
   },
   /** Blip the throttle once: how the chosen car sounds, on the title screen. */
   async rev() {
@@ -265,9 +299,11 @@ export const Snd = {
 
   /* ---------- events ---------- */
   coin() { this.take('coin', 0.4); },
-  shift(hard) { this.take('shift', 0.4); if (hard) this.take('pop', 0.3); },
+  shift(hard, boost) { this.take('shift', 0.4); if (hard) this.take('pop', boost ? 0.65 : 0.45); },
+  /** Unburnt fuel going off in the exhaust. */
+  overrun() { for (let i = 0, at = 0.05; i < 2 + pick(3); i++, at += 0.06 + Math.random() * 0.13) this.play('pop' + pick(4), 0.25 + Math.random() * 0.3, 0.85 + Math.random() * 0.4, 0, at); },
+  overtake(lead) { this.take('pass', 0.45); this.play('pickup', lead ? 0.5 : 0.25); if (lead) this.play('cheer', 0.3); },
   scrape(side = 0) { this.take('scrape', 0.6, side * 0.6); this.take('hit', 0.45, side * 0.5); },
-  hit() { this.take('hit', 0.9, 0, 0.9); this.take('scrape', 0.4); },
   warn() { this.play('horn0', 0.6); },
   pass(kind, side, tight) {
     const big = kind === 'truck' || kind === 'bus' || kind === 'ramp';
@@ -276,20 +312,15 @@ export const Snd = {
   },
   combo(n) { if (n > 1) this.play('tick', 0.25 + 0.05 * n, 0.9 + n * 0.05); },
   sling() { this.take('pass', 0.5, 0, 1.25); },
-  levelUp() { this.play('cheer', 0.45); this.play('airhorn', 0.25); },
+  finish(podium) { this.take('pass', 0.6); if (podium) { this.play('cheer', 0.7); this.play('airhorn', 0.35); } },
   fever() { this.play('nitro', 0.6, 0.8); this.take('pop', 0.7); },
   smash() { this.take('crash', 0.7, 0, 1.1); this.play('glass', 0.4); },
   nitroGo() { this.play('nitro', 0.45); this.take('pop', 0.4); },
   shield() { this.play('pickup', 0.5); },
-  care() { this.play('wrench', 0.5); this.play('pickup', 0.4); },
   jump() { this.take('land', 0.4, 0, 1.3); },
   land() { this.take('land', 0.9); },
   crash() { this.take('crash', 1); this.play('glass', 0.55); },
-  /** The heart stops, the engine dies, and only the open radio line is left. */
-  lost() { this.play('radio', 0.5, 0.9, 0, 0.9); this.play('radio', 0.35, 0.8, 0, 1.4); },
-  radio() { this.play('radio', 0.3); },
-  cash() { this.play('cash', 0.5); },
+  cash(part) { this.play('cash', 0.5); if (part) this.play('wrench', 0.6, 1, 0, 0.25); },
   count() { this.play('tick', 0.7); },
   go() { this.play('airhorn', 0.45); },
-  best() { this.play('cheer', 0.6); },
 };

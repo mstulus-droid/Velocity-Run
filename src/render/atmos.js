@@ -26,12 +26,6 @@ export function glidePalette(zone, dt, snap) {
   for (const k of SIDES) pal[k] += ((zone.side === k ? 1 : 0) - pal[k]) * f;
 }
 
-/** The city a row of the road lies in: past the next gate it is already the next one. */
-export function zoneAtRow(i) {
-  const m = G.distM + ((i - path.playerRow) * SEGLEN) / UNITS_PER_M;
-  return zoneOf(m > G.levelEnd ? G.level + 1 : m < G.levelStart ? Math.max(1, G.level - 1) : G.level);
-}
-
 /* ---------- streaks: a box of short lines that wraps around the camera ---------- */
 class Streaks {
   constructor(scene, n, box, hole = 0) {

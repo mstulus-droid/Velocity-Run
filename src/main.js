@@ -7,9 +7,9 @@ import { $, t, applyLang, setLang } from './i18n.js';
 import { initInput, input } from './input.js';
 import * as FX from './fx.js';
 import * as UI from './ui.js';
-import { buyPart, statsOf, save } from './save.js';
+import { buyPart, buyCar, statsOf, save } from './save.js';
 import { CARS } from './cars.js';
-import { G, ST, update, newGame, toMenu, setCar, setFrom, pauseGame, resumeGame } from './game.js';
+import { G, ST, update, newGame, toMenu, setCar, setLevel, pauseGame, resumeGame } from './game.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 
@@ -51,15 +51,18 @@ initInput({
   onToggleMute: toggleMute,
 });
 
-for (const id of ['btnPlay', 'btnRetry', 'btnNext']) $(id).onclick = start;
-for (const id of ['btnMenu', 'btnQuit', 'btnEndMenu']) $(id).onclick = toMenu;
+for (const id of ['btnPlay', 'btnRetry']) $(id).onclick = start;
+$('btnNext').onclick = () => { setLevel(G.level + 1); start(); };
+for (const id of ['btnMenu', 'btnQuit']) $(id).onclick = toMenu;
+$('btnPrev').onclick = () => setLevel(G.level - 1);
+$('btnUp').onclick = () => setLevel(G.level + 1);
 $('btnResume').onclick = resumeGame;
 $('btnPause').onclick = pauseGame;
 $('btnMute').onclick = toggleMute;
 $('credits').href = new URL('../assets/CREDITS.txt', import.meta.url);      // asked for by the CC BY recordings and models
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
-/* ---------- workshop ---------- */
+/* ---------- garage ---------- */
 function openShop() {
   if (G.state !== ST.MENU) toMenu();
   Snd.ensure();
@@ -71,9 +74,9 @@ $('btnShop').onclick = $('btnOverShop').onclick = openShop;
 $('btnShopClose').onclick = closeShop;
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
-  onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(); UI.showCars(G); } },
+  onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(true); UI.showCars(G); } },
 });
-UI.onPickCity(setFrom);
+$('btnBuyCar').onclick = () => { if (buyCar(CARS[G.car])) { Snd.cash(); setCar(G.car); Snd.rev(); } };
 
 /* ---------- language, music, graphics ---------- */
 const quality = { tinggi: 'gfxHigh', sedang: 'gfxMid', rendah: 'gfxLow' };
@@ -137,4 +140,4 @@ toMenu();
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, toMenu, update, input, world, renderer: R, track, save, Snd };
+window.__vr = { G, ST, newGame, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };

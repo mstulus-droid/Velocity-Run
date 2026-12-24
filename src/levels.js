@@ -1,29 +1,31 @@
-// Level ladder: how long each level is, how hard it gets, and how it looks.
+// Level ladder: one level is one race. How long it is, how good the others are,
+// what it pays, how hard the road gets, and which city it runs through.
 //
-// The route is twelve levels long, two per city, and ends at the hospital.
-// Difficulty follows one slow saturating curve (`k`) over the level number;
-// within a level the traffic thickens towards the end and thins out again after
-// the gate. After a delivery the next shift runs the same route harder.
+// Difficulty follows one slow saturating curve (`k`) over the level number, and
+// traffic thickens towards the finish. There is no last level: after the sixth
+// city the tour starts again, faster.
 
 import { clamp } from './config.js';
 
-export const LAST_LEVEL = 12;
-const SHIFT_STEP = 6;       // a new shift starts this many levels up the curve
+export const RIVALS = 5;
+export const PODIUM = 3;    // finish at least here to move up a level
 
-/** Length of level L (1-based) in metres. */
-export const levelLen = (L) => Math.min(1500 + 150 * (L - 1), 3600);
-/** Metres from the start of the route to the start of level L. */
-export const levelStart = (L) => { let m = 0; for (let i = 1; i < L; i++) m += levelLen(i); return m; };
-export const ROUTE_LEN = levelStart(LAST_LEVEL + 1);
+/** Length of race L (1-based) in metres. */
+export const raceLen = (L) => Math.min(4000 + 250 * (L - 1), 8000);
+/** Cruising speed of rival i (0 = the fastest) as a share of the road's. */
+export const rivalPace = (L, i) => 1.06 + 0.3 * (1 - Math.exp(-(L - 1) / 9)) + 0.009 * Math.min(L - 1, 40) - 0.025 * i;
+const SHARE = [1, 0.6, 0.4, 0.15, 0.1, 0.05];
+/** Prize money for finishing race L in place 1..6. */
+export const prize = (L, place) => Math.round(((200 + 100 * L) * SHARE[place - 1]) / 5) * 5;
 
-/** Every tuning number the rules need, for level `level` with progress p (0..1) on a given shift. */
-export function difficulty(level, p, shift = 1) {
-  const x = level - 1 + p + (shift - 1) * SHIFT_STEP;
+/** Every tuning number the rules need, for level `level` with progress p (0..1). */
+export function difficulty(level, p) {
+  const x = level - 1 + p;
   const L = Math.floor(x) + 1;
   const k = 1 - Math.exp(-x / 14);
   return {
     speed: 7500 + 5300 * k,                                   // game units/s, before nitro
-    cars: Math.round((9 + 21 * k) * (0.82 + 0.3 * p)),
+    cars: Math.round((9 + 11 * k) * (0.82 + 0.3 * p)),
     truck: L < 3 ? 0.05 : clamp(0.12 + 0.012 * x, 0, 0.27),
     laneChange: L < 2 ? 0.12 : clamp(0.32 + 0.03 * x, 0, 0.75),
     signalT: Math.max(1.15 - 0.04 * x, 0.55),                 // seconds of blinker before moving
@@ -34,14 +36,11 @@ export function difficulty(level, p, shift = 1) {
     slack: Math.max(0.85 - 0.035 * x, 0.36),                  // seconds a gap must stay open
     pull: 0.22 + 0.1 * k,                                     // how hard bends push outwards
     rampEvery: L < 2 ? 0 : 17,                                // seconds between car carriers
-    huntAt: L < 2 ? [] : L < 7 ? [0.3] : [0.15, 0.62],        // level progress at which hunters turn up
-    huntSpeed: 1.2 + 0.06 * k,                                // share of cruising speed
-    huntWind: 1.05 - 0.45 * k,                                // seconds of warning before they ram
   };
 }
 
-/** Which line the level banner shows (keys live in i18n.js). */
-export const LEVEL_NOTE = { 2: 'lvSignal', 3: 'lvTruck', 4: 'lvConvoy', 6: 'lvOncoming', 8: 'lvReckless', 10: 'lvAnyLane' };
+/** Which line the banner at the start shows (keys live in i18n.js). */
+export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvConvoy', 6: 'lvOncoming', 8: 'lvReckless', 10: 'lvAnyLane' };
 
 /* ---------- the six cities, two levels each ----------
    city: how built up; flora: what grows by the road; side: what lies beyond it;
@@ -79,5 +78,5 @@ export const ZONES = [
     edge: 0xfff0d0, lamp: 0xffe2b8, ground: 0x2c2c30, asphalt: 0x3a3a40,
     far: 0x6a6484, near: 0x3a3a50, hemi: 0xe8c8c0, win: 0xffe0b0 },
 ];
-export const zoneIndex = (L) => Math.floor((Math.min(L, LAST_LEVEL) - 1) / 2);
+export const zoneIndex = (L) => Math.floor((L - 1) / 2) % ZONES.length;
 export const zoneOf = (L) => ZONES[zoneIndex(L)];

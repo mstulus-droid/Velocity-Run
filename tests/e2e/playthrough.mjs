@@ -1,7 +1,6 @@
-// Smoke playthrough: boot, race for a while with random steering, survive one
-// wreck, lose the cargo in a second one, check the game-over card, buy a part,
-// retry, pause/resume, drive through the last gate to the ending, and a
-// portrait (phone) framing shot. Fails on any page error.
+// Smoke playthrough: boot, race for a while with random steering, survive a
+// wreck, knock a rival out, win and move up a level, buy a car and a part, lose
+// a race, pause/resume, and a portrait (phone) framing shot. Fails on any page error.
 // Usage: node tests/e2e/playthrough.mjs   (server on BASE_URL)
 
 import { chromium } from 'playwright';
@@ -48,47 +47,67 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
 
   // force a wreck by parking a car right on the player's nose (both stopped,
   // so a slow headless frame can't step straight through the crash window)
-  const ram = async (cargo) => {
+  const ram = async () => {
     await page.waitForFunction(() => window.__vr.G.state === 2, null, { timeout: 15000 });
-    await page.evaluate((cargo) => {
+    await page.evaluate(() => {
       const { G } = window.__vr;
-      G.shield = false; G.speed = 0; G.graceT = 0; G.fever = 0; G.air = null; G.hunt = null; G.cargo = cargo;
+      G.shield = false; G.speed = 0; G.graceT = 0; G.fever = 0; G.air = null;
       const c = G.cars[0];
       Object.assign(c, { kind: 'sedan', z: G.pos + 60, x: G.playerX, tx: G.playerX, speed: 0, passed: false, along: false, wreck: null, fly: null });
-    }, cargo);
+    });
     await page.waitForFunction(() => window.__vr.G.state === 3, null, { timeout: 3000 }).catch(() => fail('no wreck after a collision'));
   };
-  await ram(100);
+  await ram();
   await page.screenshot({ path: join(SHOTS, '07-crash.png') });
   await page.waitForFunction(() => window.__vr.G.state === 2, null, { timeout: 15000 }).catch(() => fail('did not drive on after a wreck'));
-  const cargo = await page.evaluate(() => window.__vr.G.cargo);
-  if (!(cargo > 40 && cargo < 100)) fail('one wreck should cost some cargo, left: ' + cargo);
-  await ram(5);
-  // the crash timer runs on clamped game time, which is slower than
-  // wall time on a software-rendered headless browser — poll instead of sleeping
-  await page.waitForFunction(() => window.__vr.G.state === 4, null, { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(300);
-  const over = await page.evaluate(() => ({
-    s: window.__vr.G.state,
-    on: document.getElementById('overOv').classList.contains('on'),
-    score: document.getElementById('finalScore').textContent,
-    dist: document.getElementById('finalDist').textContent,
-  }));
-  console.log('game over', over);
-  if (over.s !== 4 || !over.on) fail('game over overlay not shown');
-  await page.screenshot({ path: join(SHOTS, '08-gameover.png') });
 
-  // the workshop sells a part
-  await page.evaluate(() => { window.__vr.save.wallet = 100; });
+  // nitro into the back of a rival knocks it out
+  await page.evaluate(() => {
+    const { G } = window.__vr;
+    G.cars = []; G.nitro = 100; G.graceT = 0; G.speed = 9000; G.playerX = 0; G.vx = 0;
+    Object.assign(G.rivals[0], { dist: G.distM * 110 + 1100, x: 0, vx: 0, v: 5000, spin: null, beside: false });
+  });
+  await page.keyboard.down('Shift');
+  await page.waitForFunction(() => window.__vr.G.stat.down === 1, null, { timeout: 4000 }).catch(() => fail('no takedown with nitro'));
+  await page.keyboard.up('Shift');
+
+  // across the line in front, or behind everybody
+  const finishAt = async (first) => {
+    await page.waitForFunction(() => window.__vr.G.state === 2, null, { timeout: 15000 });
+    await page.evaluate((first) => {
+      const { G } = window.__vr;
+      G.cars = []; G.graceT = 9; G.distM = G.raceLen - 60;
+      G.rivals.forEach((r, i) => { r.dist = (G.raceLen + (first ? -400 : 50) - i * 20) * 110; });
+    }, first);
+    await page.waitForFunction(() => document.getElementById('overOv').classList.contains('on'), null, { timeout: 20000 }).catch(() => fail('no result card'));
+    return page.evaluate(() => ({ place: window.__vr.G.place, best: window.__vr.G.bestLevel, wallet: window.__vr.save.wallet, rows: document.querySelectorAll('#resTable li').length, next: document.getElementById('btnNext').offsetParent !== null }));
+  };
+  const won = await finishAt(true);
+  console.log('won', won);
+  if (won.place !== 1 || won.best !== 2 || won.wallet < 300 || won.rows !== 6 || !won.next) fail('winning was not banked');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, '08-result.png') });
+
+  // the garage sells a car and a part, and only what the money covers
+  await page.evaluate(() => { window.__vr.save.wallet = 570; });
   await page.click('#btnOverShop');
+  await page.click('#cars button:nth-child(3)');
+  if (!(await page.evaluate(() => document.getElementById('btnBuyCar').disabled))) fail('a car too dear can be bought');
+  await page.click('#cars button:nth-child(2)');
+  await page.click('#btnBuyCar');
   await page.click('#parts [data-part=engine] button');
-  const shop = await page.evaluate(() => ({ wallet: window.__vr.save.wallet, engine: window.__vr.save.parts.engine }));
-  if (shop.wallet !== 40 || shop.engine !== 1) fail('buying a part went wrong: ' + JSON.stringify(shop));
+  const shop = await page.evaluate(() => ({ wallet: window.__vr.save.wallet, engine: window.__vr.save.parts.engine, cars: window.__vr.save.cars.join() }));
+  if (shop.wallet !== 10 || shop.engine !== 1 || shop.cars !== 'i4,v6') fail('buying went wrong: ' + JSON.stringify(shop));
+  await page.click('#cars button:nth-child(10)');                       // just looking
   await page.click('#btnShopClose');
+  if ((await page.evaluate(() => window.__vr.G.car)) !== 1) fail('left the garage in a car that is not paid for');
+
+  // last place pays little and does not open the next level
   await page.click('#btnPlay');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
-  await ram(5);
-  await page.waitForFunction(() => window.__vr.G.state === 4, null, { timeout: 15000 });
+  const lost = await finishAt(false);
+  console.log('lost', lost);
+  if (lost.place !== 6 || lost.best !== 2 || lost.next) fail('losing should not move up a level');
 
   // retry, then pause/resume
   await page.click('#btnRetry');
@@ -109,15 +128,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   console.log('quality label', await page.evaluate(() => document.getElementById('btnQuality').textContent));
   await page.evaluate(() => localStorage.removeItem('vr_quality'));
 
-  // through the last gate: the car rolls out at the hospital and the ending shows
-  await page.click('#btnResume');
-  await page.evaluate(() => { const { G } = window.__vr; G.countT = 0.01; G.level = 12; G.levelEnd = 27900; G.distM = 27880; G.levelStart = 25000; G.graceT = 9; });
-  await page.waitForFunction(() => document.getElementById('endOv').classList.contains('on'), null, { timeout: 40000 }).catch(() => fail('no ending after the last gate'));
-  const end = await page.evaluate(() => ({ delivered: window.__vr.save.delivered, best: window.__vr.G.bestLevel }));
-  if (end.delivered !== 1 || end.best !== 13) fail('delivery not banked: ' + JSON.stringify(end));
-  await page.screenshot({ path: join(SHOTS, '11-ending.png') });
-  await page.click('#btnNext'); await page.waitForTimeout(100);
-  if ((await page.evaluate(() => window.__vr.G.shift)) !== 2) fail('the second night did not start');
+  await page.waitForTimeout(200);
   await page.close();
 }
 

@@ -1,4 +1,4 @@
-// Coins and the three pickups: nitro bottle, shield, medical kit. Small pools
+// Coins and the two pickups: nitro bottle and shield. Small pools
 // of spinning meshes, handed out each frame to whatever is on the road.
 
 import * as THREE from 'three';
@@ -12,7 +12,6 @@ const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;
 const COIN_R = 300;
 
 const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75, envMapIntensity: 1.5 });
-const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05, emissive: 0xffffff, emissiveIntensity: 0.12 });
 const lit = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 const mesh = (parts, mat) => new THREE.Mesh(concat(parts), mat);
 
@@ -27,12 +26,6 @@ function bottle() {
   ], metal), new THREE.Mesh(new THREE.CylinderGeometry(174, 174, 150, 24, 1, true), lit(0x37d8ff, 2.2)));
   return g;
 }
-function kit() {
-  const g = new THREE.Group(), W = 0xf4f4f2, R = 0xd3122f;
-  const cross = [-1, 1].flatMap((s) => [tinted(placed(new THREE.BoxGeometry(300, 96, 12), 0, 0, s * 156), R), tinted(placed(new THREE.BoxGeometry(96, 300, 12), 0, 0, s * 156), R)]);
-  g.add(mesh([tinted(new THREE.BoxGeometry(620, 460, 300), W), tinted(placed(new THREE.BoxGeometry(626, 26, 306), 0, 60, 0), 0x9aa0a6), tinted(placed(new THREE.TorusGeometry(110, 24, 8, 16, Math.PI), 0, 230, 0), 0x33363b), ...cross], matte));
-  return g;
-}
 function shield() {
   const s = new THREE.Shape(); s.moveTo(0, 360); s.quadraticCurveTo(170, 270, 300, 270); s.quadraticCurveTo(310, -130, 0, -360); s.quadraticCurveTo(-310, -130, -300, 270); s.quadraticCurveTo(-170, 270, 0, 360);
   const g = new THREE.Group(), body = new THREE.ExtrudeGeometry(s, { depth: 60, bevelEnabled: true, bevelSize: 22, bevelThickness: 22, bevelSegments: 2 });
@@ -42,7 +35,7 @@ function shield() {
   g.add(inner, back);
   return g;
 }
-const LOOK = { nitro: [bottle, [0.2, 0.8, 1]], shield: [shield, [0.15, 1, 0.65]], care: [kit, [1, 0.35, 0.4]] };
+const LOOK = { nitro: [bottle, [0.2, 0.8, 1]], shield: [shield, [0.15, 1, 0.65]] };
 
 export class Items {
   constructor(scene) {

@@ -1,32 +1,32 @@
 # Velocity Run
 
-Balapan kurir malam dalam 3D sungguhan (Three.js). Alasannya: di kursi sebelah ada jantung donor untuk Naya (9 tahun), enam kota lagi ke RS Fajar, sebelum fajar. Suara di radio: Dara dari pusat kurir. Bagian dari Rhadzor Arcade. README.md berisi kontrol dan peta berkas yang lebih rinci.
+Balapan jalanan malam dalam 3D sungguhan (Three.js): lawan 5 pembalap sampai garis finis, naik level, beli mobil dan suku cadang. **Murni balapan, tanpa cerita** (keputusan pemilik 24 Des 2026: "jangan jantung, ini murni balapan aja"). Bagian dari Rhadzor Arcade. README.md berisi kontrol dan peta berkas yang lebih rinci.
 
 ## Stack
 - `index.html` (HUD, overlay, CSS, import map) + modul ES di `src/` + Three.js 0.170 yang divendor di `vendor/`.
 - Dua cara jalan dengan kode yang sama: statis (import map memetakan `three` ke `vendor/three.module.js`) atau Vite (`npm run dev`, `npm run build` ke `dist/`).
 - Font Google: Outfit + JetBrains Mono (HUD, kartu akhir), Orbitron (judul, dasbor, tombol), Exo 2 miring (kalimat layar judul).
-- Bahasa di `src/i18n.js` (`I18N`, `data-key`), pilihan di localStorage `rhadzor-lang`. Simpanan: `vr_best` (jarak), `vr_bestscore`, `vr_bestlevel`, `vr_car`, `vr_muted`, `vr_music`, `vr_quality`, dan `vr_save` (uang, suku cadang, kota terjauh, pekerjaan, tip; lihat `src/save.js`).
+- Bahasa di `src/i18n.js` (`I18N`, `data-key`), pilihan di localStorage `rhadzor-lang`. Simpanan: `vr_bestlevel` (level tertinggi yang terbuka), `vr_car`, `vr_muted`, `vr_music`, `vr_quality`, dan `vr_save` (uang, mobil yang dibeli, suku cadang, waktu terbaik, pekerjaan; lihat `src/save.js`).
 
 ## Cara jalan & deploy
 - Lokal: **wajib lewat server** (modul ES tidak jalan dari `file://`): `python -m http.server 8950` atau `npm run serve`, buka `http://localhost:8950/`.
 - Deploy: repo `mstulus-droid/Velocity-Run`, Cloudflare Pages git-connected ke velocity-run.rhadzor.id. **Cloudflare menyajikan folder repo apa adanya, bukan `dist/`** (commit 65ea183), jadi `index.html`, `src/`, `vendor/`, dan `og.jpg` di akar harus tetap utuh dan konsisten.
-- Uji: `npm run test:e2e` (butuh Chrome, server di 8950) memakai hook `window.__vr` (`G`, `ST`, `newGame`, `world`, `renderer`, `track`).
+- Uji: `npm run test:e2e` (butuh Chrome, server di 8950) memakai hook `window.__vr` (`G`, `ST`, `newGame`, `world`, `renderer`, `track`, `save`, `cars`).
 
 ## Struktur
 - `src/main.js` boot, loop, pemilihan kualitas (turun otomatis kalau < ~38 fps).
-- `src/game.js` aturan dan mesin keadaan `ST = MENU 0, COUNT 1, PLAY 2, CRASH 3, OVER 4, PAUSE 5, ARRIVE 6`. **Tabrakan tidak mengakhiri permainan**: `hurt()` mengurangi `G.cargo` (kondisi jantung, 0 = kalah), lalu mobil jalan lagi. Level 12 berakhir di rumah sakit (`arrive` lalu `deliver`), dan `G.shift` (malam ke-) naik.
-- `src/pursuit.js` pemburu: `chase → wind → ram → front → drop`, atau `down`. `gap` positif berarti di belakang pemain. Saat mengejar ia mengerem demi trafik; baru saat menyerang ia bisa masuk jebakan.
+- `src/game.js` aturan dan mesin keadaan `ST = MENU 0, COUNT 1, PLAY 2, CRASH 3, OVER 4, PAUSE 5, ARRIVE 6`. Satu level = satu balapan. `finish()` di garis finis, `result()` menghitung uang; finis `PODIUM` (3) besar membuka level berikutnya. **Tabrakan tidak mengakhiri balapan**, cuma makan waktu.
+- `src/rivals.js` lima lawan. `dist` dihitung dari tempat start pemain, jadi bisa dibandingkan langsung dengan `G.distM`. Lawan yang terlalu jauh di depan sedikit melambat, yang tertinggal ngebut (`band`), supaya balapannya rapat. Ditabrak dari belakang pakai nitro atau dijepit ke pembatas = `takedown`.
 - `src/drive.js` fisika mobil pemain (gigi, rem, cengkeraman, drift); `world.js` hanya memvisualkannya lewat pegas suspensi. Tersenggol saat sudah sejajar = `sideswipe` (kehilangan laju dan kombo), menabrak dari belakang = `crash`.
-- `src/levels.js` semua angka kesulitan (`difficulty(level, progres, malam)`), 12 level sepanjang 27,9 km, 6 kota (ganti tiap 2 level). Sesudah mengubahnya jalankan `node tests/e2e/balance.mjs 10 <kota 0-5>` (bot tiga tingkat): "road closed" harus 0, dan pemburu harus sempat menyerang ("attacked" > 0).
-- `src/cars.js` garasi: 10 mobil, level pembukanya, warna, watak. `id` = nama rekaman mesinnya; modelnya `assets/cars/<model ?? id>.bin`. Tiga mobil memakai bodi `concept` dengan kit berbeda (`KITS` di `vehicles.js`). Trafik: `assets/cars/t-*.bin`, jenisnya `KINDS` di `config.js`.
-- `src/audio.js` memutar rekaman, **tanpa suara sintetis** (permintaan pemilik 23 Des 2026: "suaranya jelek, khas buatan claude"; 24 Des diulang: "ganti yang real"). Mesin = satu rekaman tarikan gas utuh, disusun ulang dari irisan pendek di sekitar tanda `[detik, rpm]` (`src/sounds.js`), jadi nadanya selalu nada asli.
+- `src/levels.js` semua angka kesulitan: panjang balapan, laju lawan (`rivalPace`), hadiah, kepadatan. 6 kota, ganti tiap 2 level, berputar terus tanpa level terakhir. Sesudah mengubahnya jalankan `node tests/e2e/balance.mjs 10 <level> <mobil 0-9> <suku cadang 0-5>`: "road closed" harus 0, level 1 mobil awal ±80% naik podium untuk bot pemula, dan level 12 tanpa belanja harus susah.
+- `src/cars.js` garasi: 10 mobil, harga, warna, watak. `id` = nama rekaman mesinnya; modelnya `assets/cars/<model ?? id>.bin`. Tiga mobil memakai bodi `concept` dengan kit berbeda (`KITS` di `vehicles.js`). Mobil yang belum dibeli boleh dilihat di garasi, tapi balapan tetap memakai yang sudah dibeli. Trafik: `assets/cars/t-*.bin`, jenisnya `KINDS` di `config.js`; lawan memakai model garasi lewat `Fleet.racer`.
+- `src/audio.js` memutar rekaman, **tanpa suara sintetis** (permintaan pemilik 23 Des 2026: "suaranya jelek, khas buatan claude"; 24 Des diulang: "ganti yang real"). Mesin = satu rekaman tarikan gas utuh, disusun ulang dari irisan pendek di sekitar tanda `[detik, rpm]` (`src/sounds.js`), jadi nadanya selalu nada asli. `levelMarks` menyamakan keras tiap irisan; tanpa itu suara mesin berdenyut. Lawan terdekat ikut terdengar (`setRivals`).
 - `src/input.js` keyboard (panah/WASD, Shift/↑ nitro, ↓ rem, rem + belok = drift, Space/Enter mulai, P jeda, M bisu) dan sentuh (seret kanvas `#fx` untuk belok, `#btnNitro` dan `#btnBrake` ditahan).
 - `src/render/atmos.js` memegang `pal`, palet zona yang sedang tampil; warna dunia dibaca dari situ, bukan dari `COL`.
 - `src/render/*` dunia 3D (gedung, langit, jalan digambar di shader; pantulan jalan basah = render kedua dari bawah jalan, `layers` 1 = tidak ikut dipantulkan); `src/fx.js` kanvas 2D di atasnya untuk percikan, pop, dan hitung mundur.
 
 ## Jebakan
-- Layar hitam sesudah rilis = browser mencampur modul lama dan baru (23 Des 2026: Cloudflare menyuruh browser menyimpan JS 4 jam). Dicegah `_headers`: `no-store` untuk `/src`, `private, no-cache` untuk `/assets`. `no-cache` saja ditimpa Cloudflare jadi 4 jam. Sesudah mengubahnya, cek `curl -I` pada `src/game.js`: tidak boleh `max-age=14400`. `?v=3` di import map dan tag `main.js` melewati salinan lama; modul baru wajib didaftarkan di import map juga, kalau tidak ia dimuat dua kali.
+- Layar hitam sesudah rilis = browser mencampur modul lama dan baru (23 Des 2026: Cloudflare menyuruh browser menyimpan JS 4 jam). Dicegah `_headers`: `no-store` untuk `/src`, `private, no-cache` untuk `/assets`. `no-cache` saja ditimpa Cloudflare jadi 4 jam. Sesudah mengubahnya, cek `curl -I` pada `src/game.js`: tidak boleh `max-age=14400`. `?v=4` di import map dan tag `main.js` melewati salinan lama; modul baru wajib didaftarkan di import map juga, kalau tidak ia dimuat dua kali.
 - Menambah suara atau model: catat pembuat, lisensi, dan tautannya di `assets/CREDITS.txt`. Itu syarat CC BY, dan tautan KREDIT di layar judul membukanya. Nama mobil sengaja karangan; jangan pakai merek asli.
 - Format `.bin` dijelaskan di atas `loadCar` (`vehicles.js`). Grup material bodi: 0 cat, 1 trim, 2 lampu belakang, 3 lampu depan, 4 kaca; `world.js` menukar nomor 2 saat mengerem. Dibuat oleh `tools/pack-cars.py`.
 - `keepRoadOpen()` di `game.js` menjamin selalu ada celah; jangan memunculkan mobil tanpa lewat `placeCar`.
@@ -35,7 +35,7 @@ Balapan kurir malam dalam 3D sungguhan (Three.js). Alasannya: di kursi sebelah a
 - Potret headless butuh WebGL: pakai `periksa-tampilan ... --gpu`. Tanpa GPU, SwiftShader lambat dan hitung mundur 3 detik berjalan dalam waktu game yang melar; uji memendekkannya lewat `window.__vr.G.countT = 0.01`.
 - Saat menu, loop tetap menggerakkan dunia (attract mode), jadi potret menu selalu "berubah" antar frame.
 - Kualitas grafis tersimpan di `vr_quality`; uji yang mengubahnya harus menghapusnya lagi.
-- Layar judul (`#menu`): judul, kalimat cerita, peta rute `#route` (kota yang sudah dicapai bisa dipilih), lalu pekerjaan `#jobs`, `#btnPlay`, dan `#btnShop`. Bengkel = `#shopOv`, tamat = `#endOv`. Kaca buram menu sengaja tipis supaya jalan 3D terlihat.
-- `#mirror` hanya bingkai; isinya digambar WebGL di belakangnya (`renderRear`), jadi posisi CSS-nya menentukan letak gambarnya.
+- Layar judul (`#menu`): judul, pemilih level `#race`, pekerjaan `#jobs`, `#btnPlay`, dan `#btnShop`. Garasi = `#shopOv`, hasil balapan = `#overOv`. Kaca buram menu sengaja tipis supaya jalan 3D terlihat.
+- `#mirror` hanya bingkai (HUD disembunyikan = `mirrorOn` harus mati, kalau tidak spion menutupi seluruh layar); isinya digambar WebGL di belakangnya (`renderRear`), jadi posisi CSS-nya menentukan letak gambarnya.
 - `.overlay:not(.on) *` wajib `pointer-events:none`: tombol overlay yang transparan dulu menangkap ketukan.
-- `.backlink` (z-index 31, di atas overlay) hanya tampil saat `#menu.on`. Di HP mendatar kartu TABRAKAN lebih tinggi dari layar, tombol LAGI/MENU-nya jatuh tepat di bawah tautan itu; di 390 tautan menimpa bilah KM/H.
+- `.backlink` (z-index 31, di atas overlay) hanya tampil saat `#menu.on`. Di HP mendatar kartu hasil dulu lebih tinggi dari layar, tombolnya jatuh tepat di bawah tautan itu; di 390 tautan menimpa bilah KM/H.
