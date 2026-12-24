@@ -78,6 +78,9 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #speedVal{font-size:38px;font-weight:700;line-height:1;text-shadow:0 1px 5px rgba(0,0,0,.8)}
 #speedVal small{font-size:12px;color:rgba(255,255,255,.7)}
 #hGear{min-width:30px;height:34px;border-radius:5px;transform:skewX(-10deg);border:1px solid rgba(255,197,61,.6);background:rgba(20,12,0,.5);font:900 20px/32px 'Orbitron',sans-serif;text-align:center;color:var(--yellow)}
+#bottles{display:flex;gap:4px;width:150px;min-height:8px;margin-top:8px}
+#bottles i{flex:1;height:8px;border-radius:3px;background:linear-gradient(var(--cyan),var(--cyan)) no-repeat 0 0/calc(var(--f,0)*100%) 100% rgba(255,255,255,.18)}
+#bottles i[hidden]{display:none}
 .bar{width:150px;height:8px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#29c4ff,var(--cyan));transform:scaleX(0);transform-origin:0 50%}
 .bar.thin{height:3px;margin-top:3px;background:transparent}
@@ -90,6 +93,10 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 .iconbtn:hover{border-color:var(--neon);color:var(--neon)}
 #btnNitro{position:absolute;bottom:calc(70px + env(safe-area-inset-bottom,0px));right:12px;width:74px;height:74px;border-radius:50%;
   border:2px solid rgba(127,233,255,.5);background:rgba(0,35,45,.5);color:var(--cyan);font-size:12px;font-weight:700;pointer-events:auto;cursor:pointer;touch-action:none;transition:box-shadow .15s,background .15s}
+#btnNitro span,#btnNitro b{display:block}
+#btnNitro b{font-size:17px;line-height:1.1}
+#btnNitro b:empty{display:none}
+#btnNitro.none{opacity:.4;border-style:dashed}
 #btnNitro.ready{box-shadow:0 0 20px rgba(127,233,255,.4)}
 #btnNitro.boost{background:var(--cyan);color:#032028;box-shadow:0 0 34px rgba(127,233,255,.75)}
 /* rem di layar sentuh, di seberang tombol nitro; di papan tik ada panah bawah */
@@ -288,37 +295,37 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 </style>
 <!-- Import map: lets the raw source run on any static host (no build step).
      Under `vite dev` / `vite build`, bare "three" imports resolve from node_modules instead. -->
-<!-- ?v=4 (was 2): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
+<!-- ?v=5 (was 2): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
 <script type="importmap">
   { "imports": {
     "three": "./vendor/three.module.js",
-    "./src/audio.js": "./src/audio.js?v=4",
-    "./src/cars.js": "./src/cars.js?v=4",
-    "./src/config.js": "./src/config.js?v=4",
-    "./src/drive.js": "./src/drive.js?v=4",
-    "./src/fx.js": "./src/fx.js?v=4",
-    "./src/game.js": "./src/game.js?v=4",
-    "./src/i18n.js": "./src/i18n.js?v=4",
-    "./src/input.js": "./src/input.js?v=4",
-    "./src/levels.js": "./src/levels.js?v=4",
-    "./src/render/atmos.js": "./src/render/atmos.js?v=4",
-    "./src/render/city.js": "./src/render/city.js?v=4",
-    "./src/render/gates.js": "./src/render/gates.js?v=4",
-    "./src/render/geo.js": "./src/render/geo.js?v=4",
-    "./src/render/items.js": "./src/render/items.js?v=4",
-    "./src/render/path.js": "./src/render/path.js?v=4",
-    "./src/render/props.js": "./src/render/props.js?v=4",
-    "./src/render/renderer.js": "./src/render/renderer.js?v=4",
-    "./src/render/road.js": "./src/render/road.js?v=4",
-    "./src/render/sky.js": "./src/render/sky.js?v=4",
-    "./src/render/tyres.js": "./src/render/tyres.js?v=4",
-    "./src/render/vehicles.js": "./src/render/vehicles.js?v=4",
-    "./src/render/world.js": "./src/render/world.js?v=4",
-    "./src/rivals.js": "./src/rivals.js?v=4",
-    "./src/save.js": "./src/save.js?v=4",
-    "./src/sounds.js": "./src/sounds.js?v=4",
-    "./src/track.js": "./src/track.js?v=4",
-    "./src/ui.js": "./src/ui.js?v=4"
+    "./src/audio.js": "./src/audio.js?v=5",
+    "./src/cars.js": "./src/cars.js?v=5",
+    "./src/config.js": "./src/config.js?v=5",
+    "./src/drive.js": "./src/drive.js?v=5",
+    "./src/fx.js": "./src/fx.js?v=5",
+    "./src/game.js": "./src/game.js?v=5",
+    "./src/i18n.js": "./src/i18n.js?v=5",
+    "./src/input.js": "./src/input.js?v=5",
+    "./src/levels.js": "./src/levels.js?v=5",
+    "./src/render/atmos.js": "./src/render/atmos.js?v=5",
+    "./src/render/city.js": "./src/render/city.js?v=5",
+    "./src/render/gates.js": "./src/render/gates.js?v=5",
+    "./src/render/geo.js": "./src/render/geo.js?v=5",
+    "./src/render/items.js": "./src/render/items.js?v=5",
+    "./src/render/path.js": "./src/render/path.js?v=5",
+    "./src/render/props.js": "./src/render/props.js?v=5",
+    "./src/render/renderer.js": "./src/render/renderer.js?v=5",
+    "./src/render/road.js": "./src/render/road.js?v=5",
+    "./src/render/sky.js": "./src/render/sky.js?v=5",
+    "./src/render/tyres.js": "./src/render/tyres.js?v=5",
+    "./src/render/vehicles.js": "./src/render/vehicles.js?v=5",
+    "./src/render/world.js": "./src/render/world.js?v=5",
+    "./src/rivals.js": "./src/rivals.js?v=5",
+    "./src/save.js": "./src/save.js?v=5",
+    "./src/sounds.js": "./src/sounds.js?v=5",
+    "./src/track.js": "./src/track.js?v=5",
+    "./src/ui.js": "./src/ui.js?v=5"
   } }
 </script>
 <!-- Pratinjau tautan (WhatsApp, LinkedIn, X) -->
@@ -352,10 +359,10 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div id="touchHint">◄ <span data-key="steer2">HP: GESER</span> ►</div>
   <div id="speedWrap">
     <div id="speedRow"><b id="hGear">1</b><span id="speedVal">0<small> KM/H</small></span></div>
-    <div class="bar"><i id="nitroFill"></i></div>
+    <div id="bottles"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="bar thin"><i id="draftFill"></i></div>
   </div>
-  <button id="btnNitro">NITRO</button>
+  <button id="btnNitro"><span>NITRO</span><b></b></button>
   <button id="btnBrake" data-key="brake">REM</button>
   <div class="hudbtns">
     <button class="iconbtn" id="btnMute" title="Mute">♪</button>
@@ -451,6 +458,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 
 <div class="backlink"><a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
-<script type="module" src="./src/main.js?v=4"></script>
+<script type="module" src="./src/main.js?v=5"></script>
 </body>
 </html>

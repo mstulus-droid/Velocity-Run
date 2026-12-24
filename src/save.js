@@ -32,10 +32,10 @@ export function buyCar(car) {
   return true;
 }
 export const PART_MAX = 5;
-const PRICES = [60, 160, 380, 800, 1500];
+const PRICES = [60, 160, 380, 800, 1500], TANKS = [600, 900, 1400, 2200, 3500];      // the first tank costs about a car
 export const PARTS = ['engine', 'grip', 'tank', 'damper', 'magnet'];
 export const partLevel = (id) => save.parts[id] || 0;
-export const partPrice = (id) => PRICES[partLevel(id)];
+export const partPrice = (id) => (id === 'tank' ? TANKS : PRICES)[partLevel(id)];
 export function buyPart(id) {
   const price = partPrice(id);
   if (price === undefined || price > save.wallet) return false;
@@ -51,7 +51,6 @@ export function statsOf(car) {
     top: s.top * (1 + 0.012 * partLevel('engine')),
     accel: s.accel * (1 + 0.05 * partLevel('engine')),
     grip: s.grip * (1 + 0.05 * partLevel('grip')),
-    burn: 1 - 0.09 * partLevel('tank'),               // nitro used per second
     hurt: s.hurt * (1 - 0.09 * partLevel('damper')),
     reach: 0.44 + 0.11 * partLevel('magnet'),         // how far to the side coins are picked up
   };

@@ -9,7 +9,7 @@ import { Snd } from './audio.js';
 import { steerAxis, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, BUMP } from './rivals.js';
-import { save, statsOf, settleJobs, owns } from './save.js';
+import { save, statsOf, settleJobs, owns, partLevel } from './save.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { t } from './i18n.js';
@@ -23,7 +23,7 @@ export const G = {
   pos: 0, playerX: 0, speed: 0, ...newDrive(), wreck: null, bumpT: 0, knock: 0,
   distM: 0, coinCount: 0, nearMisses: 0, nmScore: 0,
   combo: 0, comboT: 0, maxCombo: 0,
-  nitro: 40, boosting: false, shield: false,
+  nitro: 0, shotT: 0, boosting: false, shield: false,      // nitro: bottles left, the last one may be part full
   rivals: [], place: 1, raceT: 0, finishT: 0, raceLen: raceLen(1),
   calmT: 0,                         // thinner traffic for a while after a wreck
   draft: 0, rampT: 0, jumped: 0,
@@ -49,11 +49,19 @@ G.car = myCar();
 G.stats = statsOf(CARS[G.car]);
 Snd.setCar(CARS[G.car].id);
 
-const FEVER_T = 6;        // seconds of overdrive after a full ×8 combo
+const FEVER_T = 4;        // seconds of overdrive after a full ×8 combo
 let driftTipAt = 0;       // metres until the drift hint shows again
 const COMBO_T = 4;        // seconds to land the next near miss
+const SHOT_T = 1.8;       // seconds one nitro bottle lasts; once opened it cannot be shut
 const COIN = 2;           // money per coin
 const GRID_X = -0.42;     // the player's place on the grid: last row, left
+
+/** Nitro is fitted in the garage and only comes back through bold driving, never by itself. */
+function addNitro(bottles) {
+  const before = Math.floor(G.nitro);
+  G.nitro = Math.min(partLevel('tank'), G.nitro + bottles);
+  if (Math.floor(G.nitro) > before) Snd.bottle();
+}
 
 export function maxSpeed() { return G.diff.speed * G.stats.top * (G.boosting ? 1.45 : 1); }
 
@@ -265,7 +273,7 @@ function land() {
   G.air = null; G.graceT = Math.max(G.graceT, 0.8);      // whatever is underneath gets shoved, not hit
   G.shake = Math.max(G.shake, 13); G.landed = true;
   const gain = 200 + 150 * G.jumped;
-  G.nmScore += gain; G.nitro = Math.min(100, G.nitro + 15);
+  G.nmScore += gain; addNitro(0.15);
   FX.pop(t('jump') + (G.jumped ? ' ×' + G.jumped : '') + '  +' + gain, 0.44, '#ffffff', 1.5);
   Snd.land();
 }
@@ -285,14 +293,16 @@ function spawnPickup() {
   const z = (G.pos + rnd(SEGLEN * 90, SEGLEN * 170)) % track.length;
   const lx = LANE_X[(Math.random() * 3) | 0];
   if (laneBusy(z, lx)) return;
-  G.pickups.push({ z, x: lx, kind: Math.random() < 0.6 ? 'nitro' : 'shield', taken: false });
+  const kind = Math.random() < 0.6 ? 'nitro' : 'shield';
+  if (kind === 'nitro' && !partLevel('tank')) return;       // nowhere to put it
+  G.pickups.push({ z, x: lx, kind, taken: false });
 }
 
 /* ---------- flow ---------- */
 export function toMenu() {
   G.state = ST.MENU;
   if (!owns(CARS[G.car])) setCar(myCar());             // only looked at in the garage
-  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null;
+  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null;
   for (const id of ['overOv', 'pauseOv']) UI.show(id, false);
   UI.show('menu', true);
   UI.hudOn(false);
@@ -329,7 +339,7 @@ export function newGame() {
   G.calmT = 0; G.draft = 0; G.rampT = 9;
   G.coinCount = 0; G.nearMisses = 0; G.nmScore = 0;
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
-  G.nitro = 40; G.boosting = false; G.shield = false;
+  G.nitro = partLevel('tank'); G.shotT = 0; G.boosting = false; G.shield = false;
   G.crashT = 0; G.shake = 0; G.hitstopT = 0; G.topKmh = 0; G.kmh = 0; G.pickupT = 8;
   G.offroad = false; G.braking = false; G.held = true; G.launch = false;
   G.diff = difficulty(G.level, 0);
@@ -340,11 +350,11 @@ export function newGame() {
   for (const id of ['menu', 'overOv', 'pauseOv', 'shopOv']) UI.show(id, false);
   UI.hudOn(true);
   UI.setCombo(0); UI.setShield(false); UI.setFever(false);
-  hud();
   UI.levelBanner(G.level, zoneOf(G.level), LEVEL_NOTE[G.level]);
   if ('ontouchstart' in window) UI.show('touchHint', true);
   G.countT = 3.0; G.lastCount = 4;
   G.state = ST.COUNT;
+  hud();
   Snd.ensure(); Snd.startEngine(G.rivals[1].car.id); Snd.music(G.level % 2 ? 'race' : 'chase');
 }
 
@@ -354,7 +364,7 @@ const raceProgress = () => clamp(G.distM / G.raceLen, 0, 1);
 function finish() {
   G.state = ST.ARRIVE; G.arriveT = 3; G.finishT = G.raceT;
   G.place = placeOf(G);
-  G.air = null; G.boosting = false; G.fever = 0; G.drift = 0;
+  G.air = null; G.boosting = false; G.shotT = 0; G.fever = 0; G.drift = 0;
   G.cars = G.cars.filter((c) => wrapDz(c.z) < 0);
   G.coins = []; G.pickups = [];
   UI.setFever(false); UI.setCombo(0); UI.hudOn(false);
@@ -387,7 +397,7 @@ function result() {
 }
 
 function startFever() {
-  G.fever = FEVER_T; G.nitro = 100; G.stat.fever++;
+  G.fever = FEVER_T; G.stat.fever++;
   UI.setFever(true);
   FX.pop('OVERDRIVE!', 0.36, '#ffd23f', 2.2);
   Snd.fever();
@@ -432,7 +442,7 @@ function crash(c) {
   c.speed = c.oncoming ? G.speed * 0.15 : G.speed * 0.72;
   const tough = 1 - G.stats.hurt * 0.62;               // a stiffer frame keeps more speed and recovers sooner
   G.speed *= c.oncoming ? 0.2 : tough;
-  G.boosting = false; G.drift = 0;
+  G.boosting = false; G.shotT = 0; G.drift = 0;
   G.state = ST.CRASH; G.crashT = G.crashFor = 0.75 + 0.55 * G.stats.hurt; G.draft = 0; G.shake = 22; G.combo = 0; G.comboT = 0;
   UI.setCombo(0);
   FX.ring('#ff5a3c');
@@ -459,13 +469,13 @@ export function update(dt) {
     for (const r of G.rivals) r.dz = r.dist;
     Snd.setRivals(G, G.t);
     const press = boostHeld();
-    if (press && !G.held && G.countT < 0.4) G.launch = true;     // nitro right on the light: a perfect start
+    if (press && !G.held && G.countT < 0.4) G.launch = true;     // on the gas right as the light turns: a perfect start
     G.held = press;
     const n = Math.ceil(G.countT);
     if (n < G.lastCount && n > 0) { G.lastCount = n; Snd.count(); }
     if (G.countT <= 0) {
       G.state = ST.PLAY; Snd.go();
-      if (G.launch) { G.speed = G.diff.speed * 0.2; G.nitro = 70; Snd.nitroGo(); FX.pop(t('launch'), 0.4, '#ffd23f', 2); } else FX.pop('GO!', 0.4, '#06ffa5', 2);
+      if (G.launch) { G.speed = G.diff.speed * 0.2; Snd.overrun(); FX.pop(t('launch'), 0.4, '#ffd23f', 2); } else FX.pop('GO!', 0.4, '#06ffa5', 2);
     }
     FX.updateFx(dt);
     return;
@@ -521,9 +531,15 @@ export function update(dt) {
   G.diff = difficulty(G.level, raceProgress());
   G.raceT += dt;
 
-  G.boosting = (boostHeld() && G.nitro > 0) || G.fever > 0;
+  const press = boostHeld();
+  if (G.shotT > 0) G.shotT -= dt;
+  else if (press && !G.held) {
+    if (G.nitro >= 1) { G.nitro--; G.shotT = SHOT_T; }
+    else { Snd.empty(); FX.pop(t(partLevel('tank') ? 'emptyTank' : 'noTank'), 0.5, '#cfd6e6', 1.1); }
+  }
+  G.held = press;
+  G.boosting = G.shotT > 0 || G.fever > 0;
   if (G.boosting && !wasBoosting) Snd.nitroGo();
-  if (G.boosting && G.fever <= 0) G.nitro = Math.max(0, G.nitro - 30 * G.stats.burn * dt);
 
   const seg = findSegment(G.pos);
   const spdPct = drive(G, dt, { steer: steerAxis(), brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
@@ -542,7 +558,7 @@ export function update(dt) {
   if (G.driftEnd > 0.45) {
     const held = Math.min(G.driftEnd, 3), gain = Math.round(held * 20) * 10 * (G.fever > 0 ? 2 : 1);
     G.stat.drift += held;
-    G.nmScore += gain; G.nitro = Math.min(100, G.nitro + held * 12);
+    G.nmScore += gain; addNitro(held * 0.1);
     G.speed += G.diff.speed * 0.05;                   // the tyres bite and fling the car out
     FX.pop('DRIFT +' + gain, 0.52, '#8ffcff', 1.2);
     driftTipAt = Infinity; localStorage.setItem('vr_drifted', '1');
@@ -551,7 +567,6 @@ export function update(dt) {
     driftTipAt += 900;
     if (!localStorage.getItem('vr_drifted')) FX.pop(t('driftTip'), 0.36, '#8ffcff', 1.5);
   }
-  if (!G.boosting) G.nitro = Math.min(100, G.nitro + (spdPct > 0.7 ? 2.5 : 1.2) * dt);
 
   if (G.offroad) {
     G.shake = Math.max(G.shake, 3.5);
@@ -620,7 +635,7 @@ export function update(dt) {
         G.combo = Math.min(G.combo + 1, 8); G.comboT = COMBO_T; G.maxCombo = Math.max(G.maxCombo, G.combo);
         const gain = 100 * G.combo * (tight ? 2 : 1) * (c.oncoming ? 2 : 1) * (G.fever > 0 ? 2 : 1);
         G.nmScore += gain;
-        G.nitro = Math.min(100, G.nitro + (tight ? 11 : 7));
+        addNitro(tight ? 0.12 : 0.07);
         G.hitstopT = tight ? 0.2 : 0.12; G.shake = Math.max(G.shake, tight ? 6 : 4);
         Snd.pass(c.kind, Math.sign(c.x - G.playerX), tight); Snd.combo(G.combo);
         FX.pop((tight ? t('tight') : 'NEAR MISS') + ' ×' + G.combo + '  +' + gain, 0.46, tight ? '#ff7ad0' : '#ffbe0b', tight ? 1.4 : 1.1);
@@ -641,7 +656,7 @@ export function update(dt) {
   else {
     if (G.draft > 0.5 && Math.abs(G.vx) > 0.5 && !G.air) {
       const gain = Math.round(12 * G.draft) * 10 * Math.max(1, G.combo);
-      G.stat.sling++; G.nmScore += gain; G.nitro = Math.min(100, G.nitro + 14 * G.draft);
+      G.stat.sling++; G.nmScore += gain; addNitro(0.12 * G.draft);
       G.speed += G.diff.speed * 0.13 * G.draft;
       FX.pop(t('sling') + ' +' + gain, 0.58, '#9fe8ff', 1.1);
       Snd.sling();
@@ -668,7 +683,6 @@ export function update(dt) {
       c.taken = true; G.coinCount++; UI.coin();
       G.coinRun = G.coinRunT > 0 ? G.coinRun + 1 : 0; G.coinRunT = 1.2;
       if (G.fever > 0) G.nmScore += 50;
-      G.nitro = Math.min(100, G.nitro + 2);
       Snd.coin(Math.min(G.coinRun, 8));
       FX.burstAtTrack(c.z, c.x, 7, '255,215,94');
     }
@@ -683,7 +697,7 @@ export function update(dt) {
     const dz = wrapDz(p.z);
     if (!p.taken && !G.air && dz > -SEGLEN * 0.4 && dz < SEGLEN * 1.4 && Math.abs(G.playerX - p.x) < 0.5) {
       p.taken = true;
-      if (p.kind === 'nitro') { G.nitro = 100; Snd.nitroGo(); FX.pop('NITRO FULL!', 0.45, '#00f5ff', 1.2); }
+      if (p.kind === 'nitro') { addNitro(1); FX.pop('NITRO +1', 0.45, '#00f5ff', 1.2); }
       else { G.shield = true; UI.setShield(true); Snd.shield(); FX.pop(t('shield'), 0.45, '#06ffa5', 1.2); }
     }
     if (dz < -SEGLEN * 10) p.taken = true;
@@ -744,7 +758,7 @@ function contact(r, dt) {
 }
 function takedown(r, dir) {
   spinOut(r, dir); r.v = Math.max(r.v, G.speed * 0.8);
-  G.stat.down++; G.nmScore += 800; G.nitro = Math.min(100, G.nitro + 40);
+  G.stat.down++; G.nmScore += 800; addNitro(0.35);
   G.shake = 13; G.hitstopT = 0.26; G.bumpT = 0.5; G.speed *= 0.97;
   FX.pop(t('takedown') + ' +800', 0.42, '#ffd23f', 1.8); FX.ring('#ffd23f');
   FX.sparksAt(G.pos + 500, (G.playerX + r.x) / 2, 30, dir);
@@ -755,7 +769,7 @@ function hud() {
   // who to chase: the one just in front, or for the leader the one just behind
   const near = G.rivals.filter((r) => !r.time && (G.place === 1 ? r.dz <= 0 : r.dz > 0)).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];
   UI.updateHud({
-    place: G.place, of: RIVALS + 1, near, time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, boosting: G.boosting, left: G.raceLen - G.distM,
+    place: G.place, of: RIVALS + 1, near, time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: partLevel('tank'), starting: G.state === ST.COUNT, boosting: G.boosting, left: G.raceLen - G.distM,
     gear: G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
     dots: G.rivals.map((r) => clamp(r.dist / UNITS_PER_M / G.raceLen, 0, 1)), me: raceProgress(), danger: G.rivals.some((r) => r.dz < 0 && r.dz > -9000),
   });

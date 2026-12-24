@@ -23,7 +23,7 @@ export function newRivals(level) {
   return Array.from({ length: RIVALS }, (_, i) => ({
     name: names[i], color: paint[i], car: CARS[Math.max(0, best - i)], pace: rivalPace(level, i),
     dist: (RIVALS - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
-    boostT: 0, boostIn: rnd(5, 14), spin: null, beside: false, braking: false, time: 0, voice: i % 2,
+    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i % 2,
   }));
 }
 
@@ -72,7 +72,7 @@ export function updateRivals(G, traffic, dt) {
     // the field stays together: leaders ease off a little, stragglers push
     const band = D > 40 ? 1 - Math.min((D - 40) / 900, 0.14) : 1 + clamp((-D - 15) / 500, 0, 0.16);
     let want = cruise * r.pace * band * (seen ? 1 : 0.97);
-    if ((r.boostIn -= dt) <= 0) { r.boostT = rnd(1.2, 2); r.boostIn = rnd(8, 16); }
+    if (r.bottles > 0 && (r.boostIn -= dt) <= 0) { r.bottles--; r.boostT = rnd(1.2, 2); r.boostIn = rnd(8, 16); }
     if (r.boostT > 0) { r.boostT -= dt; want *= 1.2; }
     r.braking = false;
 

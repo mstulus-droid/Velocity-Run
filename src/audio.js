@@ -316,6 +316,8 @@ export const Snd = {
   fever() { this.play('nitro', 0.6, 0.8); this.take('pop', 0.7); },
   smash() { this.take('crash', 0.7, 0, 1.1); this.play('glass', 0.4); },
   nitroGo() { this.play('nitro', 0.45); this.take('pop', 0.4); },
+  bottle() { this.play('pickup', 0.4, 1.25); },
+  empty() { this.play('tick', 0.5, 0.6); },
   shield() { this.play('pickup', 0.5); },
   jump() { this.take('land', 0.4, 0, 1.3); },
   land() { this.take('land', 0.9); },

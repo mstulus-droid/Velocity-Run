@@ -1,13 +1,14 @@
 // Difficulty check: bots of three skill levels race by the real game rules at
 // simulation speed; we look at where they finish and whether traffic ever
 // closes the whole road.
-// Usage: node tests/e2e/balance.mjs [runs] [level] [car 0-9] [parts 0-5]   (server on BASE_URL)
+// Usage: node tests/e2e/balance.mjs [runs] [level] [car 0-9] [parts 0-5] [nitro 0-5]   (server on BASE_URL)
 
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:8950';
 const RUNS = +(process.argv[2] ?? 12);
 const [LEVEL, CAR, PARTS] = [process.argv[3] ?? 1, process.argv[4] ?? 0, process.argv[5] ?? 0].map(Number);
+const TANK = +(process.argv[6] ?? PARTS);   // nitro bottles, when they differ from the other parts
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -26,7 +27,7 @@ const BOTS = {
 
 for (const [name, bot] of Object.entries(BOTS)) {
   const runs = [];
-  for (let i = 0; i < RUNS; i++) runs.push(await page.evaluate(simulate, { ...bot, level: LEVEL, car: CAR, parts: PARTS }));
+  for (let i = 0; i < RUNS; i++) runs.push(await page.evaluate(simulate, { ...bot, level: LEVEL, car: CAR, parts: PARTS, tank: TANK }));
   const places = runs.map((r) => r.place).sort((a, b) => a - b);
   const times = runs.map((r) => r.time).sort((a, b) => a - b);
   const sum = (k) => runs.reduce((n, r) => n + r[k], 0), per = (k) => (sum(k) / RUNS).toFixed(1);
@@ -40,7 +41,7 @@ await browser.close();
 function simulate(bot) {
   const { G, ST, newGame, update, input, track, save, cars } = window.__vr;
   const DT = 1 / 60, SEG = 200;
-  Object.assign(save, { wallet: 0, times: {}, tiers: {}, cars: [cars[bot.car].id], parts: Object.fromEntries(['engine', 'grip', 'tank', 'damper', 'magnet'].map((id) => [id, bot.parts])) });
+  Object.assign(save, { wallet: 0, times: {}, tiers: {}, cars: [cars[bot.car].id], parts: Object.fromEntries(['engine', 'grip', 'tank', 'damper', 'magnet'].map((id) => [id, id === 'tank' ? bot.tank : bot.parts])) });
   localStorage.setItem('vr_car', bot.car);
   G.bestLevel = G.level = bot.level; G.car = bot.car;
   newGame();
@@ -59,7 +60,7 @@ function simulate(bot) {
         for (let t = 0; t < hit; t += 0.05) {
           px += Math.max(-0.085, Math.min(0.085, x - px));
           for (const c of G.cars) {
-            if (c.fly || c.wreck) continue;
+            if (c.fly) continue;
             if (c.kind === 'ramp' && Math.abs(px - c.x) < 0.3) continue;        // that one is for driving up
             const dz = dzOf(c) + (c.speed - G.speed) * t;
             if (dz < -SEG * 1.2 || dz > SEG * 2.4) continue;
@@ -81,7 +82,7 @@ function simulate(bot) {
     const drift = track.segments[Math.floor(G.pos / SEG) % track.segments.length].curve * G.diff.pull;
     const err = aim - G.playerX - (G.vx - drift) * 0.09;
     input.left = err < -0.03; input.right = err > 0.03;
-    input.boost = G.nitro > (input.boost ? 2 : 50);
+    input.boost = !input.boost && G.nitro >= 1 && G.shotT <= 0 && G.speed > G.diff.speed * 0.7;
     update(DT);
     time += DT;
     if (G.state === ST.CRASH && was === ST.PLAY) wrecks++;

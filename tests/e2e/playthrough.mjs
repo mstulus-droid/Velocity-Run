@@ -28,6 +28,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.waitForFunction(() => window.__vr, null, { timeout: 20000 });
 
   await page.click('#btnPlay');
+  if ((await page.textContent('#btnNitro')) !== 'GAS') fail('the button is not the gas during the countdown');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   await page.waitForTimeout(300);
   const st = await page.evaluate(() => window.__vr.G.state);
@@ -44,6 +45,9 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   const mid = await page.evaluate(() => ({ s: window.__vr.G.state, d: window.__vr.G.distM, kmh: window.__vr.G.kmh, cars: window.__vr.G.cars.length }));
   console.log('mid-run', mid);
   if (mid.d < 50) fail('barely moved: ' + mid.d);
+
+  // the first car has no nitro, and holding the button must not conjure any
+  if (await page.evaluate(() => window.__vr.G.nitro > 0 || window.__vr.G.shotT > 0)) fail('nitro without a tank');
 
   // force a wreck by parking a car right on the player's nose (both stopped,
   // so a slow headless frame can't step straight through the crash window)
@@ -64,11 +68,14 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   // nitro into the back of a rival knocks it out
   await page.evaluate(() => {
     const { G } = window.__vr;
-    G.cars = []; G.nitro = 100; G.graceT = 0; G.speed = 9000; G.playerX = 0; G.vx = 0;
+    G.cars = []; G.nitro = 1; G.graceT = 0; G.speed = 9000; G.playerX = 0; G.vx = 0;
     Object.assign(G.rivals[0], { dist: G.distM * 110 + 1100, x: 0, vx: 0, v: 5000, spin: null, beside: false });
   });
   await page.keyboard.down('Shift');
   await page.waitForFunction(() => window.__vr.G.stat.down === 1, null, { timeout: 4000 }).catch(() => fail('no takedown with nitro'));
+  // one bottle is one burst: spent, and not coming back while the button stays down
+  await page.waitForFunction(() => window.__vr.G.shotT <= 0, null, { timeout: 8000 }).catch(() => fail('a nitro burst never ends'));
+  if (await page.evaluate(() => window.__vr.G.nitro >= 1)) fail('nitro refilled itself');
   await page.keyboard.up('Shift');
 
   // across the line in front, or behind everybody

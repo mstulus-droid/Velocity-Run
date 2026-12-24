@@ -135,7 +135,7 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ place, of, near, time, coins: money, kmh, nitro, boosting, left, gear, comboP, draft, dots, me, danger }) {
+export function updateHud({ place, of, near, time, coins: money, kmh, nitro, tank, starting, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
   put('place', place, (v) => { $('hPlace').firstChild.textContent = 'P' + v; $('hPlace').classList.toggle('podium', v <= 3); replay($('hPlace')); });
   text('hOf', '/' + of);
@@ -145,7 +145,7 @@ export function updateHud({ place, of, near, time, coins: money, kmh, nitro, boo
   text('hLeft', t('toFinish').replace('{m}', fmtDist(left)));
   put('kmh', Math.round(kmh), (v) => { $('speedVal').firstChild.textContent = v; });
   text('hGear', gear);
-  put('nitro', Math.round(nitro), (v) => { $('nitroFill').style.transform = `scaleX(${v / 100})`; });
+  put('nitro', tank + ':' + nitro.toFixed(2), () => [...$('bottles').children].forEach((b, i) => { b.hidden = i >= tank; b.style.setProperty('--f', clamp(nitro - i, 0, 1)); }));
   put('draft', Math.round(draft * 20) / 20, (v) => { $('draftFill').style.transform = `scaleX(${v})`; });
   put('comboP', Math.round(comboP * 100) / 100, (v) => { $('combo').style.setProperty('--left', v); });
   const marks = $('lvlBar').children;                          // five rivals, then the player
@@ -153,7 +153,11 @@ export function updateHud({ place, of, near, time, coins: money, kmh, nitro, boo
   put('danger', danger, (v) => $('hud').classList.toggle('chased', v));      // the mirror: up while somebody is right behind
   const b = $('btnNitro');
   b.classList.toggle('boost', boosting);
-  b.classList.toggle('ready', !boosting && nitro > 25);
+  b.classList.toggle('ready', starting || (!boosting && nitro >= 1));
+  put('nitroKey', LANG + (starting ? 'gas' : tank ? Math.floor(nitro) : 'none'), () => {
+    b.classList.toggle('none', !starting && !tank);
+    b.firstChild.textContent = t(starting ? 'gas' : 'nitroK'); b.lastChild.textContent = starting || !tank ? '' : '×' + Math.floor(nitro);
+  });
 }
 
 export function flash(strength = 0.35) {

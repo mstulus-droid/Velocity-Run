@@ -9,9 +9,11 @@ one finish line, a road full of traffic. UI in Indonesian and English.
   spin. Lean on them, or hit them from behind with nitro to take them out.
 - **Money** comes from the finishing place, coins, style and side jobs. It buys
   ten cars, each with its own recorded engine, and five parts in five steps.
-- **Risk pays**: near misses build a combo and refill the nitro; x8 starts
-  OVERDRIVE. Slipstream, drift, and jumps off car carriers help too. Nitro right
-  on the green light gives a perfect start.
+- **Risk pays**: near misses build a combo; x8 starts OVERDRIVE. Slipstream
+  flings you past. Hitting the gas right on the green light gives a perfect start.
+- **Nitro is bought, and it runs out**: the first car has none. Each tank step in
+  the garage adds one bottle, a bottle is one 1.8 s burst, and only near misses,
+  drifts, slipstreams, jumps, takedowns and blue pickups fill them again.
 - A wreck costs time, never the race.
 
 ## Run it
@@ -39,7 +41,7 @@ npm run preview      # serves the build on http://localhost:8951
 | Input | Action |
 | --- | --- |
 | `←` `→` / `A` `D` | Steer |
-| `Shift` / `↑` / `W` | Nitro |
+| `Shift` / `↑` / `W` | Gas on the green light; in the race, one nitro bottle per press |
 | `↓` / `S` | Brake; brake + steer hard = drift, keep steering to hold it |
 | `Space` / `Enter` | Start / retry |
 | `P` / `Esc` | Pause |
