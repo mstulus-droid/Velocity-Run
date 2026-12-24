@@ -5,6 +5,12 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 
 - **One level is one race** (4 to 8 km, about a minute). Finish in the top three
   and the next level opens. Eight cities, two levels each, then round again, faster.
+- **Not every level is the same race**: in some the last car drops out every 20 seconds,
+  some are against the clock from checkpoint to checkpoint, some are a duel for money.
+- **Every city has a boss**, met in its second level. Beat them and their car is yours.
+- **Your best run comes back as a ghost** to race against; a level always has the same road.
+- **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
+- **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
 - **Money** comes from the finishing place, coins, style and side jobs. It buys
@@ -70,6 +76,10 @@ src/
   save.js             money, cars, parts and looks bought, best times, side jobs (localStorage)
   track.js            procedural track (segments with curve, height, tunnels)
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
+  races.js            which kind of race a level is, the bosses, stakes, checkpoints, the race of the day
+  ghost.js            your best run, recorded every 0.1 s and played back
+  daily.js            what page and server agree on for the race of the day
+  dayboard.js         its panel, and the talk with the server
   rivals.js           the other five: grid, steering through traffic, spins, places
   game.js             rules + state machine
   input.js audio.js   keyboard/touch; sound played from recordings
@@ -85,8 +95,10 @@ src/
     tyres.js items.js smoke and skid marks; coins and pickups
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
+    works.js          road works, crates and signs of the short cuts
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror
+functions/api/daily.js  the leaderboard (Cloudflare Pages Function + D1); migrations/ holds its tables
 assets/               car models, recordings, music; sources and licences in CREDITS.txt
 tools/                how the car models were packed (pack-cars.py, simplify.mjs)
 vendor/               three.module.js + the post-processing addons used
@@ -104,8 +116,18 @@ ahead of its logical spot so bumpers touch exactly when the crash triggers.
 npm run serve                 # in one terminal
 npm run test:e2e              # wreck, takedown, winning, garage, losing, pause, phone framing
 node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
+node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
 npm run perf                  # frame time and draw calls per quality setting
 npm run shots                 # writes review screenshots to tests/e2e/shots/
+```
+
+The leaderboard is tested against a local copy of the server, never the live one:
+
+```bash
+npx wrangler d1 migrations apply velocity-run --local
+npx wrangler pages dev . --port 8970
+node tests/e2e/daily-api.mjs   # what the server accepts and refuses
+node tests/e2e/daily-race.mjs  # one whole race from button to board
 ```
 
 They need Google Chrome installed (Playwright uses the `chrome` channel).

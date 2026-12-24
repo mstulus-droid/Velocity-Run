@@ -82,6 +82,13 @@ export const QUALITY_ORDER = ['tinggi', 'sedang', 'rendah'];
 
 /* ---------- small helpers shared everywhere ---------- */
 export const rnd = (a, b) => a + Math.random() * (b - a);
+/** Random numbers that come out the same for the same seed. */
+export const seeded = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+};
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const easeIn = (a, b, p) => a + (b - a) * p * p;

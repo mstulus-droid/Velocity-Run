@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { ROADW, SEG_R } from '../config.js';
 import { path, ROWS } from './path.js';
-import { track } from '../track.js';
+import { track, cutEdge, cutOpen } from '../track.js';
 import { pal } from './atmos.js';
 import { shared, HEAD, FINISH } from './geo.js';
 
@@ -17,10 +17,11 @@ export const WALL = 1.58;     // the barriers' inner face, lane units
 const WALL_H = 400;
 export const POST_EVERY = 12; // segments between lamp posts, alternating sides (track.js)
 
-/** Strips of quads along the path: `lines` = [lat, up] of each lengthwise edge. */
+/** Strips of quads along the path: `lines` = [lat, up] of each lengthwise edge.
+    `shift(segment)`: move the whole row sideways, or null to tuck it away under the road. */
 class Ribbon {
-  constructor(lines, material) {
-    this.lines = lines;
+  constructor(lines, material, shift) {
+    this.lines = lines; this.shift = shift;
     const n = lines.length, v = ROWS * n, idx = [];
     this.pos = new Float32Array(v * 3); this.at = new Float32Array(v * 3);
     for (let i = 0; i < ROWS - 1; i++) for (let k = 0; k < n - 1; k++) {
@@ -40,13 +41,31 @@ class Ribbon {
     let o = 0;
     for (let i = 0; i < ROWS; i++) {
       const h = path.heading[i], nx = -Math.cos(h) * ROADW, nz = Math.sin(h) * ROADW;     // the road's right, see path.js
+      const by = this.shift ? this.shift(track.segments[path.segIndex[i]]) : 0;
       for (let k = 0; k < n; k++, o += 3) {
-        const [lat, up, mark = lat] = this.lines[k];
+        let [lat, up, mark = lat] = this.lines[k];
+        if (by === null) { lat = Math.sign(lat) * WALL; up = -200; } else lat += by;
         P[o] = path.x[i] + nx * lat; P[o + 1] = path.y[i] + up; P[o + 2] = path.z[i] + nz * lat;
         A[o] = mark; A[o + 1] = s0 + i; A[o + 2] = inside[i];
       }
     }
     this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.aRoad.needsUpdate = true;
+  }
+}
+
+class CutLane extends Ribbon {
+  constructor(side, material) { super([[0, 0], [0, 0]], material); this.side = side; }
+  update(inside) {
+    const near = track.cuts.some((c) => c.side === this.side && path.segIndex.some((i) => i === c.from || i === c.to || i === (c.from + c.to) >> 1));
+    this.mesh.visible = near;
+    if (!near) return;
+    const s = this.side;
+    this.shift = (g) => {
+      const c = g.cut?.side === s ? g.cut : null;
+      this.lines[0] = [s * WALL, c ? ROAD_TOP : -200]; this.lines[1] = [s * (c ? cutEdge(c, g.index) + 0.02 : WALL), c ? ROAD_TOP : -200];
+      return 0;
+    };
+    super.update(inside);
   }
 }
 
@@ -165,6 +184,9 @@ export class Road {
       }`));
     this.surface.mesh.renderOrder = 1;
     scene.add(this.surface.mesh);
+    // a short cut: the same asphalt, from the barrier out to as far as the lane reaches there
+    this.cuts = [-1, 1].map((s) => new CutLane(s, this.surface.mesh.material));
+    for (const c of this.cuts) { c.mesh.renderOrder = 1; scene.add(c.mesh); }
 
     /* sun shadows on top of the finished surface */
     this.shade = new THREE.Mesh(this.surface.mesh.geometry, new THREE.ShadowMaterial({ opacity: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }));
@@ -197,7 +219,8 @@ export class Road {
         gl_FragColor = vec4(col, 1.);
         ${FINISH}
       }`);
-    this.walls = [-1, 1].map((s) => new Ribbon([[WALL, ROAD_TOP], [WALL + 0.012, ROAD_TOP + WALL_H], [WALL + 0.075, ROAD_TOP + WALL_H], [WALL + 0.1, 0]].map(([lat, up], u) => [s * lat, up, u + 5 + 5 * s]), wallMat));
+    this.walls = [-1, 1].map((s) => new Ribbon([[WALL, ROAD_TOP], [WALL + 0.012, ROAD_TOP + WALL_H], [WALL + 0.075, ROAD_TOP + WALL_H], [WALL + 0.1, 0]].map(([lat, up], u) => [s * lat, up, u + 5 + 5 * s]), wallMat, (g) => (g.cut?.side === s && cutOpen(g.cut, g.index) ? null : 0)));
+    this.walls.push(...[-1, 1].map((s) => new Ribbon(this.walls[(s + 1) / 2].lines, wallMat, (g) => (g.cut?.side === s ? s * (cutEdge(g.cut, g.index) - WALL) : null))));      // the far side of a short cut
     for (const w of this.walls) { w.mesh.layers.set(0); scene.add(w.mesh); }
 
     /* ground: pavement, sand, snow or sea */
@@ -250,6 +273,6 @@ export class Road {
     u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? 1 : 0;
     u.uPlane.value = plane; u.uLampsOn.value = lamps;
     this.surface.update(this.inside);
-    for (const r of [...this.walls, ...this.ground]) r.update(this.inside);
+    for (const r of [...this.cuts, ...this.walls, ...this.ground]) r.update(this.inside);
   }
 }

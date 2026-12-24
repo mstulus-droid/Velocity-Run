@@ -7,7 +7,8 @@
 
 import { SEGLEN, UNITS_PER_M, clamp, rnd } from './config.js';
 import { CARS } from './cars.js';
-import { RIVALS, rivalPace } from './levels.js';
+import { rivalPace } from './levels.js';
+import { track } from './track.js';
 
 export const BUMP = 870;
 const SIDE = 0.53;            // lane units between two cars touching door to door
@@ -17,14 +18,20 @@ const PAINT = [0xf2f2f0, 0xf0b400, 0x19a84a, 0xe0301e, 0x2a6cff, 0xff6fb0, 0x20c
 const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
 /** The grid: fastest car in front, everybody ahead of the player. */
-export function newRivals(level) {
+export function newRivals({ level, rivals, boss }) {
   const names = shuffled(NAMES), paint = shuffled(PAINT);
   const best = Math.min(3 + level, CARS.length - 1);       // later races bring dearer cars
-  return Array.from({ length: RIVALS }, (_, i) => ({
+  const grid = Array.from({ length: rivals }, (_, i) => ({
     name: names[i], color: paint[i], car: CARS[Math.max(0, best - i)], pace: rivalPace(level, i),
-    dist: (RIVALS - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
-    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i % 2,
+    dist: (rivals - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
+    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i % 2, boss: null, out: false,
   }));
+  if (boss) {
+    const car = CARS.find((c) => c.id === boss.car), r = grid[0];
+    Object.assign(r, { boss, name: boss.name, car, color: car.color, pace: r.pace + boss.pace });
+    if (boss.nitro) { r.bottles = 12; r.boostIn = rnd(4, 7); }
+  }
+  return grid;
 }
 
 /** Knocked out of its line: spins, loses most of its speed, then drives on. */
@@ -48,6 +55,8 @@ function clearest(r, ahead) {
   return line;
 }
 
+const wrap = (d) => (d < -track.length / 2 ? d + track.length : d > track.length / 2 ? d - track.length : d);
+
 /** Everything a rival has to steer round: { gap ahead of it, x, v, halfW, car }. */
 function inFront(r, G, traffic) {
   const list = [];
@@ -59,7 +68,12 @@ function inFront(r, G, traffic) {
     const gap = o.dist - r.dist;
     if (o !== r && gap > -900 && gap < 5000) list.push({ gap, x: o.x, v: o.v, halfW: 0.27 });
   }
-  if (r.dz < 900 && r.dz > -5000) list.push({ gap: -r.dz, x: G.playerX, v: G.speed, halfW: 0.27 });
+  // a closed lane is a long obstacle; it is given some speed so that nobody stops dead in front of it, unable to steer
+  for (const w of track.works) {
+    const a = wrap(w.from * SEGLEN - G.pos) - r.dz, b = a + (w.to - w.from) * SEGLEN;
+    if (a < 9000 && b > 0) list.push({ gap: Math.max(a, 300), x: w.lane, v: 2600, halfW: 0.3 });
+  }
+  if (r.dz < 900 && r.dz > -5000) list.push({ gap: -r.dz, x: G.playerX, v: G.speed, halfW: 0.27, me: true });
   return list;
 }
 
@@ -72,8 +86,9 @@ export function updateRivals(G, traffic, dt) {
     // the field stays together: leaders ease off a little, stragglers push
     const band = D > 40 ? 1 - Math.min((D - 40) / 900, 0.14) : 1 + clamp((-D - 15) / 500, 0, 0.16);
     let want = cruise * r.pace * band * (seen ? 1 : 0.97);
-    if (r.bottles > 0 && (r.boostIn -= dt) <= 0) { r.bottles--; r.boostT = rnd(1.2, 2); r.boostIn = rnd(8, 16); }
+    if (r.bottles > 0 && (r.boostIn -= dt) <= 0) { r.bottles--; r.boostT = rnd(1.2, 2); r.boostIn = r.boss?.nitro ? rnd(4, 8) : rnd(8, 16); }
     if (r.boostT > 0) { r.boostT -= dt; want *= 1.2; }
+    if (r.out) want = Math.min(want, cruise * 0.35);
     r.braking = false;
 
     if (r.spin) {
@@ -87,6 +102,9 @@ export function updateRivals(G, traffic, dt) {
     } else {
       const ahead = seen ? inFront(r, G, traffic) : [];
       if ((r.thinkT -= dt) <= 0) { r.thinkT = 0.1; r.aim = clearest(r, ahead); }
+      // a champion's habits, as long as they do not end in the back of a truck
+      const near = r.boss && ((r.boss.shove && Math.abs(r.dz) < 1500) || (r.boss.block && r.dz > 900 && r.dz < 4500));
+      if (near && ahead.every((c) => c.me || c.gap > 3500 || Math.abs(c.x - G.playerX) > c.halfW + 0.36)) r.aim = clamp(G.playerX, -0.95, 0.95);
       for (const c of ahead) {
         if (c.gap <= -100 || c.gap > 1300 + Math.max(r.v - c.v, 0) * 0.2 || Math.abs(c.x - r.x) > c.halfW + 0.27) continue;
         if (c.car && c.gap < 280) {                        // too late to brake
@@ -128,4 +146,4 @@ export function touching(r, playerX) {
 }
 
 /** 1 = leading. */
-export const placeOf = (G) => 1 + G.rivals.filter((r) => r.time || r.dist > G.distM * UNITS_PER_M).length;
+export const placeOf = (G) => 1 + G.rivals.filter((r) => !r.out && (r.time || r.dist > G.distM * UNITS_PER_M)).length;

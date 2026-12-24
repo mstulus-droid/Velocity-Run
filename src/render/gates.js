@@ -1,4 +1,5 @@
-// The start and finish: a gantry over the road and a chequered line under it.
+// The start, the checkpoints and the finish: a gantry over the road and a
+// chequered line under it.
 
 import * as THREE from 'three';
 import { ROADW, SEGLEN, ROAD_ROWS, UNITS_PER_M } from '../config.js';
@@ -7,6 +8,7 @@ import { placed, concat, tinted } from './geo.js';
 import { t as tr } from '../i18n.js';
 import { pal } from './atmos.js';
 import { ROAD_TOP } from './road.js';
+import { CHECKPOINT } from '../races.js';
 
 const U = ROADW, HALF = 1.85, TOP = 3500, WIDE = 5200, TALL = 1300;
 const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -78,7 +80,10 @@ export class Gates {
   constructor(scene) { this.start = new Gantry(scene); this.finish = new Gantry(scene); }
   update(G, racing) {
     if (!racing) { this.start.group.visible = this.finish.group.visible = false; return; }
-    this.start.pose(START - G.distM, tr('startLine'), pal.edge);
+    // once the start is behind, its gantry moves up to the next checkpoint
+    const all = Math.ceil(G.raceLen / CHECKPOINT) - 1, at = Math.floor((G.distM - 20) / CHECKPOINT) + 1;
+    if (G.race.mode === 'clock' && G.distM > START + 60) this.start.pose(at > all ? Infinity : at * CHECKPOINT - G.distM, tr('post').replace('{n}', at + '/' + all), pal.edge);
+    else this.start.pose(START - G.distM, tr('startLine'), pal.edge);
     this.finish.pose(G.raceLen - G.distM, tr('finishLine'), pal.edge);
   }
 }

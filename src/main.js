@@ -9,9 +9,11 @@ import * as FX from './fx.js';
 import * as UI from './ui.js';
 import { buyPart, buyCar, buyLook, wear, statsOf, save } from './save.js';
 import { CARS } from './cars.js';
-import { G, ST, update, newGame, toMenu, setCar, setLevel, pauseGame, resumeGame } from './game.js';
+import { G, ST, update, newGame, toMenu, setCar, setLevel, showDaily, pauseGame, resumeGame } from './game.js';
+import { openDay, beginRun, sendAgain, currentDaily } from './dayboard.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
+import { dailyRace } from './races.js';
 
 /* ---------- quality: pick once from the device, drop if the frame rate says so ---------- */
 function detectQuality() {
@@ -29,7 +31,7 @@ let qualityKey = detectQuality();
 /* ---------- boot ---------- */
 const gameCanvas = $('game');
 const fxCanvas = $('fx');
-buildTrack();
+buildTrack({ cuts: true, works: true });
 const R = new Renderer(gameCanvas, qualityKey);
 const world = new World(R, QUALITY[qualityKey]);
 FX.initFx(fxCanvas);
@@ -44,11 +46,11 @@ function toggleMute() {
 $('btnMute').textContent = Snd.muted ? '✕' : '♪';
 
 const start = () => { Snd.ensure(); newGame(); };
-const busy = () => $('shopOv').classList.contains('on');
+const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv');
 initInput({
   canvas: fxCanvas,
   onStart: () => { if ((G.state === ST.MENU || G.state === ST.OVER) && !busy()) newGame(); },
-  onTogglePause: () => { if (busy()) closeShop(); else G.state === ST.PAUSE ? resumeGame() : pauseGame(); },
+  onTogglePause: () => { if (busy()) toMenu(); else G.state === ST.PAUSE ? resumeGame() : pauseGame(); },
   onToggleMute: toggleMute,
 });
 
@@ -74,9 +76,19 @@ function openShop() {
   UI.showCars(G);
   UI.show('menu', false); UI.show('shopOv', true);
 }
-function closeShop() { UI.show('shopOv', false); toMenu(); }
 $('btnShop').onclick = $('btnOverShop').onclick = openShop;
-$('btnShopClose').onclick = closeShop;
+$('btnShopClose').onclick = $('btnDayClose').onclick = toMenu;
+
+/* ---------- the race of the day ---------- */
+function daily() {
+  showDaily(currentDaily());
+  UI.show('menu', false);
+  openDay(G, null, daily);
+}
+$('btnDaily').onclick = () => { Snd.ensure(); daily(); };
+$('dayStart').onclick = () => { if (beginRun()) { Snd.ensure(); newGame(currentDaily()); } };
+$('dayAgain').onclick = sendAgain;
+
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
   onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(true); UI.showCars(G); } },
@@ -123,7 +135,7 @@ function loop(now) {
   if (dt > 0.05) dt = 0.05;
   if (G.state !== ST.PAUSE) update(dt);
   if (G.state === ST.MENU) G.pos = (G.pos + dt * 2400) % track.length;      // attract mode: drift down the road behind the menu
-  world.showroom = busy();
+  world.showroom = isOn('shopOv') || (isOn('dayOv') && G.state === ST.MENU);
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
   R.setWarp(world.warp);
   R.render(world);
@@ -150,4 +162,4 @@ world.update(0, 0); R.prepare();         // also what is out of sight, or the fi
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { G, ST, newGame, setLevel, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };

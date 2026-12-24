@@ -40,7 +40,7 @@ export function difficulty(level, p) {
   };
 }
 
-/** Which line the banner at the start shows (keys live in i18n.js). */
+/** What is new on the road, for the banner at the start (keys live in i18n.js). */
 export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvConvoy', 6: 'lvOncoming', 8: 'lvReckless', 10: 'lvAnyLane' };
 
 /* ---------- the eight cities, two levels each ----------

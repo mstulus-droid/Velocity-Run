@@ -7,7 +7,8 @@ import { path, ROWS, sample } from './path.js';
 import { placed, concat, tinted, hash, shared, HEAD, FINISH } from './geo.js';
 import { pal } from './atmos.js';
 import { WALL } from './road.js';
-import { zoneOf } from '../levels.js';
+import { zoneNow } from '../races.js';
+import { cutOpen } from '../track.js';
 import { G } from '../game.js';
 
 const U = ROADW;
@@ -114,7 +115,7 @@ function adTexture() {
 }
 
 /* ---------- a pool of instances ---------- */
-class Many {
+export class Many {
   constructor(scene, geo, mat, max) {
     this.max = max;
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
@@ -206,7 +207,7 @@ export class Props {
     this.lamp.color.copy(pal.lamp).multiplyScalar(4);
     const all = [this.posts, this.heads, this.signs, this.ads, this.tunnel, this.portals, ...Object.values(this.flora)];
     for (const m of all) m.mesh.count = 0;
-    const segs = track.segments, n = segs.length, L = pal.lamp, zone = zoneOf(G.level);
+    const segs = track.segments, n = segs.length, L = pal.lamp, zone = zoneNow(G);
     for (let i = 0; i < ROWS - 1; i++) {
       const s = segs[path.segIndex[i]];
       if (s.tunnel) {
@@ -219,6 +220,8 @@ export class Props {
       }
       if (!s.props.length || Math.abs(i - clear) < 14) continue;
       for (const pr of s.props) {
+        const byCut = s.cut?.side === pr.side;            // a short cut runs where these would stand
+        if (byCut && (pr.kind === 'sign' || (pr.kind === 'post' && cutOpen(s.cut, s.index)))) continue;
         if (pr.kind === 'post') {
           const p = sample(i, pr.side * (WALL + 0.05), 0, ROADW), yaw = p.heading + (pr.side < 0 ? Math.PI : 0);      // the arm (local +x) reaches over the road
           this.posts.add(p, yaw); this.heads.add(p, yaw);
@@ -227,6 +230,7 @@ export class Props {
           // one by the road, a couple further out where nobody built
           for (let k = 0; k < (zone.city > 0.5 ? 1 : 3); k++) {
             const r = hash(s.index * 3 + k * 977), side = k === 1 ? -pr.side : pr.side;
+            if (!k && byCut) continue;
             if (zone.flora === 'none' || (zone.side === 'sea' && k)) break;
             this.flora[zone.flora].add(sample(i + hash(s.index + k) * 0.9, side * (k ? 2.8 + r * 7 : 2.02 + r * 0.35), -4, ROADW), s.index * 1.7 + k, (0.75 + r * 0.55) * (zone.flora === 'pine' ? 1.15 : 1));
           }

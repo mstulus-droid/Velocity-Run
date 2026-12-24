@@ -47,6 +47,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #hPlace{font:900 40px/1 'Orbitron',sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.85)}
 #hPlace small{font-size:17px;font-weight:700;color:rgba(255,255,255,.75)}
 #hPlace.podium{color:var(--yellow)}
+#hud.urgent #hLeft,#hud.urgent #hPlace{color:#ff6a5c}
 .hudright{text-align:right}
 #hNear{margin-top:3px;font-size:14px;font-weight:700;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.9)}
 
@@ -162,7 +163,8 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #race>div{min-width:min(430px,60vw)}
 #raceLevel{font:900 clamp(1.5rem,3.4vw,2.2rem)/1.1 'Orbitron',sans-serif}
 #raceCity{font-weight:600;font-size:18px;color:var(--green)}
-#raceInfo,#raceBest{font-weight:600;font-size:15px}
+#raceInfo,#raceBest,#raceRule{font-weight:600;font-size:15px}
+#raceRule{max-width:52ch;margin:2px auto 0}
 #raceInfo span{display:inline-block;margin:0 9px}
 #raceBest{color:var(--yellow)}
 #race button{width:52px;height:52px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:var(--glass);cursor:pointer;pointer-events:auto;font-size:17px}
@@ -199,10 +201,10 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   #menu{padding-top:12px;padding-bottom:calc(44px + env(safe-area-inset-bottom,0px));gap:6px}
   h1.title{font-size:2.1rem;display:flex;gap:.3em}
   h1.title .l2::before{display:none}
-  .subtitle{font-size:14px;margin-top:4px}
+  .subtitle{font-size:14px;margin-top:4px;max-width:44ch}
   .subtitle br{display:none}
   .console{gap:6px 22px}
-  #raceLevel{font-size:1.2rem}#raceCity{display:none}#raceInfo,#raceBest{font-size:13px}
+  #raceLevel{font-size:1.2rem}#raceCity{display:none}#raceInfo,#raceBest,#raceRule{font-size:13px}
   #race button{width:44px;height:44px}
   .jobs{font-size:14px}.jobs li{padding:1px 0}
   #btnPlay{padding:12px 28px;font-size:15px}
@@ -210,7 +212,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 }
 
 /* ===== garasi: mobilnya sendiri yang jadi gambar, panelnya di tepi ===== */
-#shopOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
+#shopOv,#dayOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
 .panel{pointer-events:auto;width:min(440px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:rgba(10,9,18,.86);text-align:left}
 .panel header{display:flex;justify-content:space-between;align-items:center;font-size:18px}
 .panel h2{font:900 18px 'Orbitron',sans-serif}
@@ -260,11 +262,28 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .panel footer{margin:6px -22px 0;display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:-20px;padding:16px 22px 20px;background:linear-gradient(transparent,#0a0912 12px)}
 .panel footer .btn-primary{padding:12px 22px;font-size:14px}
 @media (max-width:760px){
-  #shopOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
+  #shopOv,#dayOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
   .panel{width:100%;max-height:66%;padding:14px 16px}
   .panel footer{bottom:-14px;margin:6px -16px 0;padding:16px 16px 14px}
   #btnBuyLook{padding:10px 12px;white-space:nowrap}
 }
+
+/* ===== balapan harian ===== */
+#dayDate{margin-top:8px;font:700 16px 'Exo 2',sans-serif;color:var(--green)}
+#dayInfo{margin-top:2px}
+#dayInfo span:not(:last-child)::after{content:' · '}
+#dayOv p{margin-top:8px}
+#dayOv p,#dayInfo,#dayBest,#dayMsg,#dayOv label{font:600 15px/1.4 'Exo 2',sans-serif}
+#dayTime{margin-top:10px;font:900 34px/1.1 'Orbitron',sans-serif}
+#dayBest{margin:4px 0 14px;color:var(--yellow)}
+#dayList{list-style:none;margin:6px 0;font:600 15px 'Exo 2',sans-serif}
+#dayList li{display:grid;grid-template-columns:26px 1fr auto;gap:8px;padding:4px 8px;border-radius:5px}
+#dayList li.me{background:rgba(255,46,110,.3)}
+#dayList b,#dayList i{font:700 14px 'JetBrains Mono',monospace}
+#dayOv label{display:block;margin-top:14px}
+#dayName{display:block;width:100%;height:46px;margin:5px 0;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font:600 17px 'Exo 2',sans-serif;user-select:text;-webkit-user-select:text}
+#dayOv .lab{margin-top:14px}
+#dayOv small{font:500 13px/1.35 'Exo 2',sans-serif;color:rgba(255,255,255,.72)}
 
 /* ===== hasil balapan ===== */
 .card{background:rgba(10,9,18,.9);border:1px solid var(--line);border-radius:16px;padding:22px 26px;width:min(760px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;
@@ -305,7 +324,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .langtoggle{position:absolute;top:max(12px,env(safe-area-inset-top,0px) + 6px);left:16px;display:flex;gap:4px}
 .langtoggle button,.corner button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--glass);cursor:pointer;font:700 13px 'Orbitron',sans-serif;color:rgba(255,255,255,.75);pointer-events:auto}
 .langtoggle button.on{border-color:var(--neon);background:rgba(255,46,110,.35);color:#fff}
-.corner{position:absolute;top:max(12px,env(safe-area-inset-top,0px) + 6px);right:16px}
+.corner{display:flex;gap:4px;position:absolute;top:max(12px,env(safe-area-inset-top,0px) + 6px);right:16px}
 .backlink{position:fixed;bottom:calc(4px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;z-index:31;font:600 13px 'Exo 2',sans-serif;pointer-events:none}
 .backlink a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;pointer-events:auto;color:rgba(255,255,255,.72);text-decoration:none}
 .backlink a:hover{color:#fff}
@@ -317,37 +336,42 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 </style>
 <!-- Import map: lets the raw source run on any static host (no build step).
      Under `vite dev` / `vite build`, bare "three" imports resolve from node_modules instead. -->
-<!-- ?v=7 (was 2): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
+<!-- ?v=8 (was 2, then 7): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
 <script type="importmap">
   { "imports": {
     "three": "./vendor/three.module.js",
-    "./src/audio.js": "./src/audio.js?v=7",
-    "./src/cars.js": "./src/cars.js?v=7",
-    "./src/config.js": "./src/config.js?v=7",
-    "./src/drive.js": "./src/drive.js?v=7",
-    "./src/fx.js": "./src/fx.js?v=7",
-    "./src/game.js": "./src/game.js?v=7",
-    "./src/i18n.js": "./src/i18n.js?v=7",
-    "./src/input.js": "./src/input.js?v=7",
-    "./src/levels.js": "./src/levels.js?v=7",
-    "./src/render/atmos.js": "./src/render/atmos.js?v=7",
-    "./src/render/city.js": "./src/render/city.js?v=7",
-    "./src/render/gates.js": "./src/render/gates.js?v=7",
-    "./src/render/geo.js": "./src/render/geo.js?v=7",
-    "./src/render/items.js": "./src/render/items.js?v=7",
-    "./src/render/path.js": "./src/render/path.js?v=7",
-    "./src/render/props.js": "./src/render/props.js?v=7",
-    "./src/render/renderer.js": "./src/render/renderer.js?v=7",
-    "./src/render/road.js": "./src/render/road.js?v=7",
-    "./src/render/sky.js": "./src/render/sky.js?v=7",
-    "./src/render/tyres.js": "./src/render/tyres.js?v=7",
-    "./src/render/vehicles.js": "./src/render/vehicles.js?v=7",
-    "./src/render/world.js": "./src/render/world.js?v=7",
-    "./src/rivals.js": "./src/rivals.js?v=7",
-    "./src/save.js": "./src/save.js?v=7",
-    "./src/sounds.js": "./src/sounds.js?v=7",
-    "./src/track.js": "./src/track.js?v=7",
-    "./src/ui.js": "./src/ui.js?v=7"
+    "./src/audio.js": "./src/audio.js?v=8",
+    "./src/cars.js": "./src/cars.js?v=8",
+    "./src/config.js": "./src/config.js?v=8",
+    "./src/daily.js": "./src/daily.js?v=8",
+    "./src/dayboard.js": "./src/dayboard.js?v=8",
+    "./src/drive.js": "./src/drive.js?v=8",
+    "./src/fx.js": "./src/fx.js?v=8",
+    "./src/game.js": "./src/game.js?v=8",
+    "./src/ghost.js": "./src/ghost.js?v=8",
+    "./src/i18n.js": "./src/i18n.js?v=8",
+    "./src/input.js": "./src/input.js?v=8",
+    "./src/levels.js": "./src/levels.js?v=8",
+    "./src/races.js": "./src/races.js?v=8",
+    "./src/render/atmos.js": "./src/render/atmos.js?v=8",
+    "./src/render/city.js": "./src/render/city.js?v=8",
+    "./src/render/gates.js": "./src/render/gates.js?v=8",
+    "./src/render/geo.js": "./src/render/geo.js?v=8",
+    "./src/render/items.js": "./src/render/items.js?v=8",
+    "./src/render/path.js": "./src/render/path.js?v=8",
+    "./src/render/props.js": "./src/render/props.js?v=8",
+    "./src/render/renderer.js": "./src/render/renderer.js?v=8",
+    "./src/render/road.js": "./src/render/road.js?v=8",
+    "./src/render/sky.js": "./src/render/sky.js?v=8",
+    "./src/render/tyres.js": "./src/render/tyres.js?v=8",
+    "./src/render/vehicles.js": "./src/render/vehicles.js?v=8",
+    "./src/render/works.js": "./src/render/works.js?v=8",
+    "./src/render/world.js": "./src/render/world.js?v=8",
+    "./src/rivals.js": "./src/rivals.js?v=8",
+    "./src/save.js": "./src/save.js?v=8",
+    "./src/sounds.js": "./src/sounds.js?v=8",
+    "./src/track.js": "./src/track.js?v=8",
+    "./src/ui.js": "./src/ui.js?v=8"
   } }
 </script>
 <!-- Pratinjau tautan (WhatsApp, LinkedIn, X) -->
@@ -395,7 +419,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <!-- MENU -->
 <div class="overlay on" id="menu">
   <div class="langtoggle"><button id="langId">ID</button><button id="langEn">EN</button></div>
-  <div class="corner"><button class="btnMusic"></button></div>
+  <div class="corner"><button id="btnDaily" data-key="daily">HARIAN</button><button class="btnMusic"></button></div>
   <div class="vr-top">
     <h1 class="title" aria-label="VELOCITY RUN"><span class="l1">VELOCITY</span><span class="l2"><b>RUN</b></span></h1>
     <p class="subtitle" data-key="tagline"></p>
@@ -403,7 +427,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div class="console">
     <div id="race">
       <button id="btnPrev">◄</button>
-      <div><div id="raceLevel"></div><div id="raceCity"></div><div id="raceInfo"></div><div id="raceBest"></div></div>
+      <div><div id="raceLevel"></div><div id="raceCity"></div><div id="raceRule"></div><div id="raceInfo"></div><div id="raceBest"></div></div>
       <button id="btnUp">►</button>
     </div>
     <div class="jobbox"><span class="lab" data-key="jobs">PEKERJAAN SAMPINGAN</span><ul class="jobs" id="jobs"></ul></div>
@@ -438,6 +462,26 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
       <div id="looks"></div>
     </div>
     <footer><div id="lookBar" hidden><button class="btn" id="btnBuyLook"></button><span id="lookNote"></span></div><button class="btn btn-primary" id="btnShopClose" data-key="shopClose">SELESAI</button></footer>
+  </div>
+</div>
+
+<!-- BALAPAN HARIAN -->
+<div class="overlay" id="dayOv">
+  <div class="panel">
+    <header><h2 data-key="dayTitle">BALAPAN HARIAN</h2></header>
+    <div id="dayDate"></div>
+    <div id="dayInfo"></div>
+    <p data-key="dayRule"></p>
+    <div id="dayTime" hidden></div>
+    <div id="dayBest"></div>
+    <div id="dayMsg" role="status"></div>
+    <button class="btn btn-ghost" id="dayAgain" data-key="daySend" hidden>KIRIM LAGI</button>
+    <label for="dayName" data-key="dayName">Nama di papan</label>
+    <input id="dayName" autocomplete="off" spellcheck="false">
+    <small data-key="dayNameTip"></small>
+    <div class="lab" data-key="dayTop">TERCEPAT HARI INI</div>
+    <ol id="dayList"></ol>
+    <footer><button class="btn btn-ghost" id="btnDayClose" data-key="backMenu">MENU</button><button class="btn btn-primary" id="dayStart"></button></footer>
   </div>
 </div>
 
@@ -486,6 +530,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 
 <div class="backlink"><a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
-<script type="module" src="./src/main.js?v=7"></script>
+<script type="module" src="./src/main.js?v=8"></script>
 </body>
 </html>

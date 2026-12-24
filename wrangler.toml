@@ -1,0 +1,10 @@
+# Cloudflare Pages: the repo root is the site, functions/ is the server of the
+# daily race, and this file is the only place its settings are kept.
+name = "velocity-run"
+pages_build_output_dir = "."
+compatibility_date = "2026-07-09"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "velocity-run"
+database_id = "6577d95b-345a-48ad-81b3-1f871a4ff3c4"

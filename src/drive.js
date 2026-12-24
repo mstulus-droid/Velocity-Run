@@ -6,7 +6,8 @@
 // Units: speed in game units/s, sideways in lane units (road half-width = 1).
 
 import { clamp } from './config.js';
-import { zoneOf } from './levels.js';
+import { zoneNow } from './races.js';
+import { sideLimits } from './track.js';
 
 /* top of each gear and its pull, as a share of the level's cruising speed */
 const GEARS = [
@@ -16,7 +17,6 @@ const GEARS = [
 const SHIFT_T = 0.12;       // clutch time: no drive while it lasts
 const STEER_RATE = 2.1;     // sideways speed at full lock
 const HANDS = 9, LET_GO = 14;      // how fast the wheel is turned, and unwinds: full locks per second
-export const WALL_X = 1.29;  // where the car's side meets the barrier
 
 export const newDrive = () => ({
   wheel: 0, steerS: 0, vx: 0, brakeP: 0, gear: 0, shiftT: 0, rpm: 0.2,
@@ -26,8 +26,12 @@ export const newDrive = () => ({
   shifted: false, driftEnd: 0,
   spool: 0, blew: false,    // turbo pressure 0..1; blew = it was let off this frame
   air: null,                // { y, vy, t } while the car is off the ground
+  wet: 0,                   // 0 dry .. 1 soaked: rain takes a while to make the road slippery
+  onCut: false,             // on a short cut
   wall: 0, wallSide: 0,     // how hard the barrier was hit this frame, and which one
 });
+
+export const slippery = (G) => (['rain', 'snow'].includes(zoneNow(G).weather) ? 1 : 0);
 
 /** Advance the car by dt. Leaves one-frame events in `shifted`, `blew` and `driftEnd`. */
 export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }) {
@@ -41,7 +45,9 @@ export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }
   G.steerS += (G.wheel - G.steerS) * Math.min(1, dt * 20);
   gas ||= G.shotT > 0;                      // nitro pushes by itself
   G.brakeP += ((brake ? 1 : 0) - G.brakeP) * Math.min(1, dt * (brake ? 9 : 14));
-  const offroad = Math.abs(G.playerX) > 1.05;
+  const edge = sideLimits(G.pos, G.playerX);
+  const offroad = Math.abs(G.playerX) > 1.05 && !edge.inside && !edge.open;
+  G.onCut = edge.inside;
 
   /* ---------- drift: brake and turn hard to break the rear loose, hold the steer to keep it ---------- */
   if (!G.drift && brake && Math.abs(G.steerS) > 0.55 && !flying && G.speed > cruise * 0.45 && !offroad) {
@@ -86,10 +92,9 @@ export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }
   G.accel += ((G.speed - v0) / (cruise * dt) - G.accel) * Math.min(1, dt * 14);
 
   /* ---------- tyres ---------- */
-  const weather = zoneOf(G.level).weather;
-  const wet = weather === 'rain' || weather === 'snow';
+  G.wet += (slippery(G) - G.wet) * Math.min(1, dt * 0.5);
   const spd = Math.min(1, G.speed / topSpeed), held = 1 + stat.aero * spd * spd;      // the wind presses it down
-  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 11 : 15) * stat.grip * held;
+  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : 15 - 4 * G.wet) * stat.grip * held;
   const turn = G.steerS * STEER_RATE * (0.7 + 0.3 * stat.grip * held) * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
   G.vx += (turn - G.vx) * Math.min(1, dt * grip);
   // bends throw the car outwards; a drift into the bend holds it on the line
@@ -97,10 +102,12 @@ export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }
   G.playerX += (flying ? G.vx : G.vx - push) * dt;
   // concrete barriers either side: the car rubs along them and bounces off
   G.wall = 0;
-  if (Math.abs(G.playerX) > WALL_X) {
-    const side = Math.sign(G.playerX);
-    G.wall = Math.max(0.2, G.vx * side); G.wallSide = side;
-    G.playerX = side * WALL_X; G.vx = -side * Math.min(G.wall * 0.4, 0.7);
+  const past = Math.max(G.playerX - edge.hi, edge.lo - G.playerX);
+  if (past > 0 && edge.soft) { G.playerX = clamp(G.playerX, edge.lo, edge.hi); G.vx *= 0.5; }
+  else if (past > 0) {
+    const side = G.playerX > edge.hi ? 1 : -1;
+    G.wall = Math.max(past > 0.1 ? 1.3 : 0.2, G.vx * side); G.wallSide = side;      // far past it = straight into the end of the divider
+    G.playerX = side > 0 ? edge.hi : edge.lo; G.vx = -side * Math.min(G.wall * 0.4, 0.7);
     G.speed -= Math.min(G.speed, cruise * (0.05 * G.wall + 0.5 * dt));
   }
 

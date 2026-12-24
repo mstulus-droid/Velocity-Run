@@ -1,10 +1,11 @@
-// What is kept between races: money, cars and parts bought, the best time of
-// each level, and the three jobs on the board.
+// What is kept between races: money, cars and parts bought, the champions
+// beaten, the best time of each race (`best`; `times` is from when every race had
+// a new road), and the three jobs on the board.
 
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {} });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {} });
 
 function read() {
   try {
@@ -41,6 +42,7 @@ export const PART_MAX = 5;
 const PRICES = [60, 160, 380, 800, 1500], TANKS = [600, 900, 1400, 2200, 3500];      // the first tank costs about a car
 export const PARTS = ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'tank', 'damper', 'magnet'];
 export const partLevel = (id) => save.parts[id] || 0;
+const fitted = partLevel;
 export const partPrice = (id) => (id === 'tank' ? TANKS : PRICES)[partLevel(id)];
 export function buyPart(id) {
   const price = partPrice(id);
@@ -50,8 +52,8 @@ export function buyPart(id) {
   store();
   return true;
 }
-/** The chosen car with the workshop parts on it. */
-export function statsOf(car) {
+/** The chosen car with the workshop parts on it, or with whatever `partLevel` says. */
+export function statsOf(car, partLevel = fitted) {
   const s = car.stat;
   return {
     top: s.top * (1 + 0.012 * partLevel('engine')),
@@ -65,6 +67,16 @@ export function statsOf(car) {
     aero: 0.06 * partLevel('aero'),                   // extra grip at full speed
     reach: 0.44 + 0.11 * partLevel('magnet'),         // how far to the side coins are picked up
   };
+}
+
+/** Beaten for the first time, a champion hands over the car; whoever already has one gets money. */
+export function winBoss(boss) {
+  if (save.bosses.includes(boss.id)) return null;
+  save.bosses.push(boss.id);
+  const car = CARS.find((c) => c.id === boss.car), had = owns(car), pay = had ? Math.round(car.price * 0.25) : 0;
+  if (!had) save.cars.push(car.id);
+  save.wallet += pay;
+  return { car, had, pay };
 }
 
 /* ---------- looks: options are bought once, worn per car ---------- */

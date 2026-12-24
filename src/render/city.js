@@ -8,7 +8,7 @@ import { ROADW } from '../config.js';
 import { path, ROWS, sample } from './path.js';
 import { pal } from './atmos.js';
 import { G } from '../game.js';
-import { zoneOf } from '../levels.js';
+import { zoneNow } from '../races.js';
 import { track } from '../track.js';
 import { shared, hash, HEAD, FINISH } from './geo.js';
 
@@ -85,7 +85,7 @@ export class City {
 
   update() {
     let n = 0;
-    const zone = zoneOf(G.level);
+    const zone = zoneNow(G);
     if (!zone.city) { this.mesh.count = 0; return; }
     const from = Math.max(0, (path.playerRow | 0) - 34);
     for (let i = from; i < ROWS && n < this.max; i++) {

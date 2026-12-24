@@ -4,17 +4,18 @@
 import { $, t, num, LANG } from './i18n.js';
 import { CARS, LOOKS, carLabel } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
-import { RIVALS, raceLen, prize, zoneOf } from './levels.js';
+import { prize, LEVEL_NOTE } from './levels.js';
+import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook } from './save.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
-const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
+export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
 /** 83.42 -> 1:23,4 */
-const fmtTime = (s) => Math.floor(s / 60) + ':' + comma((Math.floor((s % 60) * 10) / 10).toFixed(1).padStart(4, '0'));
-const coins = (n) => '⬤ ' + num(n);
+export const fmtTime = (s) => Math.floor(s / 60) + ':' + comma((Math.floor((s % 60) * 10) / 10).toFixed(1).padStart(4, '0'));
+export const coins = (n) => '⬤ ' + num(n);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-const cityName = (z) => (LANG === 'en' ? z.en : z.id);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+export const cityName = (z) => (LANG === 'en' ? z.en : z.id);
+export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
 export function show(id, on) { $(id).classList.toggle('on', on); }
 
@@ -27,16 +28,24 @@ const replay = (e) => { e.classList.remove('on'); void e.offsetWidth; e.classLis
 
 /* ---------- title screen ---------- */
 export function showMenu(G) {
-  const L = G.level, best = save.times[L];
+  const L = G.level, R = G.race, best = save.best[R.id], endless = R.mode === 'knockout';
   $('raceLevel').textContent = t('level') + ' ' + L;
-  $('raceCity').textContent = cityName(zoneOf(L));
-  $('raceInfo').replaceChildren(...[fmtDist(raceLen(L)), t('opponents').replace('{n}', RIVALS), t('prizeFor').replace('{n}', num(prize(L, 1)))].map((text) => el('span', '', text)));
+  $('raceCity').textContent = cityName(R.zone) + ' · ' + t('md_' + R.mode);
+  $('raceRule').textContent = ruleOf(R, stakeOf(L, save.wallet));
+  $('raceInfo').replaceChildren(...[endless ? '' : fmtDist(R.len), R.rivals ? t('opponents').replace('{n}', R.rivals) : '', t(R.mode === 'clock' ? 'prizeGold' : 'prizeFor').replace('{n}', num(prize(L, 1)))].filter(Boolean).map((text) => el('span', '', text)));
   $('raceBest').textContent = best ? t('bestTime').replace('{t}', fmtTime(best)) : '';
   $('btnPrev').disabled = L <= 1; $('btnUp').disabled = L >= G.bestLevel;
   $('btnPrev').setAttribute('aria-label', t('levelDown')); $('btnUp').setAttribute('aria-label', t('levelUp'));
   $('jobs').replaceChildren(...save.jobs.map(jobLine));
   showCars(G);
 }
+/** One line on what is special about this race; nothing for a plain one. */
+function ruleOf({ mode, boss }, stake) {
+  if (!boss) return mode === 'race' ? '' : mode === 'duel' && !stake ? t('ru_duelFree') : t('ru_' + mode).replace('{n}', num(stake));
+  const car = CARS.find((c) => c.id === boss.car);
+  return bossLine(boss) + '. ' + (save.bosses.includes(boss.id) ? t('bossBeaten') : t(owns(car) ? 'bossMoney' : 'bossCar').replace('{car}', car.name).replace('{n}', num(car.price * 0.25)));
+}
+const bossLine = (boss) => t('bossIs').replace('{name}', boss.name).replace('{trait}', t(boss.trait));
 const jobText = (id, goal) => t('jb_' + id).replace('{n}', goal);
 function jobLine(id) {
   const li = el('li', '', jobText(id, jobGoal(id)));
@@ -159,12 +168,13 @@ export function setFever(on) {
   if (on) $('lvlBanner').classList.remove('on');   // OVERDRIVE takes the stage
 }
 
-/** Before the start: which race this is; the note says what is new on the road. */
-export function levelBanner(level, zone, noteKey) {
+/** Before the start: which race this is, and its rules or what is new on the road. */
+export function levelBanner(race, stake) {
   const b = $('lvlBanner');
-  b.querySelector('b').textContent = t('level') + ' ' + level;
-  b.querySelector('i').textContent = cityName(zone);
-  b.querySelector('span').textContent = noteKey ? t(noteKey) : '';
+  b.querySelector('b').textContent = race.mode === 'daily' ? t('dayTitle') : t('level') + ' ' + race.level;
+  b.querySelector('i').textContent = race.boss ? bossLine(race.boss) : cityName(race.zone) + (race.mode === 'daily' ? '' : ' · ' + t('md_' + race.mode));
+  const note = LEVEL_NOTE[race.level];
+  b.querySelector('span').textContent = race.mode === 'race' || race.boss ? (note ? t(note) : '') : race.mode === 'daily' ? '' : ruleOf(race, stake);
   replay(b);
 }
 export const coin = () => replay($('hCoins'));
@@ -179,21 +189,23 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ place, of, near, time, coins: money, kmh, nitro, tank, starting, boosting, left, gear, comboP, draft, dots, me, danger }) {
+export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coins: money, kmh, nitro, tank, starting, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
-  put('place', place, (v) => { $('hPlace').firstChild.textContent = 'P' + v; $('hPlace').classList.toggle('podium', v <= 3); replay($('hPlace')); });
-  text('hOf', '/' + of);
+  put('place', big, (v) => { $('hPlace').firstChild.textContent = v; if (typeof v === 'string') replay($('hPlace')); });
+  put('podium', good, (v) => $('hPlace').classList.toggle('podium', v));
+  put('urgent', urgent, (v) => $('hud').classList.toggle('urgent', v));
+  text('hOf', small);
   text('hCoins', coins(money));
   text('hTime', fmtTime(time));
-  text('hNear', near ? (near.dz > 0 ? '▲ ' : '▼ ') + near.name + ' ' + Math.round(Math.abs(near.dz) / UNITS_PER_M) + ' m' : '');
-  text('hLeft', t('toFinish').replace('{m}', fmtDist(left)));
+  text('hNear', near ? (near.dz > 0 ? '▲ ' : '▼ ') + near.name + ' ' + Math.round(Math.abs(near.dz) / UNITS_PER_M) + ' m' : ghost === null ? '' : t('ghost') + ' ' + (ghost > 0 ? '+' : '−') + comma(Math.abs(ghost).toFixed(1)));
+  text('hLeft', ko ? t('koIn').replace('{n}', ko) : t('toFinish').replace('{m}', fmtDist(left)));
   put('kmh', Math.round(kmh), (v) => { $('speedVal').firstChild.textContent = v; });
   text('hGear', gear);
   put('nitro', tank + ':' + nitro.toFixed(2), () => [...$('bottles').children].forEach((b, i) => { b.hidden = i >= tank; b.style.setProperty('--f', clamp(nitro - i, 0, 1)); }));
   put('draft', Math.round(draft * 20) / 20, (v) => { $('draftFill').style.transform = `scaleX(${v})`; });
   put('comboP', Math.round(comboP * 100) / 100, (v) => { $('combo').style.setProperty('--left', v); });
   const marks = $('lvlBar').children;                          // five rivals, then the player
-  [...dots, me].forEach((p, i) => put('dot' + i, Math.round(p * 400) / 4, (v) => { marks[i].style.left = v + '%'; }));
+  for (let i = 0; i < 6; i++) put('dot' + i, i === 5 ? Math.round(me * 400) / 4 : dots[i] == null ? null : Math.round(dots[i] * 400) / 4, (v) => { marks[i].hidden = v === null; marks[i].style.left = v + '%'; });
   put('danger', danger, (v) => $('hud').classList.toggle('chased', v));      // the mirror: up while somebody is right behind
   const b = $('btnNitro');
   b.classList.toggle('boost', boosting);
@@ -213,18 +225,30 @@ export function flash(strength = 0.35) {
 
 /* ---------- the result ---------- */
 export function showResult(s) {
-  $('resPlace').textContent = s.place === 1 ? t('won') : t('placed').replace('{n}', s.place);
+  const failed = { clock: 'clockFail', duel: 'duelFail' }[s.mode] ?? 'notYet', podium = s.mode !== 'clock' && s.mode !== 'duel';
+  $('resPlace').textContent = s.title;
   $('resPlace').classList.toggle('podium', s.passed);
-  $('resNote').textContent = s.opened ? t('opened').replace('{n}', s.level + 1) : t(s.passed ? 'stillOpen' : 'notYet');
+  $('resNote').textContent = [
+    s.won && t(s.won.had ? 'bossPaid' : 'carWon').replace('{name}', s.boss.name).replace('{car}', s.won.car.name),
+    s.boss && !s.beat && !save.bosses.includes(s.boss.id) && t('bossAhead').replace('{name}', s.boss.name),
+    s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed ? t(failed) : podium && !s.won ? t('stillOpen') : '',
+  ].filter(Boolean).join(' ');
   $('resNote').classList.toggle('good', s.passed);
-  $('resTable').replaceChildren(...s.table.map((row, i) => {
+  // against the clock there is nobody to list: the medals instead, and which one it was
+  const medals = [['gold', '≥ ' + MEDAL[0]], ['silver', '≥ ' + MEDAL[1]], ['bronze', '> 0']].map(([key, left], i) => {
+    const li = el('li', s.rank === i + 1 ? 'me' : '');
+    li.append(el('b', '', i + 1), el('span', '', t(key)), el('small', '', t('timeLeft') + ' ' + left + ' ' + t('sec')), el('i', '', s.rank === i + 1 ? comma(s.clock.toFixed(1)) : ''));
+    return li;
+  });
+  const gap = (row, i) => (s.mode === 'knockout' ? (row.out ? fmtTime(row.out) : '✓') : i ? '+' + comma((row.time - s.table[0].time).toFixed(1)) : fmtTime(row.time));
+  $('resTable').replaceChildren(...s.mode === 'clock' ? medals : s.table.map((row, i) => {
     const li = el('li', row.me ? 'me' : '');
-    li.append(el('b', '', i + 1), el('span', '', row.me ? t('you') : row.name), el('small', '', row.car.name), el('i', '', i ? '+' + comma((row.time - s.table[0].time).toFixed(1)) : fmtTime(row.time)));
+    li.append(el('b', '', i + 1), el('span', '', row.me ? t('you') : row.name), el('small', '', row.car.name), el('i', '', gap(row, i)));
     return li;
   }));
   $('newTime').classList.toggle('on', s.isBest);
-  const gain = (name, n) => { const li = el('li', '', name); li.append(el('b', '', '+' + num(n))); return li; };
-  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
+  const gain = (name, n) => { const li = el('li', '', name); li.append(el('b', '', (n < 0 ? '−' : '+') + num(Math.abs(n)))); return li; };
+  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), ...(s.stake ? [gain(t('rStake'), s.stake)] : []), ...(s.won?.pay ? [gain(t('rBoss'), s.won.pay)] : []), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
   countUp($('resTotal'), s.total);
   $('resWallet').textContent = coins(s.wallet);
   $('finalNM').textContent = s.nearMisses; $('finalCombo').textContent = '×' + s.maxCombo; $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
@@ -239,7 +263,7 @@ function countUp(e, to) {
   const t0 = performance.now();
   const step = (now) => {
     const p = clamp((now - t0) / 900, 0, 1);
-    e.textContent = '⬤ +' + num(to * (1 - (1 - p) ** 3));
+    e.textContent = '⬤ ' + (to < 0 ? '−' : '+') + num(Math.abs(to) * (1 - (1 - p) ** 3));
     if (p < 1) requestAnimationFrame(step);
   };
   step(t0);

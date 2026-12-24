@@ -395,7 +395,7 @@ export class Fleet {
   /** The fleet's name for a rival's car; the model is fetched the first time. */
   racer(car) {
     const kind = 'r-' + car.id;
-    if (!(kind in this.kinds)) this.stock(kind, solid(car), 5);
+    if (!(kind in this.kinds)) this.stock(kind, solid(car), 7);
     return kind;
   }
   lamps(kind) { return this.kinds[kind] ?? { tail: { x: 440, y: 470 }, head: { x: 440, y: 470 } }; }

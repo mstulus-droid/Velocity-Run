@@ -321,6 +321,7 @@ export const Snd = {
   overrun() { for (let i = 0, at = 0.05; i < 2 + pick(3); i++, at += 0.06 + Math.random() * 0.13) this.play('pop' + pick(4), 0.25 + Math.random() * 0.3, 0.85 + Math.random() * 0.4, 0, at); },
   overtake(lead) { this.take('pass', 0.45); this.play('pickup', lead ? 0.5 : 0.25); if (lead) this.play('cheer', 0.3); },
   scrape(side = 0) { this.take('scrape', 0.6, side * 0.6); this.take('hit', 0.45, side * 0.5); },
+  cone(side) { this.take('hit', 0.3, side * 0.5, 1.5); },
   warn() { this.play('horn0', 0.6); },
   pass(kind, side, tight) {
     const big = kind === 'truck' || kind === 'bus' || kind === 'ramp';

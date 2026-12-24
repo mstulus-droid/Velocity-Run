@@ -41,6 +41,7 @@ export function brakeHeld() { return input.brake || input.brakeTouch; }
 
 export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;            // a name is being typed
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
