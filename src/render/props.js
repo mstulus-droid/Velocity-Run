@@ -71,7 +71,27 @@ function cactus() {
   const tip = (x, y, r) => tinted(placed(new THREE.SphereGeometry(r, 8, 6), x, y, 0), G);
   return concat([tube([[0, 0, 0], [0, 900, 0], [10, 1900, 0]], 125, 115, G), tip(10, 1900, 115), arm(1, 850, 850), tip(360, 1700, 75), arm(-1, 600, 700), tip(-360, 1300, 75)]);
 }
-const FLORA = { palm, pine, tree, cactus };
+function sakura() {
+  const parts = [tube([[0, 0, 0], [40, 500, 0], [-60, 1150, 30]], 105, 65, 0x3a2824, 5), tube([[0, 800, 0], [-300, 1300, 40], [-560, 1650, 60]], 55, 25, 0x3a2824, 4), tube([[0, 900, 0], [260, 1350, -40], [520, 1600, -60]], 55, 25, 0x3a2824, 4)];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, r = i ? 560 : 0, y = 1650 + (i % 3) * 230;
+    parts.push(tinted(placed(rough(new THREE.IcosahedronGeometry(470 - (i % 3) * 60, 2), 150), Math.cos(a) * r, y, Math.sin(a) * r), [0xe890b0, 0xf4b4cc, 0xd87aa0][i % 3]));
+  }
+  return concat(parts);
+}
+function bamboo() {
+  const parts = [];
+  for (let i = 0; i < 9; i++) {
+    const x = (hash(i) - 0.5) * 900, z = (hash(i + 20) - 0.5) * 900, h = 2700 + hash(i + 40) * 1700, lean = (hash(i + 60) - 0.5) * 900;
+    parts.push(tube([[x, 0, z], [x + lean * 0.12, h * 0.4, z], [x + lean * 0.45, h * 0.8, z], [x + lean, h, z]], 46, 16, i % 2 ? 0x5c7a34 : 0x6f8c3a, 7));
+    for (let k = 0; k < 6; k++) {                 // leaves hang in tufts from the upper half
+      const f = 0.5 + k * 0.09, g = new THREE.ConeGeometry(130, 620, 4, 1, true); g.scale(1, 1, 0.25);
+      parts.push(tinted(placed(g, x + lean * f * f + (hash(i * 9 + k) - 0.5) * 380, h * f, z + (hash(i * 7 + k) - 0.5) * 380, 2.5, k * 1.3 + i, 0), k % 2 ? 0x3e6a2a : 0x527f34));
+    }
+  }
+  return concat(parts);
+}
+const FLORA = { palm, pine, tree, cactus, sakura, bamboo };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
@@ -181,7 +201,8 @@ export class Props {
     }), 4);
   }
 
-  update(track, glows) {
+  /** `clear`: the row around which nothing stands, so the garage camera sees the car */
+  update(track, glows, clear) {
     this.lamp.color.copy(pal.lamp).multiplyScalar(4);
     const all = [this.posts, this.heads, this.signs, this.ads, this.tunnel, this.portals, ...Object.values(this.flora)];
     for (const m of all) m.mesh.count = 0;
@@ -196,7 +217,7 @@ export class Props {
         if (!after) this.portals.add(sample(i + 1, 0, 0, ROADW), p.heading);
         continue;
       }
-      if (!s.props.length) continue;
+      if (!s.props.length || Math.abs(i - clear) < 14) continue;
       for (const pr of s.props) {
         if (pr.kind === 'post') {
           const p = sample(i, pr.side * (WALL + 0.05), 0, ROADW), yaw = p.heading + (pr.side < 0 ? Math.PI : 0);      // the arm (local +x) reaches over the road

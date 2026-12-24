@@ -96,16 +96,26 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.screenshot({ path: join(SHOTS, '08-result.png') });
 
   // the garage sells a car and a part, and only what the money covers
-  await page.evaluate(() => { window.__vr.save.wallet = 570; });
+  await page.evaluate(() => { window.__vr.save.wallet = 440; });
   await page.click('#btnOverShop');
   await page.click('#cars button:nth-child(3)');
   if (!(await page.evaluate(() => document.getElementById('btnBuyCar').disabled))) fail('a car too dear can be bought');
   await page.click('#cars button:nth-child(2)');
   await page.click('#btnBuyCar');
-  await page.click('#parts [data-part=engine] button');
-  const shop = await page.evaluate(() => ({ wallet: window.__vr.save.wallet, engine: window.__vr.save.parts.engine, cars: window.__vr.save.cars.join() }));
-  if (shop.wallet !== 10 || shop.engine !== 1 || shop.cars !== 'i4,v6') fail('buying went wrong: ' + JSON.stringify(shop));
-  await page.click('#cars button:nth-child(10)');                       // just looking
+  await page.click('#tabs [data-tab=parts]');
+  await page.click('#parts [data-part=turbo] button');
+  // a colour is tried on first, and only stays once it is paid for
+  await page.click('#tabs [data-tab=looks]');
+  await page.click('[data-look=glow] button:nth-child(2)');
+  if (!(await page.evaluate(() => document.getElementById('btnBuyLook').disabled))) fail('a look too dear can be bought');
+  await page.click('[data-look=glow] button:nth-child(1)');
+  await page.click('[data-look=paint] button:nth-child(5)');
+  await page.click('#btnBuyLook');
+  await page.click('[data-look=rim] button:nth-child(3)');              // only tried on
+  await page.click('#tabs [data-tab=cars]');
+  const shop = await page.evaluate(() => ({ look: JSON.stringify(window.__vr.save.looks), wallet: window.__vr.save.wallet, turbo: window.__vr.save.parts.turbo, cars: window.__vr.save.cars.join() }));
+  if (shop.wallet !== 0 || shop.turbo !== 1 || shop.cars !== 'i4,f4' || shop.look !== '{"f4":{"glow":0,"paint":4}}') fail('buying went wrong: ' + JSON.stringify(shop));
+  await page.click('#cars button:nth-child(16)');                       // just looking
   await page.click('#btnShopClose');
   if ((await page.evaluate(() => window.__vr.G.car)) !== 1) fail('left the garage in a car that is not paid for');
 

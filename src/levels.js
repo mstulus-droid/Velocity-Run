@@ -2,7 +2,7 @@
 // what it pays, how hard the road gets, and which city it runs through.
 //
 // Difficulty follows one slow saturating curve (`k`) over the level number, and
-// traffic thickens towards the finish. There is no last level: after the sixth
+// traffic thickens towards the finish. There is no last level: after the eighth
 // city the tour starts again, faster.
 
 import { clamp } from './config.js';
@@ -35,6 +35,7 @@ export function difficulty(level, p) {
     oncomingAnyLane: L >= 10,
     slack: Math.max(0.85 - 0.035 * x, 0.36),                  // seconds a gap must stay open
     pull: 0.22 + 0.1 * k,                                     // how hard bends push outwards
+    rescue: L < 2 ? 0 : 0.05,                                 // chance that a new car is out on a call, lights flashing
     rampEvery: L < 2 ? 0 : 17,                                // seconds between car carriers
   };
 }
@@ -42,7 +43,7 @@ export function difficulty(level, p) {
 /** Which line the banner at the start shows (keys live in i18n.js). */
 export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvConvoy', 6: 'lvOncoming', 8: 'lvReckless', 10: 'lvAnyLane' };
 
-/* ---------- the six cities, two levels each ----------
+/* ---------- the eight cities, two levels each ----------
    city: how built up; flora: what grows by the road; side: what lies beyond it;
    sun: apparent size (0 = none), sunY: its height, sunK: the light it gives;
    cloud, stars, wet: 0..1 */
@@ -52,6 +53,11 @@ export const ZONES = [
     top: 0x070a1e, mid: 0x3a1746, low: 0xe8622e, fog: 0x3b1c3c, sunA: 0xffd9a0, sunB: 0xff5a2a, halo: 0xff6a3c,
     edge: 0xff2e7a, lamp: 0xffb066, ground: 0x15121a, asphalt: 0x2a2930,
     far: 0x2a1838, near: 0x140d1e, hemi: 0xb06a90, win: 0xffd2a0 },
+  { id: 'Bukit Sakura', en: 'Sakura Hills', weather: 'petal', city: 0.3, flora: 'sakura', side: 'pave',
+    aurora: 0, sun: 0.14, sunY: 0.09, sunK: 2, cloud: 0.4, stars: 0.3, wet: 0.2,
+    top: 0x1a1c50, mid: 0x6a4a8e, low: 0xff9ab0, fog: 0x7a5a80, sunA: 0xfff0e6, sunB: 0xffa8b8, halo: 0xff8aa8,
+    edge: 0xff7ac0, lamp: 0xffd2c0, ground: 0x2c3a26, asphalt: 0x302e38,
+    far: 0x5a4a78, near: 0x2c2444, hemi: 0xe0b0d0, win: 0xffd8c0 },
   { id: 'Teluk Senja', en: 'Sunset Bay', weather: 'none', city: 0.35, flora: 'palm', side: 'sea',
     aurora: 0, sun: 0.12, sunY: 0.02, sunK: 1.0, cloud: 0.35, stars: 0.55, wet: 0.3,
     top: 0x040d20, mid: 0x123a56, low: 0xd9783c, fog: 0x2c3444, sunA: 0xffe2a8, sunB: 0xff7a30, halo: 0xff8a4a,
@@ -62,6 +68,11 @@ export const ZONES = [
     top: 0x04060c, mid: 0x0d1828, low: 0x24405c, fog: 0x15243a, sunA: 0xe8f6ff, sunB: 0x6a9ac8, halo: 0x2a5a8a,
     edge: 0x00c8ff, lamp: 0xcfe4ff, ground: 0x0a0e14, asphalt: 0x1c2026,
     far: 0x101c2c, near: 0x080e18, hemi: 0x5a7aa8, win: 0xbfdcff },
+  { id: 'Rimba Kabut', en: 'Misty Jungle', weather: 'firefly', city: 0, flora: 'bamboo', side: 'snow',
+    aurora: 0, sun: 0, sunY: 0.25, sunK: 0.7, cloud: 0.8, stars: 0.2, wet: 0.6,
+    top: 0x04120e, mid: 0x0c2a20, low: 0x3c7a58, fog: 0x1c4434, sunA: 0xe8ffe0, sunB: 0x9ae0a8, halo: 0x3a8a60,
+    edge: 0xb8ff3a, lamp: 0xe8ffc8, ground: 0x1c3018, asphalt: 0x24292a,
+    far: 0x14382a, near: 0x0a1e16, hemi: 0x7ac09a, win: 0xe0ffc0 },
   { id: 'Gurun Bara', en: 'Ember Desert', weather: 'ember', city: 0, flora: 'cactus', side: 'sand',
     aurora: 0, sun: 0.075, sunY: 0.2, sunK: 1.1, cloud: 0.2, stars: 1, wet: 0.08,
     top: 0x04050e, mid: 0x1c1420, low: 0x7a3418, fog: 0x35201c, sunA: 0xfff4dc, sunB: 0xe8c89a, halo: 0xb08050,

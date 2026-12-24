@@ -2,10 +2,10 @@
 // result card, the flash on a crash.
 
 import { $, t, num, LANG } from './i18n.js';
-import { CARS, carLabel } from './cars.js';
+import { CARS, LOOKS, carLabel } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
 import { RIVALS, raceLen, prize, zoneOf } from './levels.js';
-import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay } from './save.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook } from './save.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -45,7 +45,28 @@ function jobLine(id) {
 }
 
 /* ---------- garage ---------- */
-export function buildShop({ onCar, onBuy }) {
+/** Show one page of the garage: 'cars', 'parts' or 'looks'. */
+export function shopTab(name) {
+  for (const b of $('tabs').children) { b.classList.toggle('on', b.dataset.tab === name); b.setAttribute('aria-selected', b.dataset.tab === name); }
+  for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'tab-' + name;
+  document.querySelector('#shopOv .panel').scrollTop = 0;
+}
+
+export function buildShop({ onCar, onBuy, onLook }) {
+  for (const b of $('tabs').children) b.onclick = () => shopTab(b.dataset.tab);
+  for (const [kind, list] of Object.entries(LOOKS)) {
+    const row = el('div', 'look'), opts = el('div', 'opts');
+    row.dataset.look = kind;
+    row.append(el('div', 'lookName'), opts);
+    list.forEach(({ v }, i) => {
+      const b = el('button', typeof v === 'string' && v !== 'rainbow' ? 'word' : 'dot');
+      b.append(el('i'));
+      if (v === 'rainbow') b.classList.add('rainbow'); else if (typeof v === 'number') b.style.setProperty('--c', hex(v));
+      b.onclick = () => onLook(kind, i);
+      opts.append(b);
+    });
+    $('looks').append(row);
+  }
   CARS.forEach((c, i) => {
     const b = el('button');
     b.style.setProperty('--c', hex(c.color));
@@ -66,7 +87,7 @@ export function buildShop({ onCar, onBuy }) {
   }
 }
 
-const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => (s.accel - 0.7) / 1.05], ['statGrip', (s) => (s.grip - 0.65) / 1.1], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
+const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => (s.accel * (1 + s.turbo) * (1 + 0.02 * s.gearbox) - 0.7) / 1.6], ['statGrip', (s) => (s.grip * (1 + s.aero * 0.5) * (0.85 + 0.15 * s.brake) - 0.65) / 1.5], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
 
 /** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
@@ -89,6 +110,7 @@ export function showCars(G) {
     row.append(bar);
     return row;
   }));
+  showLooks(car, mine);
   $('shopWallet').textContent = $('menuWallet').textContent = coins(save.wallet);
   for (const row of $('parts').children) {
     const id = row.dataset.part, n = partLevel(id), price = partPrice(id);
@@ -100,6 +122,28 @@ export function showCars(G) {
     b.setAttribute('aria-label', t('buy') + ' ' + t('pt_' + id));
     b.disabled = price === undefined || price > save.wallet;
   }
+}
+
+const COLOURED = ['paint', 'rim', 'glow', 'flame'];
+function showLooks(car, mine) {
+  const look = lookOf(car);
+  for (const row of $('looks').children) {
+    const kind = row.dataset.look, list = LOOKS[kind], i = look[kind], had = gotLook(kind, i), coloured = COLOURED.includes(kind);
+    row.hidden = kind === 'wing' && !!car.wing;
+    const name = coloured ? '' : ': ' + t('lk_' + list[i].v);
+    row.firstChild.replaceChildren(el('b', '', t('lk_' + kind) + name), el('small', '', had ? '' : coins(list[i].price)));
+    [...row.lastChild.children].forEach((b, k) => {
+      b.classList.toggle('on', k === i); b.classList.toggle('got', gotLook(kind, k));
+      b.setAttribute('aria-label', t('lk_' + kind) + ' ' + (coloured ? k : t('lk_' + list[k].v)) + (gotLook(kind, k) ? '' : ' (' + num(list[k].price) + ')'));
+      if (!coloured) b.firstChild.textContent = t('lk_' + list[k].v);
+      else if (!k) { b.style.setProperty('--c', kind === 'paint' ? hex(car.color) : 'transparent'); b.firstChild.textContent = kind === 'paint' ? '' : '✕'; }
+    });
+  }
+  const price = trialPrice(), b = $('btnBuyLook');
+  $('lookBar').hidden = !Object.keys(trial).length;
+  $('lookNote').textContent = !mine ? t('buyFirst') : price > save.wallet ? t('lacking').replace('{n}', num(price - save.wallet)) : t('justTrying');
+  b.textContent = t('buy') + ' ' + coins(price);
+  b.disabled = !mine || price > save.wallet;
 }
 
 /* ---------- HUD ---------- */

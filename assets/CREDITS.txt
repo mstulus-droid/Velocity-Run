@@ -4,8 +4,9 @@ Everything here is cut from a recording or from a finished piece of music; no
 sound was synthesised for the game. Changes made: engines were trimmed, joined,
 filtered and levelled, the idles evened to one rpm, and the rival engine lowered
 in pitch. Other sounds were trimmed, faded, filtered and levelled; the loops were
-joined end to start. Mist City and Neon City were shortened to loop, and all
-music was levelled. The makes below only describe what was recorded; no maker or
+joined end to start. Mist City, Neon City, Maximum Overdrive and
+Achilles were shortened to loop, all music was levelled, and the ev recording was
+raised in pitch. The makes below only describe what was recorded; no maker or
 author is connected with the game, and the car names in the game are made up.
 The car models were scaled, recoloured, simplified and converted to the game's
 own file format.
@@ -54,6 +55,20 @@ rival  "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
      https://freesound.org/s/177184/
      "Race Car Jalopy Muscle Car Dragster Hot Rod Supercharger Big Block Engine Burnout High Performance Automobile Sports Car Vehicle Engine", by fudgealtoid. CC BY 4.0
      https://freesound.org/s/750729/
+f4     "Porsche 911 GT3 (991) with Armytrix exhaust - engine and exhaust sound (YouTube aDPmym_3HB0)", by CARSMANIA (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(991)_with_Armytrix_exhaust_-_engine_and_exhaust_sound_(YouTube_aDPmym_3HB0).opus
+     "Porsche 911 GT3 (992) with Fi Exhaust - engine and exhaust sound (YouTube -ZK8A1PT-4k)", by CARSMANIA (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(992)_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_-ZK8A1PT-4k).opus
+rot    "Audi TT RS - engine and exhaust sound (YouTube MH4ek7tBg6I)", by Speedster Turbo Berlin (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Audi_TT_RS_-_engine_and_exhaust_sound_(YouTube_MH4ek7tBg6I).opus
+v6t    "Nissan GT-R with Fi Exhaust - engine and exhaust sound (YouTube FC-YlgfD7sc)", by FiExhaust (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Nissan_GT-R_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_FC-YlgfD7sc).opus
+dsl    "Renault Master F3500 dCi135 Exterior Sudden Stop And Acceleration Mono Follow.wav", by Soundholder. CC BY 3.0
+     https://freesound.org/s/425849/
+     "Ram 5.9 cummins-startup-idle.m4a", by Therancher01. CC0
+     https://freesound.org/s/610771/
+ev     "Electric Scooter", by IENBA. CC0
+     https://freesound.org/s/697379/
 
 
 EFFECTS (assets/audio/sfx.mp3)
@@ -177,6 +192,34 @@ flat
      https://freesound.org/s/257796/
 
 
+EFFECTS (assets/audio/sfx2.mp3)
+
+blow0, blow1
+     "Peugeot 406 Turbo (turbocharged, HKS blow-off valve) - engine and exhaust sound (YouTube kx0Tvu4_K04)", by nick7100 (YouTube). CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
+spray
+     "Aerosol spray.wav", by C-V. CC0
+     https://freesound.org/s/516815/
+airgun
+     "Air Impact Wrench", by sevenbsb. CC0
+     https://freesound.org/s/349398/
+metal
+     "Car Bonnet (hood) Open/Close (exterior perspective)", by iainmccurdy. CC BY 4.0
+     https://freesound.org/s/643124/
+firework0
+     "Single Firework", by richwise. CC0
+     https://freesound.org/s/455453/
+firework1
+     "Firework Explosion 4", by TB0Y298. CC BY 4.0
+     https://freesound.org/s/719796/
+siren
+     "AMB_Siren_Police_Pass_004.wav", by conleec. CC0
+     https://freesound.org/s/159744/
+gull
+     "Herring Gull 1.wav", by Canardo55. CC0
+     https://freesound.org/s/538016/
+
+
 LOOPS (assets/audio/loops.mp3)
 
 squeal
@@ -193,6 +236,22 @@ rain
      https://freesound.org/s/624645/
 
 
+LOOPS (assets/audio/loops2.mp3)
+
+sea
+     "Ocean Waves", by derjuli. CC0
+     https://freesound.org/s/693388/
+city
+     "traffic ambience at night.wav", by soundofsong. CC0
+     https://freesound.org/s/640635/
+night
+     "Summer Night, Heavy Crickets, Distant Plane Hum", by WayTooBit. CC BY 4.0
+     https://freesound.org/s/846490/
+crowd
+     "Mumbling crowd - people talking background sound", by imagefilm.berlin. CC BY 4.0
+     https://freesound.org/s/746444/
+
+
 MUSIC (assets/music)
 
 drive.mp3
@@ -204,6 +263,15 @@ chase.mp3
 dawn.mp3
      "Neon City", by Bogart VGM. CC BY 4.0
      https://opengameart.org/content/neon-city
+night.mp3
+     "Maximum Overdrive", by Bogart VGM. CC BY 3.0
+     https://opengameart.org/content/maximum-overdrive
+rush.mp3
+     "Hot Roadway", by MintoDog. CC0
+     https://opengameart.org/content/hot-roadway
+storm.mp3
+     "Achilles", by Zane Little Music. CC0
+     https://opengameart.org/content/achilles
 
 
 CARS (assets/cars)
@@ -227,3 +295,23 @@ t-van         "Generic Van" by PuKkBuMXDD, CC BY 3.0
               https://poly.pizza/m/BbRojf2v3H
 t-bus         "Bus" by Poly by Google, CC BY 3.0
               https://poly.pizza/m/4CPpvEmrMoF
+f4            "Sports Hatchback" by ReppenThe303, CC BY 3.0
+              https://poly.pizza/m/DobtD8JyoW
+v6t           "Red Car" by J-Toastie, CC BY 3.0
+              https://poly.pizza/m/dVLJ5CjB0h
+ev            "80s Car" by Nick Ladd, CC BY 3.0
+              https://poly.pizza/m/7tPSW5UYD20
+big           "1972 Bursley Defiance" by Grzybek, CC BY 3.0
+              https://poly.pizza/m/jxV8VZ9fYo
+rot           "1994 Nissan 180MX" by Grzybek, CC BY 3.0
+              https://poly.pizza/m/c7vlPQ8dlt
+dsl           "Retro car" by Mark Joseph Sabaco, CC BY 3.0
+              https://poly.pizza/m/coSYdjhglCZ
+t-police      "Police Car" by Quaternius, CC0
+              https://poly.pizza/m/BwwnUrWGmV
+t-ambulance   "Ambulance" by jeremy, CC BY 3.0
+              https://poly.pizza/m/a27WN4TXbwk
+t-fire        "Fire Engine" by J-Toastie, CC BY 3.0
+              https://poly.pizza/m/P4XkeNmBLj
+t-hatch       "Car Hatchback" by Kay Lousberg, CC0
+              https://poly.pizza/m/BG0KAhmGDt

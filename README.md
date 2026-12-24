@@ -4,11 +4,14 @@ A night-time street racer for the browser in real 3D (Three.js). Six drivers,
 one finish line, a road full of traffic. UI in Indonesian and English.
 
 - **One level is one race** (4 to 8 km, about a minute). Finish in the top three
-  and the next level opens. Six cities, two levels each, then round again, faster.
+  and the next level opens. Eight cities, two levels each, then round again, faster.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
 - **Money** comes from the finishing place, coins, style and side jobs. It buys
-  ten cars, each with its own recorded engine, and five parts in five steps.
+  sixteen cars with recorded engines, and nine parts in five steps (engine, turbo,
+  gearbox, tyres, aerodynamics, brakes, nitro tank, frame, coin magnet).
+- **Looks** are for sale too: paint, finish, stripes, rims, spoiler, underglow and
+  the colour of the nitro flame. Trying on is free; an option bought once fits every car.
 - **Risk pays**: near misses build a combo; x8 starts OVERDRIVE. Slipstream
   flings you past. Hitting the gas right on the green light gives a perfect start.
 - **Nitro is bought, and it runs out**: the first car has none. Each tank step in
@@ -60,9 +63,9 @@ hold up during a run. Profiles live in `src/config.js` (`QUALITY`).
 index.html            HUD, overlays, styles, import map, module entry
 src/
   config.js           scale, camera, traffic kinds, quality profiles
-  levels.js           race length, rivals' pace, prizes, difficulty curve, the six cities (light, weather, plants)
-  cars.js             the garage: price, colour, engine and character of each car
-  save.js             money, cars and parts bought, best times, side jobs (localStorage)
+  levels.js           race length, rivals' pace, prizes, difficulty curve, the eight cities (light, weather, plants)
+  cars.js             the garage: price, colour, engine and character of each car; the looks for sale
+  save.js             money, cars, parts and looks bought, best times, side jobs (localStorage)
   track.js            procedural track (segments with curve, height, tunnels)
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
   rivals.js           the other five: grid, steering through traffic, spins, places
@@ -78,7 +81,7 @@ src/
     city.js props.js  buildings (one instanced box, facade in the shader); lamps, plants, billboards
     vehicles.js       model loader, paint, instanced traffic, lamp glows
     tyres.js items.js smoke and skid marks; coins and pickups
-    atmos.js          palette blending between cities, rain/snow/embers
+    atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror

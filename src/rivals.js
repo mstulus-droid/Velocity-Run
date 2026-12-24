@@ -19,7 +19,7 @@ const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[
 /** The grid: fastest car in front, everybody ahead of the player. */
 export function newRivals(level) {
   const names = shuffled(NAMES), paint = shuffled(PAINT);
-  const best = Math.min(2 + Math.floor(level * 0.7), CARS.length - 1);       // later races bring dearer cars
+  const best = Math.min(3 + level, CARS.length - 1);       // later races bring dearer cars
   return Array.from({ length: RIVALS }, (_, i) => ({
     name: names[i], color: paint[i], car: CARS[Math.max(0, best - i)], pace: rivalPace(level, i),
     dist: (RIVALS - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,

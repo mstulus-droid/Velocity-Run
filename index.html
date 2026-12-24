@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Velocity Run — RHADZOR ARCADE</title>
 <meta name="theme-color" content="#07060d">
-<meta name="description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on ten cars and their parts.">
+<meta name="description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on sixteen cars, their parts and their paint.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&family=Exo+2:ital,wght@0,500;0,600;1,600;1,800&display=swap" rel="stylesheet">
@@ -214,17 +214,21 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .panel{pointer-events:auto;width:min(440px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:rgba(10,9,18,.86);text-align:left}
 .panel header{display:flex;justify-content:space-between;align-items:center;font-size:18px}
 .panel h2{font:900 18px 'Orbitron',sans-serif}
-#cars{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:12px 0 6px}
+[hidden]{display:none !important}
+#tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 14px}
+#tabs button{min-height:44px;border:0;border-bottom:3px solid rgba(255,255,255,.16);background:none;cursor:pointer;font:700 13px 'Orbitron',sans-serif;color:rgba(255,255,255,.72)}
+#tabs button.on{border-color:var(--neon);color:#fff}
+#cars{display:grid;grid-template-columns:repeat(8,1fr);gap:4px 0;margin:10px 0 6px}
 #cars button{height:56px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
-#cars i{width:46px;height:30px;transform:skewX(-14deg);border-radius:5px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.35);font:700 13px/30px 'Orbitron',sans-serif;text-align:center;font-style:normal}
+#cars i{width:36px;height:28px;transform:skewX(-14deg);border-radius:5px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.35);font:700 13px/28px 'Orbitron',sans-serif;text-align:center;font-style:normal}
 #cars button.on i{outline:2px solid #fff;outline-offset:3px}
 #cars span{font:700 12px 'JetBrains Mono',monospace;color:rgba(255,255,255,.85)}
 #cars button.locked i{background:color-mix(in srgb,var(--c) 45%,#14141c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 #carName{font:900 18px 'Orbitron',sans-serif}
 #carBuy{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
 #carState{font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.8)}
-#btnBuyCar{padding:10px 18px;color:#1d1300;background:var(--yellow);font-size:14px}
-#btnBuyCar:disabled{background:rgba(255,255,255,.1);color:rgba(255,255,255,.66);cursor:default}
+#btnBuyCar,#btnBuyLook{padding:10px 18px;color:#1d1300;background:var(--yellow);font-size:14px}
+#btnBuyCar:disabled,#btnBuyLook:disabled{background:rgba(255,255,255,.1);color:rgba(255,255,255,.66);cursor:default}
 #stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:12px 0 14px}
 .stat{font:600 14px 'Exo 2',sans-serif}
 .stat i{display:block;height:5px;margin-top:4px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
@@ -237,11 +241,29 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .pips i.on{background:var(--green)}
 .part .btn{font:700 13px 'JetBrains Mono',monospace;color:#1d1300;background:var(--yellow);padding:0 8px}
 .part .btn:disabled{background:rgba(255,255,255,.1);color:rgba(255,255,255,.66);cursor:default}
-.panel footer{margin-top:14px;display:flex;justify-content:flex-end;position:sticky;bottom:-20px;padding:8px 0 4px;background:linear-gradient(transparent,rgba(10,9,18,.95) 35%)}
+.look{padding:9px 0 7px;border-top:1px solid rgba(255,255,255,.12)}
+.lookName{display:flex;justify-content:space-between;font:600 15px 'Exo 2',sans-serif}
+.lookName b{font-weight:600}
+.lookName small{font:700 13px 'JetBrains Mono',monospace;color:var(--yellow)}
+.opts{display:flex;flex-wrap:wrap;margin:2px -5px 0}
+.opts button{height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center;opacity:.8}
+.opts button.got{opacity:1}
+.opts .dot{width:44px}
+.opts .dot i{width:30px;height:30px;border-radius:50%;background:var(--c);border:1px solid rgba(255,255,255,.35);font:700 13px/28px 'Exo 2',sans-serif;text-align:center;font-style:normal;color:rgba(255,255,255,.75)}
+.opts .dot:not(.got) i{box-shadow:inset 0 0 0 6px rgba(10,9,18,.75)}
+.opts .rainbow i{background:conic-gradient(#f33,#fc3,#3e6,#3cf,#93f,#f33)}
+.opts .word{padding:0 5px}
+.opts .word i{padding:7px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.3);font:600 14px 'Exo 2',sans-serif}
+.opts .word:not(.got) i{border-style:dashed;color:rgba(255,255,255,.75)}
+.opts button.on i{outline:2px solid #fff;outline-offset:2px}
+#lookBar{display:flex;align-items:center;gap:10px;margin-right:auto;font:600 14px/1.2 'Exo 2',sans-serif}
+.panel footer{margin:6px -22px 0;display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:-20px;padding:16px 22px 20px;background:linear-gradient(transparent,#0a0912 12px)}
+.panel footer .btn-primary{padding:12px 22px;font-size:14px}
 @media (max-width:760px){
   #shopOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
   .panel{width:100%;max-height:66%;padding:14px 16px}
-  .panel footer{bottom:-14px}
+  .panel footer{bottom:-14px;margin:6px -16px 0;padding:16px 16px 14px}
+  #btnBuyLook{padding:10px 12px;white-space:nowrap}
 }
 
 /* ===== hasil balapan ===== */
@@ -295,44 +317,44 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 </style>
 <!-- Import map: lets the raw source run on any static host (no build step).
      Under `vite dev` / `vite build`, bare "three" imports resolve from node_modules instead. -->
-<!-- ?v=5 (was 2): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
+<!-- ?v=6 (was 2): steps over module copies browsers kept from before _headers existed (23 Dec 2026) -->
 <script type="importmap">
   { "imports": {
     "three": "./vendor/three.module.js",
-    "./src/audio.js": "./src/audio.js?v=5",
-    "./src/cars.js": "./src/cars.js?v=5",
-    "./src/config.js": "./src/config.js?v=5",
-    "./src/drive.js": "./src/drive.js?v=5",
-    "./src/fx.js": "./src/fx.js?v=5",
-    "./src/game.js": "./src/game.js?v=5",
-    "./src/i18n.js": "./src/i18n.js?v=5",
-    "./src/input.js": "./src/input.js?v=5",
-    "./src/levels.js": "./src/levels.js?v=5",
-    "./src/render/atmos.js": "./src/render/atmos.js?v=5",
-    "./src/render/city.js": "./src/render/city.js?v=5",
-    "./src/render/gates.js": "./src/render/gates.js?v=5",
-    "./src/render/geo.js": "./src/render/geo.js?v=5",
-    "./src/render/items.js": "./src/render/items.js?v=5",
-    "./src/render/path.js": "./src/render/path.js?v=5",
-    "./src/render/props.js": "./src/render/props.js?v=5",
-    "./src/render/renderer.js": "./src/render/renderer.js?v=5",
-    "./src/render/road.js": "./src/render/road.js?v=5",
-    "./src/render/sky.js": "./src/render/sky.js?v=5",
-    "./src/render/tyres.js": "./src/render/tyres.js?v=5",
-    "./src/render/vehicles.js": "./src/render/vehicles.js?v=5",
-    "./src/render/world.js": "./src/render/world.js?v=5",
-    "./src/rivals.js": "./src/rivals.js?v=5",
-    "./src/save.js": "./src/save.js?v=5",
-    "./src/sounds.js": "./src/sounds.js?v=5",
-    "./src/track.js": "./src/track.js?v=5",
-    "./src/ui.js": "./src/ui.js?v=5"
+    "./src/audio.js": "./src/audio.js?v=6",
+    "./src/cars.js": "./src/cars.js?v=6",
+    "./src/config.js": "./src/config.js?v=6",
+    "./src/drive.js": "./src/drive.js?v=6",
+    "./src/fx.js": "./src/fx.js?v=6",
+    "./src/game.js": "./src/game.js?v=6",
+    "./src/i18n.js": "./src/i18n.js?v=6",
+    "./src/input.js": "./src/input.js?v=6",
+    "./src/levels.js": "./src/levels.js?v=6",
+    "./src/render/atmos.js": "./src/render/atmos.js?v=6",
+    "./src/render/city.js": "./src/render/city.js?v=6",
+    "./src/render/gates.js": "./src/render/gates.js?v=6",
+    "./src/render/geo.js": "./src/render/geo.js?v=6",
+    "./src/render/items.js": "./src/render/items.js?v=6",
+    "./src/render/path.js": "./src/render/path.js?v=6",
+    "./src/render/props.js": "./src/render/props.js?v=6",
+    "./src/render/renderer.js": "./src/render/renderer.js?v=6",
+    "./src/render/road.js": "./src/render/road.js?v=6",
+    "./src/render/sky.js": "./src/render/sky.js?v=6",
+    "./src/render/tyres.js": "./src/render/tyres.js?v=6",
+    "./src/render/vehicles.js": "./src/render/vehicles.js?v=6",
+    "./src/render/world.js": "./src/render/world.js?v=6",
+    "./src/rivals.js": "./src/rivals.js?v=6",
+    "./src/save.js": "./src/save.js?v=6",
+    "./src/sounds.js": "./src/sounds.js?v=6",
+    "./src/track.js": "./src/track.js?v=6",
+    "./src/ui.js": "./src/ui.js?v=6"
   } }
 </script>
 <!-- Pratinjau tautan (WhatsApp, LinkedIn, X) -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://velocity-run.rhadzor.id/">
 <meta property="og:title" content="Velocity Run — RHADZOR ARCADE">
-<meta property="og:description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on ten cars and their parts.">
+<meta property="og:description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on sixteen cars, their parts and their paint.">
 <meta property="og:image" content="https://velocity-run.rhadzor.id/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -404,12 +426,18 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <div class="overlay" id="shopOv">
   <div class="panel">
     <header><h2 data-key="shop">GARASI</h2><span class="money" id="shopWallet">⬤ 0</span></header>
-    <div id="cars" role="group"></div>
+    <div id="tabs" role="tablist"><button role="tab" data-tab="cars" data-key="tabCars">MOBIL</button><button role="tab" data-tab="parts" data-key="tabParts">MESIN</button><button role="tab" data-tab="looks" data-key="tabLooks">TAMPILAN</button></div>
     <div id="carName"></div>
-    <div id="carBuy"><span id="carState"></span><button class="btn" id="btnBuyCar"></button></div>
-    <div id="stats"></div>
-    <div id="parts"></div>
-    <footer><button class="btn btn-primary" id="btnShopClose" data-key="shopClose">SELESAI</button></footer>
+    <div class="page" id="tab-cars">
+      <div id="cars" role="group"></div>
+      <div id="carBuy"><span id="carState"></span><button class="btn" id="btnBuyCar"></button></div>
+      <div id="stats"></div>
+    </div>
+    <div class="page" id="tab-parts" hidden><div id="parts"></div></div>
+    <div class="page" id="tab-looks" hidden>
+      <div id="looks"></div>
+    </div>
+    <footer><div id="lookBar" hidden><button class="btn" id="btnBuyLook"></button><span id="lookNote"></span></div><button class="btn btn-primary" id="btnShopClose" data-key="shopClose">SELESAI</button></footer>
   </div>
 </div>
 
@@ -458,6 +486,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 
 <div class="backlink"><a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
-<script type="module" src="./src/main.js?v=5"></script>
+<script type="module" src="./src/main.js?v=6"></script>
 </body>
 </html>

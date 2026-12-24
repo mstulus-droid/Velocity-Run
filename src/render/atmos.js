@@ -84,6 +84,8 @@ class Streaks {
 const WEATHER = {
   rain: { x: 1500, y: -26000, smear: 0.028, alpha: 0.3, color: 0xb8d4f0 },
   snow: { x: 900, y: -2200, smear: 0.007, alpha: 0.95, color: 0xffffff },
+  petal: { x: 2600, y: -2600, smear: 0.016, alpha: 0.95, color: 0xff9ac4 },
+  firefly: { x: 500, y: 260, smear: 0.006, alpha: 1, color: 0xd8ff5a },
   ember: { x: -1200, y: 2600, smear: 0.012, alpha: 1, color: 0xff8a2a },
 };
 

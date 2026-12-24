@@ -7,7 +7,7 @@ import { $, t, applyLang, setLang } from './i18n.js';
 import { initInput, input } from './input.js';
 import * as FX from './fx.js';
 import * as UI from './ui.js';
-import { buyPart, buyCar, statsOf, save } from './save.js';
+import { buyPart, buyCar, buyLook, wear, statsOf, save } from './save.js';
 import { CARS } from './cars.js';
 import { G, ST, update, newGame, toMenu, setCar, setLevel, pauseGame, resumeGame } from './game.js';
 import { Renderer } from './render/renderer.js';
@@ -66,6 +66,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function openShop() {
   if (G.state !== ST.MENU) toMenu();
   Snd.ensure();
+  UI.shopTab('cars');
   UI.showCars(G);
   UI.show('menu', false); UI.show('shopOv', true);
 }
@@ -75,7 +76,9 @@ $('btnShopClose').onclick = closeShop;
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
   onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(true); UI.showCars(G); } },
+  onLook: (kind, i) => { wear(CARS[G.car], kind, i); world.dress(); Snd.tryOn(kind); UI.showCars(G); },
 });
+$('btnBuyLook').onclick = () => { if (buyLook(CARS[G.car])) { world.dress(); Snd.cash(true); UI.showCars(G); } };
 $('btnBuyCar').onclick = () => { if (buyCar(CARS[G.car])) { Snd.cash(); setCar(G.car); Snd.rev(); } };
 
 /* ---------- language, music, graphics ---------- */

@@ -23,16 +23,17 @@ export const newDrive = () => ({
   drift: 0, driftT: 0, slip: 0, slipV: 0,   // drift: -1/0/1 direction; slip: body angle to the road, radians
   skid: 0,                  // 0..1, how loudly the tyres complain
   shifted: false, driftEnd: 0,
+  spool: 0, blew: false,    // turbo pressure 0..1; blew = it was let off this frame
   air: null,                // { y, vy, t } while the car is off the ground
   wall: 0, wallSide: 0,     // how hard the barrier was hit this frame, and which one
 });
 
-/** Advance the car by dt. Leaves one-frame events in `shifted` and `driftEnd`. */
+/** Advance the car by dt. Leaves one-frame events in `shifted`, `blew` and `driftEnd`. */
 export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
   const cruise = G.diff.speed;
   const flying = G.air !== null;
   const v0 = G.speed;
-  G.shifted = false; G.driftEnd = 0;
+  G.shifted = false; G.blew = false; G.driftEnd = 0;
   G.steerS += (steer - G.steerS) * Math.min(1, dt * 15);
   G.brakeP += ((brake ? 1 : 0) - G.brakeP) * Math.min(1, dt * (brake ? 9 : 14));
   const offroad = Math.abs(G.playerX) > 1.05;
@@ -55,20 +56,24 @@ export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
 
   /* ---------- engine, gearbox, brakes ---------- */
   const rel = G.speed / cruise;
-  if (G.shiftT > 0) G.shiftT -= dt;
-  else if (rel > GEARS[G.gear].top && G.gear < GEARS.length - 1) { G.gear++; G.shiftT = SHIFT_T; G.shifted = true; }
+  if (stat.electric) G.gear = GEARS.findIndex((x) => rel <= x.top || x === GEARS.at(-1));      // one gear: the same pull, no pauses
+  else if (G.shiftT > 0) G.shiftT -= dt;
+  else if (rel > GEARS[G.gear].top && G.gear < GEARS.length - 1) { G.gear++; G.shiftT = SHIFT_T * (1 - 0.15 * stat.gearbox); G.shifted = true; }
   else if (G.gear > 0 && rel < GEARS[G.gear - 1].top * 0.84) { G.gear--; G.shiftT = SHIFT_T * 0.5; }
   const g = GEARS[G.gear];
-  G.rpm += (clamp(rel / g.top, 0.18, 1) - G.rpm) * Math.min(1, dt * 16);
+  G.rpm += (clamp(rel / (stat.electric ? 1.5 : g.top), 0.18, 1) - G.rpm) * Math.min(1, dt * 16);
+  // the turbo needs a second or two on the throttle, and loses its breath at every lift
+  if (brake || flying || G.shifted) { G.blew = stat.spools && !stat.electric && G.spool > 0.55; G.spool *= G.shifted ? 0.6 : 1 - Math.min(1, dt * 9); }
+  else G.spool += (1 - G.spool) * Math.min(1, dt * 0.9);
 
   const x = G.speed / topSpeed;
   let a = 0;
-  if (x < 1) a = g.pull * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
+  if (x < 1) a = g.pull * (G.gear < 3 ? 1 + 0.05 * stat.gearbox : 1) * (1 + stat.turbo * G.spool) * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
   else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
   a -= clamp(slope * 0.12, -0.08, 0.08);    // hills: slower up, faster down, and the revs follow
   if (flying) a = -0.05;                    // wheels off the ground: no drive, no brakes
   a *= 1 - G.brakeP;
-  if (!flying) a -= G.brakeP * (G.drift ? 0.3 : 1.45);
+  if (!flying) a -= G.brakeP * (G.drift ? 0.3 : 1.45 * stat.brake);
   if (G.drift) a -= 0.1;
   if (offroad && rel > 0.42) a -= 1;
   G.speed = Math.max(G.speed + a * cruise * dt, Math.min(v0, cruise * 0.22));
@@ -77,12 +82,12 @@ export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
   /* ---------- tyres ---------- */
   const weather = zoneOf(G.level).weather;
   const wet = weather === 'rain' || weather === 'snow';
-  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20) * stat.grip;
-  const spd = Math.min(1, G.speed / topSpeed);
-  const turn = G.steerS * STEER_RATE * (0.7 + 0.3 * stat.grip) * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
+  const spd = Math.min(1, G.speed / topSpeed), held = 1 + stat.aero * spd * spd;      // the wind presses it down
+  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20) * stat.grip * held;
+  const turn = G.steerS * STEER_RATE * (0.7 + 0.3 * stat.grip * held) * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
   G.vx += (turn - G.vx) * Math.min(1, dt * grip);
   // bends throw the car outwards; a drift into the bend holds it on the line
-  const push = curve * spd * spd * G.diff.pull * (G.drift && G.drift === Math.sign(curve) ? 0.45 : 1);
+  const push = ((curve * spd * spd * G.diff.pull) / held ** 1.5) * (G.drift && G.drift === Math.sign(curve) ? 0.45 : 1);
   G.playerX += (flying ? G.vx : G.vx - push) * dt;
   // concrete barriers either side: the car rubs along them and bounces off
   G.wall = 0;

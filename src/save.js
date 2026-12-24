@@ -1,10 +1,10 @@
 // What is kept between races: money, cars and parts bought, the best time of
 // each level, and the three jobs on the board.
 
-import { CARS } from './cars.js';
+import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, times: {}, jobs: ['near', 'coins', 'over'], tiers: {} });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {} });
 
 function read() {
   try {
@@ -16,14 +16,20 @@ function read() {
 }
 export const save = read();
 // cars used to open by level and could not be bought: whoever had one keeps it
-const OPENED_AT = [1, 2, 3, 4, 5, 6, 7, 9, 11, 13];
-save.cars ??= CARS.filter((c, i) => OPENED_AT[i] <= (+localStorage.getItem('vr_bestlevel') || 1)).map((c) => c.id);
+const OPENED_AT = { i4: 1, v6: 2, i6t: 3, v8: 4, v8f: 5, v10: 6, w12: 7, v12: 9, v8s: 11, f1: 13 };
+save.cars ??= Object.keys(OPENED_AT).filter((id) => OPENED_AT[id] <= (+localStorage.getItem('vr_bestlevel') || 1));
 export function store() {
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { console.warn('save not stored', e); }
 }
 
 /* ---------- garage ---------- */
 export const owns = (car) => save.cars.includes(car.id);
+/** The car last driven, if it is paid for; otherwise the best one that is. */
+export function chosenCar() {
+  const id = localStorage.getItem('vr_car'), old = Object.keys(OPENED_AT)[id];      // it used to be a number in the list of ten
+  return CARS.find((c) => c.id === (old ?? id) && owns(c)) ?? CARS.findLast(owns);
+}
+export const chooseCar = (car) => localStorage.setItem('vr_car', car.id);
 export function buyCar(car) {
   if (owns(car) || car.price > save.wallet) return false;
   save.wallet -= car.price;
@@ -33,7 +39,7 @@ export function buyCar(car) {
 }
 export const PART_MAX = 5;
 const PRICES = [60, 160, 380, 800, 1500], TANKS = [600, 900, 1400, 2200, 3500];      // the first tank costs about a car
-export const PARTS = ['engine', 'grip', 'tank', 'damper', 'magnet'];
+export const PARTS = ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'tank', 'damper', 'magnet'];
 export const partLevel = (id) => save.parts[id] || 0;
 export const partPrice = (id) => (id === 'tank' ? TANKS : PRICES)[partLevel(id)];
 export function buyPart(id) {
@@ -52,8 +58,34 @@ export function statsOf(car) {
     accel: s.accel * (1 + 0.05 * partLevel('engine')),
     grip: s.grip * (1 + 0.05 * partLevel('grip')),
     hurt: s.hurt * (1 - 0.09 * partLevel('damper')),
+    turbo: 0.06 * partLevel('turbo'),                 // extra pull once it has spooled up
+    spools: partLevel('turbo') > 0 || !!car.turbo, electric: !!car.electric,
+    gearbox: partLevel('gearbox'),
+    brake: 1 + 0.14 * partLevel('brake'),
+    aero: 0.06 * partLevel('aero'),                   // extra grip at full speed
     reach: 0.44 + 0.11 * partLevel('magnet'),         // how far to the side coins are picked up
   };
+}
+
+/* ---------- looks: options are bought once, worn per car ---------- */
+export const trial = {};                              // tried on in the garage, not paid for: kind -> option
+export const gotLook = (kind, i) => !LOOKS[kind][i].price || save.got.includes(kind + i);
+/** kind -> option for this car, with what is being tried on. */
+export const lookOf = (car) => ({ ...Object.fromEntries(Object.keys(LOOKS).map((k) => [k, 0])), ...save.looks[car.id], ...trial });
+export const undress = () => { for (const k in trial) delete trial[k]; };
+export function wear(car, kind, i) {
+  delete trial[kind];
+  if (!owns(car) || !gotLook(kind, i)) { trial[kind] = i; return; }
+  (save.looks[car.id] ??= {})[kind] = i;
+  store();
+}
+export const trialPrice = () => Object.entries(trial).reduce((n, [k, i]) => n + (gotLook(k, i) ? 0 : LOOKS[k][i].price), 0);
+export function buyLook(car) {
+  const price = trialPrice();
+  if (!owns(car) || price > save.wallet) return false;
+  save.wallet -= price;
+  for (const [k, i] of Object.entries(trial)) { if (!gotLook(k, i)) save.got.push(k + i); wear(car, k, i); }
+  return true;
 }
 
 /* ---------- jobs: three at a time, each counts one race ---------- */

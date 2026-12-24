@@ -62,6 +62,11 @@ export const KINDS = {
   van: { halfW: 0.29, len: 2750, h: 1539, often: 2 },
   truck: { halfW: 0.34, len: 3400, h: 1866, big: true, color: 0x2f6b4f },
   bus: { halfW: 0.34, len: 4608, h: 1426, big: true, color: 0xd8dbe0 },
+  hatch: { halfW: 0.26, len: 2300, h: 1052, often: 3 },
+  // out on a call now and then; beacon: [height, z] of the flashing lights
+  police: { halfW: 0.27, len: 2650, h: 880, rescue: true, color: 0xf2f4f6, beacon: [900, -80] },
+  ambulance: { halfW: 0.32, len: 3308, h: 1965, rescue: true, color: 0xf4f5f2, beacon: [1960, 700] },
+  fire: { halfW: 0.33, len: 4400, h: 1575, rescue: true, color: 0xb80c0c, beacon: [1560, 1750] },
   ramp: { halfW: 0.34, len: 4400, h: 900, big: true, color: 0xd98a00 },   // car carrier with its ramp down
 };
 

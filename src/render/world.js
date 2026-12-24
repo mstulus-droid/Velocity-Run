@@ -17,7 +17,8 @@ import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
 import { shared, softDot } from './geo.js';
 import { zoneOf } from '../levels.js';
-import { CARS } from '../cars.js';
+import { CARS, LOOKS } from '../cars.js';
+import { lookOf } from '../save.js';
 import { G, ST, wrapDz } from '../game.js';
 
 // how far up the road the car sits on the title screen: clear of the tagline
@@ -30,7 +31,7 @@ const visOffset = (kind) => ((CAR.length + KINDS[kind].len) / 2 - 1.4 * SEG_R) /
 
 /* ---------- 3D particles: nitro trail, crash sparks, dust ---------- */
 class Trail {
-  constructor(scene, n) {
+  constructor(scene, n, size = 260) {
     this.n = n;
     this.pos = new Float32Array(n * 3).fill(-1e6);
     this.col = new Float32Array(n * 3);
@@ -40,7 +41,7 @@ class Trail {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 260, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: softDot() }));
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, map: softDot() }));
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
@@ -49,12 +50,14 @@ class Trail {
     this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3); this.col.set([r, g, b], i * 3);
     this.life[i] = life;
   }
-  update(dt) {
+  /** `fade`: how fast the colours die, `fall`: gravity */
+  update(dt, fade = 5, fall = 0) {
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] <= 0) continue;
       this.life[i] -= dt;
       if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -1e6; continue; }
-      for (let k = 0; k < 3; k++) { this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt; this.col[i * 3 + k] *= Math.exp(-dt * 5); }
+      this.vel[i * 3 + 1] -= fall * dt;
+      for (let k = 0; k < 3; k++) { this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt; this.col[i * 3 + k] *= Math.exp(-dt * fade); }
     }
     this.points.geometry.attributes.position.needsUpdate = this.points.geometry.attributes.color.needsUpdate = true;
   }
@@ -96,6 +99,7 @@ export class World {
     this.gates = new Gates(scene);
     this.around = new Surroundings(R.renderer, scene);
     this.trail = quality.particles ? new Trail(scene, 300) : null;
+    this.sparks = new Trail(scene, 700, 620); this.shellT = 0;      // fireworks over the finish
     this.smoke = new Smoke(scene, quality.particles ? 90 : 36);
     this.skids = new SkidMarks(scene, 70);
     this.fleet = new Fleet(scene);
@@ -156,13 +160,14 @@ export class World {
     const racing = G.state !== ST.MENU;
     this.light(dt, t);
     this.glows.begin();
-    this.props.update(track, this.glows);
+    this.props.update(track, this.glows, this.showroom ? path.playerRow : -99);
     this.city.update();
     this.items.update(racing ? G : EMPTY, t, this.glows);
     this.gates.update(G, racing);
     this.poseTraffic(dt, t, racing);
     const pp = this.posePlayer(dt, t, racing);
     this.poseRivals(dt, t, racing);
+    this.fireworks(dt, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
       car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 },
@@ -170,6 +175,21 @@ export class World {
     });
     this.poseCamera(dt, t, racing, pp);
     this.lastState = G.state;
+  }
+
+  /** A shell every third of a second while a podium place rolls out. */
+  fireworks(dt, racing) {
+    this.sparks.points.visible = racing && (G.state === ST.ARRIVE || G.state === ST.OVER);
+    if (!this.sparks.points.visible) return;
+    this.sparks.update(dt, 1.1, 2600);
+    if (G.place > 3 || G.state !== ST.ARRIVE || (this.shellT -= dt) > 0) return;
+    this.shellT = 0.32;
+    const p = sample(path.playerRow + rnd(26, 44), rnd(-2.6, 2.6), rnd(5200, 9000), ROADW), c = new THREE.Color().setHSL(Math.random(), 0.9, 0.55).multiplyScalar(3);
+    for (let i = 0; i < 80; i++) {
+      const a = rnd(0, 6.283), h = rnd(-1, 1), v = rnd(4300, 5200), w = Math.sqrt(1 - h * h);
+      this.sparks.emit(p.x, p.y, p.z, Math.cos(a) * w * v, h * v, Math.sin(a) * w * v, c.r, c.g, c.b, rnd(1, 1.7));
+    }
+    this.glows.add(p.x, p.y, p.z, 9000, c.r * 0.4, c.g * 0.4, c.b * 0.4);
   }
 
   posePlayer(dt, t, racing) {
@@ -207,6 +227,10 @@ export class World {
     if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
     this.wasCrashed = G.state === ST.CRASH;
     u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = !air || air.y < 700;
+    const neon = this.look && LOOKS.glow[this.look.glow].v;
+    u.glow.visible = !!neon && u.shadow.visible; u.glow.position.y = u.shadow.position.y + 3;
+    if (neon === 'rainbow') u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.55); else if (neon) u.glow.material.color.set(neon);
+    u.glow.material.color.multiplyScalar(0.5);
     u.sprung.position.y = clamp(this.heave.x, -45, 90) + (this.hop || 0); this.hop = 0;
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
     const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
@@ -222,8 +246,8 @@ export class World {
     const o = { matrix: this.player.matrixWorld }, k = braking ? 1.1 : 0.3;
     for (const s of [-1, 1]) this.glows.on(o, s * (u.lamp?.x ?? 400), u.lamp?.y ?? 480, (u.lamp?.z ?? u.tail ?? -1300) - 20, braking ? 460 : 260, k, k * 0.07, k * 0.04);
     const size = boost ? 0.75 + Math.random() * 0.35 : 0;
-    u.flameMat.uniforms.uHot.value.set(fever ? 0xff8a10 : 0x1a7dff).multiplyScalar(1.8);
-    for (const f of u.flames) { f.visible = boost; f.scale.set(1, size || 1, 1); if (boost) this.glows.on(o, f.position.x, 240, f.position.z - 260, 900, ...(fever ? [1.1, 0.5, 0.1] : [0.2, 0.55, 1.2])); }
+    const hot = u.flameMat.uniforms.uHot.value.set(fever ? 0xff8a10 : (this.look && LOOKS.flame[this.look.flame].v) ?? 0x1a7dff).multiplyScalar(1.8);
+    for (const f of u.flames) { f.visible = boost; f.scale.set(1, size || 1, 1); if (boost) this.glows.on(o, f.position.x, 260, f.position.z - 260, 720, hot.r * 0.65 + 0.12, hot.g * 0.65 + 0.12, hot.b * 0.65 + 0.12); }
     u.shell.visible = racing && (G.shield || fever) && G.state !== ST.OVER;
     u.shell.material.uniforms.uColor.value.set(fever ? 0xffa31a : 0x4fe3ff);
 
@@ -232,7 +256,7 @@ export class World {
       if (boost && G.state === ST.PLAY && dt > 0) for (const s of [-1, 1]) {
         this._v.set(s * 300, 230, (u.tail ?? -1300) - 300).applyMatrix4(this.player.matrixWorld);
         const h = pp.heading;
-        this.trail.emit(this._v.x, this._v.y, this._v.z, -Math.sin(h) * 9000 + rnd(-300, 300), rnd(-100, 500), -Math.cos(h) * 9000 + rnd(-300, 300), ...(fever ? [1.6, 0.8, 0.15] : [0.3, 0.9, 1.7]), rnd(0.18, 0.32));
+        this.trail.emit(this._v.x, this._v.y, this._v.z, -Math.sin(h) * 9000 + rnd(-300, 300), rnd(-100, 500), -Math.cos(h) * 9000 + rnd(-300, 300), hot.r + 0.2, hot.g + 0.2, hot.b + 0.2, rnd(0.18, 0.32));
       }
       this.trail.update(dt);
     }
@@ -297,6 +321,7 @@ export class World {
         const on = s > 0 ? left : right;
         L.on(o, s * tail.x, tail.y, -K.len / 2 - 20, brake ? 560 : 400, ...(on ? [1.5, 0.62, 0.05] : [k, k * 0.06, k * 0.03]));
         if (c.oncoming) L.on(o, s * head.x, head.y, K.len / 2 + 40, 1500, 1.5, 1.4, 1.2);
+        if (K.beacon && !c.fly && !c.wreck) L.on(o, s * 230, K.beacon[0], K.beacon[1], 1500 * Math.max(0, Math.sin(t * 15 + (s > 0 ? 0 : 3.14))), ...(s > 0 ? [0.15, 0.4, 2.4] : [2.4, 0.12, 0.08]));
         if (c.kind === 'ramp') L.on(o, s * 640, 1330, K.len * 0.32, 900 * Math.max(0, Math.sin(t * 9 + s)), 1.5, 0.75, 0.05);
       }
     }
@@ -329,7 +354,7 @@ export class World {
     const cam = this.camera, spdPct = clamp(G.speed / 11000, 0, 1), step = Math.min(dt, 1 / 30), slow = Math.min(1, dt * 3);
     const over = G.state === ST.CRASH || G.state === ST.OVER, arriving = G.state === ST.ARRIVE;
     if (this.showroom) {                 // slowly round the car; the panel covers the right or the lower half
-      const wide = cam.aspect > 1, a = pp.heading + 2.5 + Math.sin(t * 0.25) * 0.9, d = wide ? 5200 : 6800;
+      const wide = cam.aspect > 1, a = pp.heading + 2.5 + t * 0.3, d = wide ? 5200 : 6800;
       this._pos.set(pp.x + Math.sin(a) * d, pp.y + 1050, pp.z + Math.cos(a) * d);
       const side = wide ? 1500 : 0;
       this._target.set(pp.x + Math.cos(a) * side, pp.y + (wide ? 250 : -1500), pp.z - Math.sin(a) * side);
@@ -400,8 +425,13 @@ export class World {
   async changeCar(car) {
     let worn;
     try { worn = await loadCar(car); } catch (e) { console.warn('car model', e); worn = await loadCar(CARS[0]); }
-    if (this.carId === car.id) wearCar(this.player, worn);     // unless another one was picked meanwhile
+    if (this.carId !== car.id) return;     // another one was picked meanwhile
+    this.worn = worn; this.dress();
+    wearCar(this.player, worn);
   }
+
+  /** Paint, stripes, rims and the rest as chosen in the garage. */
+  dress() { this.look = lookOf(CARS[G.car]); this.worn?.wear(this.look); }
 
   /** Screen position (0..1) of a point on the track — used by the 2D sparks. */
   project(z, laneX) {

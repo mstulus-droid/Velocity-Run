@@ -223,13 +223,23 @@ def concept(src):
     write('concept', body, out)
 
 
-def traffic(src, name, length, width, groups, sideways=False, split=None, lamps=None):
+def add_lamps(parts, width, length, y):
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * width * .30, sx * width * .46))
+        q = np.array([[x0, y, -length / 2 - 8], [x1, y, -length / 2 - 8], [x1, y + 150, -length / 2 - 8], [x0, y + 150, -length / 2 - 8]])
+        lamp = (q, q * 0, q * 0 + 1, np.array([[0, 2, 1], [0, 3, 2]]))
+        parts[2] = join([parts[2], lamp]) if 2 in parts else lamp
+
+
+def traffic(src, name, length, width, groups, sideways=False, split=None, lamps=None, flip=False):
     """An ordinary vehicle as one body. groups: material name -> group; `split` sorts atlas-coloured triangles;
     `sideways`: the nose points to -x; `lamps`: height of tail lamps to add where the model has none."""
     raw = {}
     for _, mat, P, N, C, T in Glb(src).prims():
         if sideways:
             P, N = P[:, [2, 1, 0]] * [1, 1, -1], N[:, [2, 1, 0]] * [1, 1, -1]
+        if flip:
+            P, N = turn(P), turn(N)
         raw.setdefault(groups.get(mat, 1), []).append((P, N, C, T))
     parts = {g: join(ps) for g, ps in raw.items()}
     A = np.concatenate([p[0] for p in parts.values()])
@@ -245,12 +255,67 @@ def traffic(src, name, length, width, groups, sideways=False, split=None, lamps=
             q = (P, N, C, T[g == v])
             parts[v] = join([parts[v], q]) if v != 1 and v in parts else q
     if lamps:
-        for sx in (-1, 1):
-            x0, x1 = sorted((sx * width * .30, sx * width * .46))
-            q = np.array([[x0, lamps, -length / 2 - 8], [x1, lamps, -length / 2 - 8], [x1, lamps + 150, -length / 2 - 8], [x0, lamps + 150, -length / 2 - 8]])
-            lamp = (q, q * 0, q * 0 + 1, np.array([[0, 2, 1], [0, 3, 2]]))
-            parts[2] = join([parts[2], lamp]) if 2 in parts else lamp
+        add_lamps(parts, width, length, lamps)
     write(name, {g: weld(*crease(p[0], p[2], p[3])) for g, p in parts.items()})
+
+
+def garage(src, name, pick, length=2600, width=1190, flip=False, height=1, wheel_tris=900, body_tris=9000, lamps=None, shut=None):
+    """A garage car with four wheels of its own. pick(node, material) -> 'w' wheel, None leave out, a group,
+    'lamps' (headlights in front, tail lights behind) or a colour for the trim; `flip`: the nose points to -z;
+    `shut`: (node, degrees, hinge y, hinge z) closes a hood that was modelled open."""
+    raw, wh = {}, []
+    for node, mat, P, N, C, T in Glb(src).prims():
+        g = pick(node, mat)
+        if g is None:
+            continue
+        if shut and node == shut[0]:
+            a = np.radians(shut[1])
+            R, o = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]), np.array([0, *shut[2:]])
+            P, N = (P - o) @ R.T + o, N @ R.T
+        if flip:
+            P, N = turn(P), turn(N)
+        if g == 'w':
+            wh.append((P, N, C, T))
+        elif g == 'lamps':
+            z = P[T].mean(1)[:, 2]
+            mid = (P[:, 2].min() + P[:, 2].max()) / 2
+            for k, sel in ((3, z > mid), (2, z <= mid)):
+                if sel.any():
+                    raw.setdefault(k, []).append((P, N, C, T[sel]))
+        elif isinstance(g, tuple):
+            raw.setdefault(1, []).append((P, N, np.tile(np.array(g, float), (len(P), 1)), T))
+        else:
+            raw.setdefault(g, []).append((P, N, C, T))
+    parts = {g: join(ps) for g, ps in raw.items()}
+    used = np.concatenate([p[0][np.unique(p[3])] for p in parts.values()])
+    W = join(wh)
+    lo, hi = used.min(0), used.max(0)
+    mid = np.array([(lo[0] + hi[0]) / 2, W[0][:, 1].min(), (lo[2] + hi[2]) / 2])
+    s = length / (hi[2] - lo[2])
+    k = np.array([width / (hi[0] - lo[0]), s * height, s])
+    parts = {g: ((p[0] - mid) * k, *p[1:]) for g, p in parts.items()}
+    P, N, C, T = parts[4]
+    parts[4] = (P, N, C, np.concatenate([T, T[:, ::-1]]))      # some models have panes facing inwards
+    if lamps:
+        add_lamps(parts, width, length, lamps)
+    body = {g: weld(*crease(p[0], p[2], p[3])) for g, p in parts.items()}
+    total = sum(len(p[3]) for p in body.values())
+    if total > body_tris:
+        gs = sorted(body)
+        body = dict(zip(gs, simplify([body[g] for g in gs], [max(60, len(body[g][3]) * body_tris / total) for g in gs])))
+    WP, c = (W[0] - mid) * [k[0], s, s], (W[0] - mid)[W[3]].mean(1)
+    out = []
+    for sx in (-1, 1):
+        for front in (True, False):
+            sel = (np.sign(c[:, 0]) == sx) & ((c[:, 2] > 0) == front)
+            w = weld(*crease(WP, W[2], W[3][sel]))
+            if len(w[3]) > wheel_tris:
+                w = simplify([w], [wheel_tris])[0]
+            a, b = w[0].min(0), w[0].max(0)
+            o = (a + b) / 2
+            r = (b[1] - a[1]) / 2
+            out.append(((w[0] - o, *w[1:]), dict(x=round(float(o[0]), 1), y=round(float(r), 1), z=round(float(o[2]), 1), r=round(float(r), 1), front=front)))
+    write(name, body, out)
 
 
 def resmooth(name):
@@ -282,6 +347,20 @@ def near(c, *rgb):
     return np.abs(c - rgb).max(1) < .06
 
 
+# the wedge is built from unnamed groups: these are its tyres and hubs, and its windows
+WEDGE_WHEELS = {'group' + n for n in ('227849536 781553572 204903765 1904857623 437350753 274866912 1312886809 1220012367 729334323 1005955219 '
+                                      '424329267 2145006746 1216388560 76365213 714428804 914838733').split()}
+WEDGE_GLASS = {('group1128419807', 'mat23'), ('group988151536', 'mat23'), ('group461244471', 'mat23'), ('group1956411283', 'mat23')}
+
+
+def wedge(node, mat):
+    if node in WEDGE_WHEELS:
+        return 'w'
+    if (node, mat) in WEDGE_GLASS:
+        return 4
+    return {'mat2': 0, 'mat1': 0, 'mat25': 3, 'mat14': 2, 'mat8': 2}.get(mat, 1)
+
+
 QUATERNIUS = {'Windows': 4, 'TailLights': 2, 'Headlights': 3}
 
 if __name__ == '__main__':
@@ -296,5 +375,16 @@ if __name__ == '__main__':
     traffic(f('t_cXw6oiFtZ8.glb'), 't-truck', 3400, 1500, atlas, split=lambda c, m: np.where(near(c, .3, .35, .04), 0, 1))
     traffic(f('t_BbRojf2v3H.glb'), 't-van', 2750, 1280, {'bodywork': 0, 'glass': 4, 'back_lights': 2, 'front_lights': 3}, sideways=True)
     traffic(f('t_4CPpvEmrMoF.glb'), 't-bus', 4600, 1500, {}, split=lambda c, m: np.where(near(c, .86, .86, .86), 0, np.where(near(c, .53, .83, 1), 4, 1)), lamps=430)
+    BLACK = (.02, .02, .025)
+    garage(f('DobtD8JyoW.glb'), 'f4', lambda n, m: 'w' if n.startswith(('Rim', 'Rubber')) else {'Mat_M3Body': 0, 'Window glass': 4, 'Mat_Lights': 'lamps'}.get(m, BLACK), wheel_tris=1100)
+    garage(f('dVLJ5CjB0h.glb'), 'v6t', lambda n, m: 'w' if 'Wheel' in n else {'Material.001': 0, 'Material.004': 'lamps', 'Material.006': 4}.get(m, BLACK), flip=True)
+    garage(f('7tPSW5UYD20.glb'), 'ev', wedge, flip=True)
+    garage(f('jxV8VZ9fYo.glb'), 'big', lambda n, m: 'w' if n.startswith('Wheel') else None if n.startswith(('Engine', 'Cables', 'Chair', 'Dash')) else {'Body': 0, 'Windows': 4, 'Headlights': 3, 'Tailights': 2}.get(m, 1), shut=('Hood', 27, .36, .78))
+    garage(f('c7vlPQ8dlt.glb'), 'rot', lambda n, m: None if n in ('Cube', 'Cube.002', 'Cylinder.004') else 'w' if n.startswith('Cylinder') else None if m.startswith(('Interior', 'Plate')) else {'Body.001': 0, 'Windows': 4, 'Headlights': 3, 'Brakelights.001': 2}.get(m, 1))
+    garage(f('coSYdjhglCZ.glb'), 'dsl', lambda n, m: 'w' if n.startswith('tires') else {'glass': 4, 'body': 0, 'signal': 'lamps'}.get(m, BLACK), width=1240, lamps=560, height=.84)
+    traffic(f('BwwnUrWGmV.glb'), 't-police', 2650, 1200, {**QUATERNIUS, 'White': 0})
+    traffic(f('a27WN4TXbwk.glb'), 't-ambulance', 3300, 1400, {'FFFFFF': 0, '80DEEA': 4}, flip=True, lamps=700)
+    traffic(f('P4XkeNmBLj.glb'), 't-fire', 4400, 1450, {'firetruck_main_colour': 0, 'firetruck_windows': 4, 'firetruck_red_light': 2, 'firetruck_light': 3})
+    traffic(f('BG0KAhmGDt.glb'), 't-hatch', 2300, 1160, {}, split=lambda c, m: np.where(c[:, 0] > 4 * c[:, 1], 0, np.where((np.ptp(c, 1) < .2) & (m[:, 1] > 560), 4, 1)))
     for old in ('v6', 'i6t', 'v8', 'v8f', 'w12', 'v8s', 'f1'):
         resmooth(old)

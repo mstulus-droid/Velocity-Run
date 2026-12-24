@@ -9,12 +9,12 @@ import { Snd } from './audio.js';
 import { steerAxis, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, BUMP } from './rivals.js';
-import { save, statsOf, settleJobs, owns, partLevel } from './save.js';
+import { save, statsOf, settleJobs, owns, partLevel, chosenCar, chooseCar, undress } from './save.js';
 import * as UI from './ui.js';
 import * as FX from './fx.js';
 import { t } from './i18n.js';
 import { difficulty, raceLen, prize, zoneOf, PODIUM, RIVALS, LEVEL_NOTE } from './levels.js';
-import { CARS } from './cars.js';
+import { CARS, soundOf } from './cars.js';
 
 export const ST = { MENU: 0, COUNT: 1, PLAY: 2, CRASH: 3, OVER: 4, PAUSE: 5, ARRIVE: 6 };
 
@@ -40,14 +40,10 @@ export const G = {
 };
 
 G.level = G.bestLevel;
-/** The car last chosen among the ones paid for (or the best of those). */
-function myCar() {
-  const saved = CARS[+localStorage.getItem('vr_car')];
-  return CARS.indexOf(localStorage.getItem('vr_car') !== null && saved && owns(saved) ? saved : CARS.findLast(owns));
-}
+const myCar = () => CARS.indexOf(chosenCar());
 G.car = myCar();
 G.stats = statsOf(CARS[G.car]);
-Snd.setCar(CARS[G.car].id);
+Snd.setCar(soundOf(CARS[G.car]));
 
 const FEVER_T = 4;        // seconds of overdrive after a full ×8 combo
 let driftTipAt = 0;       // metres until the drift hint shows again
@@ -86,6 +82,7 @@ function laneBusy(z, lx) {
 const anyLane = () => LANE_X[(Math.random() * 3) | 0];
 
 const everyday = Object.keys(KINDS).filter((k) => KINDS[k].often).flatMap((k) => Array(KINDS[k].often).fill(k));
+const rescue = Object.keys(KINDS).filter((k) => KINDS[k].rescue);
 const pick = (list) => list[(Math.random() * list.length) | 0];
 /** What the car is: sets its size and paint. */
 function dress(c, kind) {
@@ -108,13 +105,13 @@ function placeCar(c, zMin = SEGLEN * 185, zMax = SEGLEN * 400) {
   } else {
     for (let i = 0; i < 6; i++) { z = (G.pos + rnd(zMin, zMax)) % track.length; lx = anyLane(); if (!laneBusy(z, lx)) break; }
   }
-  const truck = Math.random() < D.truck;
+  const truck = Math.random() < D.truck, called = !truck && !convoy && Math.random() < D.rescue && !G.cars.some((o) => KINDS[o.kind]?.rescue);
   Object.assign(c, {
     z, x: lx, tx: lx,
-    cruise: convoy ? mate.cruise : D.speed * rnd(0.40, 0.58) * (truck ? 0.75 : 1),
+    cruise: convoy ? mate.cruise : D.speed * rnd(0.40, 0.58) * (truck ? 0.75 : called ? 1.25 : 1),
     passed: false, along: false, grazed: false, wreck: null, braking: false, changeT: rnd(2, 7), signal: 0, blink: 0, yieldT: 0, fly: null, wobble: Math.random() * 6.28,
   });
-  dress(c, truck ? pick(['truck', 'truck', 'bus']) : pick(everyday));
+  dress(c, truck ? pick(['truck', 'truck', 'bus']) : pick(called ? rescue : everyday));
   c.speed = c.cruise;
   lastPlaced = convoy ? null : c;     // pairs only, never a wall of three
   return c;
@@ -301,7 +298,8 @@ function spawnPickup() {
 /* ---------- flow ---------- */
 export function toMenu() {
   G.state = ST.MENU;
-  if (!owns(CARS[G.car])) setCar(myCar());             // only looked at in the garage
+  undress();                                           // only looked at in the garage
+  if (!owns(CARS[G.car])) setCar(myCar());
   G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null;
   for (const id of ['overOv', 'pauseOv']) UI.show(id, false);
   UI.show('menu', true);
@@ -313,9 +311,10 @@ export function toMenu() {
 /** Take car i out; one that is not paid for is only shown. */
 export function setCar(i) {
   G.car = i;
-  if (owns(CARS[i])) localStorage.setItem('vr_car', i);
+  undress();
+  if (owns(CARS[i])) chooseCar(CARS[i]);
   G.stats = statsOf(CARS[i]);
-  Snd.setCar(CARS[i].id);
+  Snd.setCar(soundOf(CARS[i]));
   UI.showCars(G);
 }
 
@@ -355,7 +354,7 @@ export function newGame() {
   G.countT = 3.0; G.lastCount = 4;
   G.state = ST.COUNT;
   hud();
-  Snd.ensure(); Snd.startEngine(G.rivals[1].car.id); Snd.music(G.level % 2 ? 'race' : 'chase');
+  Snd.ensure(); Snd.startEngine(soundOf(G.rivals[1].car)); Snd.music('race', G.level);
 }
 
 const raceProgress = () => clamp(G.distM / G.raceLen, 0, 1);
@@ -369,7 +368,7 @@ function finish() {
   G.coins = []; G.pickups = [];
   UI.setFever(false); UI.setCombo(0); UI.hudOn(false);
   FX.pop(G.place === 1 ? t('won') : t('placed').replace('{n}', G.place), 0.36, G.place <= PODIUM ? '#ffd23f' : '#ffffff', 2.6);
-  if (G.place <= PODIUM) FX.celebrate();
+  if (G.place <= PODIUM) { FX.celebrate(); Snd.fireworks(); }
   Snd.finish(G.place <= PODIUM); Snd.music('end');
 }
 
@@ -465,7 +464,7 @@ export function update(dt) {
     G.countT -= dt;
     // blipping the throttle on the line, then spinning the tyres just before GO
     G.rpm = 0.35 + 0.4 * Math.abs(Math.sin(G.t * 5)); G.skid = G.countT < 0.9 ? 1 : 0;
-    Snd.setEngine(G.rpm); Snd.setTyres(G.skid * 0.6);
+    Snd.setEngine(G.rpm); Snd.setTyres(G.skid * 0.6); Snd.setPlace(zoneOf(G.level), false, 1);
     for (const r of G.rivals) r.dz = r.dist;
     Snd.setRivals(G, G.t);
     const press = boostHeld();
@@ -513,7 +512,7 @@ export function update(dt) {
     G.rpm += (0.45 - G.rpm) * Math.min(1, dt * 1.5);
     G.pos = (G.pos + G.speed * dt) % track.length; G.distM += (G.speed * dt) / UNITS_PER_M;
     race(dt);
-    Snd.setEngine(G.rpm, false, 0.1); Snd.setTyres(0, 0, G.speed / 11000);
+    Snd.setEngine(G.rpm, false, 0.1); Snd.setTyres(0, 0, G.speed / 11000); Snd.setPlace(zoneOf(G.level), false, 1); Snd.setSiren(0);
     FX.updateFx(dt);
     if (G.arriveT <= 0) result();
     return;
@@ -555,6 +554,7 @@ export function update(dt) {
     if (G.wall > 0.6 && G.bumpT <= 0) { G.bumpT = 0.4; G.knock = -G.wallSide; G.stat.cleanM = G.distM; Snd.scrape(G.wallSide); }
   }
   if (G.shifted) Snd.shift(G.gear > 1, G.boosting);
+  if (G.blew) Snd.blow();
   if (G.driftEnd > 0.45) {
     const held = Math.min(G.driftEnd, 3), gain = Math.round(held * 20) * 10 * (G.fever > 0 ? 2 : 1);
     G.stat.drift += held;
@@ -706,10 +706,13 @@ export function update(dt) {
 
   hud();
   const load = G.air ? 0.3 : G.shiftT > 0 || G.braking ? 0.05 : G.boosting ? 1 : clamp(0.6 + G.accel * 1.3, 0.1, 1);
-  if (G.load > 0.7 && load < 0.2 && G.rpm > 0.55 && G.shiftT <= 0) Snd.overrun();      // off the throttle at high revs: it spits
+  if (!G.stats.electric && G.load > 0.7 && load < 0.2 && G.rpm > 0.55 && G.shiftT <= 0) Snd.overrun();      // off the throttle at high revs: it spits
   G.load = load;
   Snd.setEngine(G.rpm, G.boosting, load);
   Snd.setTyres(G.offroad || G.air ? 0 : G.skid, G.offroad ? spdPct : 0, G.speed / 13000);
+  const call = G.cars.find((c) => KINDS[c.kind].rescue && !c.fly && !c.wreck);
+  Snd.setSiren(call ? clamp(1 - Math.abs(wrapDz(call.z)) / 14000, 0, 1) : 0, call ? call.x - G.playerX : 0);
+  Snd.setPlace(zoneOf(G.level), !!seg.tunnel, clamp(1 - G.distM / 120, 0, 1));
   Snd.setRoom(!!seg.tunnel);
   Snd.setRain(zoneOf(G.level).weather === 'rain' && !seg.tunnel ? 1 : 0);
   Snd.setRivals(G, G.t);
@@ -770,7 +773,7 @@ function hud() {
   const near = G.rivals.filter((r) => !r.time && (G.place === 1 ? r.dz <= 0 : r.dz > 0)).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];
   UI.updateHud({
     place: G.place, of: RIVALS + 1, near, time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: partLevel('tank'), starting: G.state === ST.COUNT, boosting: G.boosting, left: G.raceLen - G.distM,
-    gear: G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
+    gear: G.stats.electric ? 'E' : G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
     dots: G.rivals.map((r) => clamp(r.dist / UNITS_PER_M / G.raceLen, 0, 1)), me: raceProgress(), danger: G.rivals.some((r) => r.dz < 0 && r.dz > -9000),
   });
 }

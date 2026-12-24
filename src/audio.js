@@ -18,6 +18,7 @@ const load = (name) => (files[name] ??= fetch(new URL(`../assets/audio/${name}.m
   return r.arrayBuffer();
 }));
 
+const BANKS = ['sfx', 'sfx2', 'loops', 'loops2'];
 const LOUD = 0.62;           // master level, measured to land near -14 LUFS in a race
 const AHEAD = 0.1;           // seconds of slices kept scheduled
 const HANN = Float32Array.from({ length: 33 }, (_, i) => 0.5 - 0.5 * Math.cos((i / 32) * Math.PI * 2));
@@ -133,7 +134,7 @@ export const Snd = {
   ctx: null, out: null,
   muted: localStorage.getItem('vr_muted') === '1',
   musicOff: localStorage.getItem('vr_music') === '0',
-  car: 'i4', eng: null, others: [], beds: null, tune: null, mood: '',
+  car: 'i4', eng: null, others: [], beds: null, tune: null, mood: '', level: 1,
 
   ensure() {
     if (!this.ctx) {
@@ -154,7 +155,7 @@ export const Snd = {
       this.bus = c.createGain();                          // everything that happens on the road
       this.bus.connect(this.out);
       this.bus.connect(this.room).connect(echo).connect(this.out);
-      this.decode('sfx'); this.decode('loops'); this.decode(this.car);
+      for (const f of BANKS) this.decode(f); this.decode(this.car);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     if (this.mood) this.music(this.mood);
@@ -173,11 +174,11 @@ export const Snd = {
   },
 
   /* ---------- music ---------- */
-  /** mood: 'menu', 'race', 'chase' (every other level) or 'end' */
-  music(mood) {
-    this.mood = mood;
+  /** mood: 'menu', 'race' or 'end'; every level has the next song of the race list */
+  music(mood, level = this.level) {
+    this.mood = mood; this.level = level;
     if (!this.ctx) return;
-    const track = this.musicOff ? null : MUSIC.find((m) => m.moods.includes(mood)) ?? null;
+    const songs = MUSIC.filter((m) => m.moods.includes(mood)), track = this.musicOff ? null : songs[(level - 1) % songs.length];
     if (this.tune?.track === track) return;
     const t = this.ctx.currentTime, old = this.tune;
     if (old?.track) { old.gain.gain.setTargetAtTime(0, t, 0.5); setTimeout(() => old.el.pause(), 2500); }
@@ -198,10 +199,10 @@ export const Snd = {
 
   /* ---------- one-shots ---------- */
   play(name, vol = 1, rate = 1, pan = 0, when = 0) {
-    if (!this.ctx || !buffers.sfx || !SFX[name]) return;
-    const [start, len] = SFX[name];
+    const [start, len, file = 'sfx'] = SFX[name] ?? [];
+    if (!this.ctx || !buffers[file] || !len) return;
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), p = this.ctx.createStereoPanner();
-    s.buffer = buffers.sfx; s.playbackRate.value = rate;
+    s.buffer = buffers[file]; s.playbackRate.value = rate;
     g.gain.value = vol; p.pan.value = clamp(pan, -1, 1);
     s.connect(g).connect(p).connect(this.bus);
     s.start(this.ctx.currentTime + when, start, len);
@@ -221,11 +222,11 @@ export const Snd = {
     if (!this.ctx) return;
     this.stopEngine();
     const run = (this.run = {}), id = this.car;
-    await Promise.all([this.decode(id), this.decode('sfx'), this.decode('loops')]);
+    await Promise.all([id, ...BANKS].map((f) => this.decode(f)));
     if (this.run !== run) return;                       // stopped or restarted while decoding
     this.eng = new Engine(this.ctx, id, this.bus);
     this.beds = {};
-    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers.loops, LOOPS[k], this.bus);
+    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers[LOOPS[k][2] ?? 'loops'], LOOPS[k], this.bus);
     if (!rivalCar) return;
     // two of the others can be heard at a time, each with an engine of its own
     const ids = ['rival', rivalCar];
@@ -233,7 +234,7 @@ export const Snd = {
     if (this.run === run) this.others = ids.map((k) => new Engine(this.ctx, k, this.bus));
   },
   bed(name, vol, rate) {
-    if (!this.beds) return;
+    if (!this.beds?.[name]) return;
     const b = this.beds[name], t = this.ctx.currentTime;
     b.gain.gain.setTargetAtTime(vol, t, 0.07);
     if (rate) b.src.playbackRate.setTargetAtTime(rate, t, 0.08);
@@ -250,6 +251,22 @@ export const Snd = {
     this.bed('wind', clamp(speed, 0, 1.4) ** 2 * 0.55, 0.8 + speed * 0.4);
   },
   setRain(k) { this.bed('rain', k * 0.35); },
+  /** Somebody else's emergency: 0..1 how near, and on which side. */
+  setSiren(near, side) {
+    if (!this.ctx || near < 0.15 || this.ctx.currentTime < this.sirenAt) return;
+    this.sirenAt = this.ctx.currentTime + SFX.siren[1] * 0.96;
+    this.play('siren', near ** 1.5 * 0.4, 1, side * 0.7);
+  },
+  sirenAt: 0,
+  /** What the place itself sounds like behind the racing: the sea, the town, the night, people at the line. */
+  setPlace(zone, tunnel, crowd = 0) {
+    const out = tunnel ? 0 : 1;
+    this.bed('crowd', crowd * 0.4);
+    this.bed('sea', zone.side === 'sea' ? 0.3 * out : 0);
+    this.bed('city', zone.side !== 'sea' ? Math.min(zone.city, 1) * 0.22 * out : 0);
+    this.bed('night', zone.city < 0.5 && zone.weather !== 'snow' ? 0.22 * out : 0);
+    if (zone.side === 'sea' && out && Math.random() < 0.0012) this.play('gull', 0.25, 1, Math.random() * 1.6 - 0.8);
+  },
   setRoom(inside) { if (this.ctx) this.room.gain.setTargetAtTime(inside ? 0.16 : 0, this.ctx.currentTime, inside ? 0.12 : 0.3); },
 
   /* ---------- the other cars ---------- */
@@ -321,6 +338,9 @@ export const Snd = {
   shield() { this.play('pickup', 0.5); },
   jump() { this.take('land', 0.4, 0, 1.3); },
   land() { this.take('land', 0.9); },
+  blow() { this.take('blow', 0.4); },
+  tryOn(kind) { const s = { paint: 'spray', finish: 'spray', stripe: 'spray', rim: 'airgun' }[kind] ?? 'metal'; this.play(s, 0.4); },
+  fireworks() { for (let i = 0; i < 6; i++) this.play('firework' + (i % 2), 0.3 + Math.random() * 0.2, 0.9 + Math.random() * 0.2, Math.random() * 1.4 - 0.7, 0.2 + i * 0.42); },
   crash() { this.take('crash', 1); this.play('glass', 0.55); },
   cash(part) { this.play('cash', 0.5); if (part) this.play('wrench', 0.6, 1, 0, 0.25); },
   count() { this.play('tick', 0.7); },

@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { CAR, KINDS } from '../config.js';
+import { LOOKS } from '../cars.js';
 import { placed, tinted, concat, shared, softDot } from './geo.js';
 import { SKY_GLSL, skyUniforms, setSky } from './sky.js';
 import { pal } from './atmos.js';
@@ -90,10 +91,10 @@ const underLamps = (sh) => {
       }
     }`);
 };
-const shiny = (opts, more) => {
+const shiny = (opts, more, key = more ? 'fleet' : 'own') => {
   const m = new (opts.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)(opts);
   m.onBeforeCompile = (sh) => { underLamps(sh); more?.(sh); ghostly(sh); };
-  m.customProgramCacheKey = () => (more ? 'fleet' : 'own') + !!opts.clearcoat;
+  m.customProgramCacheKey = () => key + !!opts.clearcoat;
   return m;
 };
 
@@ -155,19 +156,81 @@ const KITS = {
   ]),
 };
 
+/* ---------- looks: what the garage sells (LOOKS in cars.js) ---------- */
+const FINISHES = {
+  metal: { roughness: 0.42, metalness: 0.55, clearcoat: 1, envMapIntensity: 1.25 },
+  matte: { roughness: 0.78, metalness: 0.2, clearcoat: 0.02, envMapIntensity: 0.7 },
+  candy: { roughness: 0.22, metalness: 0.8, clearcoat: 1, envMapIntensity: 1.8 },
+  chrome: { roughness: 0.06, metalness: 1, clearcoat: 1, envMapIntensity: 2.6 },
+};
+const STRIPES = ['none', 'twin', 'wide', 'side', 'split', 'fade'];
+/** Paint with a second colour laid over it in a pattern; `u` holds uStripe (which) and uSecond (colour). */
+const striped = (u) => (sh) => {
+  Object.assign(sh.uniforms, u);
+  sh.vertexShader = 'varying vec3 vAt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAt = position;');
+  sh.fragmentShader = 'uniform float uStripe; uniform vec3 uSecond; varying vec3 vAt;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    {
+      float x = abs(vAt.x), s = 0.;
+      if (uStripe < .5) s = 0.;
+      else if (uStripe < 1.5) s = step(55., x) * step(x, 175.);
+      else if (uStripe < 2.5) s = max(step(x, 190.), step(230., x) * step(x, 255.));
+      else if (uStripe < 3.5) s = step(400., x) * max(step(300., vAt.y) * step(vAt.y, 365.), step(385., vAt.y) * step(vAt.y, 400.));
+      else if (uStripe < 4.5) s = step(vAt.y, 395.);
+      else s = smoothstep(500., -900., vAt.z);
+      diffuseColor.rgb = mix(diffuseColor.rgb, uSecond, s);
+    }`);
+};
+/** Wheels: whatever is not tyre takes the colour of the rims. */
+const rimmed = (u) => (sh) => {
+  Object.assign(sh.uniforms, u);
+  sh.fragmentShader = 'uniform float uRimOn; uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    { float l = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, uRim * (.55 + .6 * l), uRimOn * smoothstep(.05, .14, l)); }`);
+};
+/** A spoiler to fit a deck `y` high whose rear edge is at `z`. */
+const WINGS = {
+  none: () => null,
+  lip: (y, z) => concat([box(860, 26, 150, 0, y + 34, z + 90, 0x0b0b0d, 0.3), box(820, 50, 40, 0, y + 8, z + 110, 0x0b0b0d)]),
+  gt: (y, z) => concat([
+    box(1160, 26, 250, 0, y + 250, z + 110, 0x0b0b0d, 0.17), box(16, 170, 300, -580, y + 230, z + 110, 0x0b0b0d), box(16, 170, 300, 580, y + 230, z + 110, 0x0b0b0d),
+    box(24, 330, 110, -300, y + 90, z + 160, 0x17171b), box(24, 330, 110, 300, y + 90, z + 160, 0x17171b),
+  ]),
+};
+function deckHeight(geo, tail) {
+  const p = geo.attributes.position; let y = 0;
+  for (const i of geo.index.array) if (p.getZ(i) < tail + 300 && Math.abs(p.getX(i)) < 420) y = Math.max(y, p.getY(i));
+  return y;
+}
+
 /* ---------- the player's car ---------- */
 const own = {};
 export const loadCar = (car) => (own[car.id] ??= loadModel(car.model ?? car.id).then((m) => {
-  const paint = shiny({ color: car.color, roughness: 0.42, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.25 });
+  const second = { uStripe: { value: 0 }, uSecond: { value: new THREE.Color() } }, rims = { uRimOn: { value: 0 }, uRim: { value: new THREE.Color() } };
+  const paint = shiny({ ...FINISHES.metal, color: car.color, clearcoatRoughness: 0.06 }, striped(second), 'paint');
+  const wheelMat = shiny({ vertexColors: true, roughness: 0.4, metalness: 0.45, envMapIntensity: 1 }, rimmed(rims), 'rim');
   const body = new THREE.Mesh(m.body, [paint, trimMat, tailMat, headMat, glassMat]);
   body.castShadow = true;
   const extra = KITS[car.kit]?.();
   if (extra) { const k = new THREE.Mesh(extra, trimMat); k.castShadow = true; body.add(k); }
   m.body.computeBoundingBox();
+  const tail = m.body.boundingBox.min.z, deck = deckHeight(m.body, tail);
+  let wing = null;
   return {
-    body, tail: m.body.boundingBox.min.z, lamp: m.tail ?? { x: 400, y: 480 },
+    /** Put on a look: kind -> option, see LOOKS. */
+    wear(look) {
+      const of = (kind) => LOOKS[kind][look[kind]].v, color = of('paint') ?? car.color;
+      paint.color.set(color);
+      Object.assign(paint, FINISHES[of('finish')]);
+      second.uStripe.value = STRIPES.indexOf(of('stripe'));
+      const { r, g, b } = paint.color;
+      second.uSecond.value.set(r * 0.3 + g * 0.6 + b * 0.1 > 0.3 ? 0x0a0a0d : 0xf0f0f0);
+      rims.uRimOn.value = of('rim') === null ? 0 : 1; rims.uRim.value.set(of('rim') ?? 0);
+      if (wing) { body.remove(wing); wing.geometry.dispose(); wing = null; }
+      const geo = car.wing ? null : WINGS[of('wing')](deck, tail);
+      if (geo) { wing = new THREE.Mesh(geo, trimMat); wing.castShadow = true; body.add(wing); }
+    },
+    body, tail, lamp: m.tail ?? { x: 400, y: 480 },
     wheels: m.wheels.map((w) => {
-      const hub = new THREE.Group(), spin = new THREE.Mesh(w.geo, trimMat);
+      const hub = new THREE.Group(), spin = new THREE.Mesh(w.geo, wheelMat);
       spin.castShadow = true;
       hub.add(spin); hub.position.set(w.x, w.y, w.z);
       return { hub, spin, front: w.front, r: w.r };
@@ -178,7 +241,9 @@ export const loadCar = (car) => (own[car.id] ??= loadModel(car.model ?? car.id).
 export function makePlayerCar() {
   const root = new THREE.Group(), sprung = new THREE.Group();      // the body rides on springs above wheels that stay on the road
   const shadow = blob(CAR.width, CAR.length);
-  root.add(sprung, shadow);
+  const glow = new THREE.Mesh(flat(), new THREE.MeshBasicMaterial({ map: spill(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));      // neon under the sills
+  glow.scale.set(CAR.width * 1.75, 1, CAR.length * 1.35); glow.position.y = 7; glow.renderOrder = 3; glow.visible = false;
+  root.add(sprung, shadow, glow);
   // nitro flames: two cones out the back, scaled by boost
   const flameMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uHot: { value: new THREE.Color() } },
@@ -203,7 +268,7 @@ export function makePlayerCar() {
   }));
   shell.scale.set(960, 780, 1750); shell.position.y = 380; shell.visible = false;
   root.add(shell);
-  root.userData = { sprung, shadow, flames, flameMat, shell, wheels: [], body: null };
+  root.userData = { sprung, shadow, glow, flames, flameMat, shell, wheels: [], body: null };
   return root;
 }
 
@@ -225,6 +290,14 @@ function shade() {
   const x = c.getContext('2d');
   x.filter = 'blur(6px)'; x.fillStyle = '#000'; x.fillRect(12, 10, S - 24, S - 20);
   return (shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.9 }));
+}
+/** Light on the road, brightest along the edge of the car. */
+function spill() {
+  const S = 128, c = document.createElement('canvas'); c.width = S; c.height = S;
+  const x = c.getContext('2d');
+  x.filter = 'blur(11px)'; x.fillStyle = '#fff'; x.fillRect(28, 20, S - 56, S - 40);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 const flat = () => placed(new THREE.PlaneGeometry(1.42, 1.22), 0, 0, 0, -Math.PI / 2);
 function blob(w, l) {
@@ -363,7 +436,7 @@ export class Glows {
           vec4 mv = viewMatrix * vec4(aAt.xyz, 1.);
           vCol = aCol * uK * smoothstep(500., 3400., -mv.z) * (1. - .8 * smoothstep(uFogRange.x, uFogRange.y, -mv.z)); vUv = uv;
           mv.xy += position.xy * aAt.w * (1. + -mv.z / 60000.);
-          mv.z += 260.;                                         // in front of the lamp it belongs to
+          mv.z += 260. + clamp((aAt.w - 600.) * 6., 0., 900.);  // in front of the lamp it belongs to, big ones clear of the road
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol * texture2D(map, vUv).a, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',

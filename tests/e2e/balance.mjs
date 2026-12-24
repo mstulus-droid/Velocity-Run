@@ -1,7 +1,7 @@
 // Difficulty check: bots of three skill levels race by the real game rules at
 // simulation speed; we look at where they finish and whether traffic ever
 // closes the whole road.
-// Usage: node tests/e2e/balance.mjs [runs] [level] [car 0-9] [parts 0-5] [nitro 0-5]   (server on BASE_URL)
+// Usage: node tests/e2e/balance.mjs [runs] [level] [car 0-15] [parts 0-5] [nitro 0-5]   (server on BASE_URL)
 
 import { chromium } from 'playwright';
 
@@ -41,8 +41,8 @@ await browser.close();
 function simulate(bot) {
   const { G, ST, newGame, update, input, track, save, cars } = window.__vr;
   const DT = 1 / 60, SEG = 200;
-  Object.assign(save, { wallet: 0, times: {}, tiers: {}, cars: [cars[bot.car].id], parts: Object.fromEntries(['engine', 'grip', 'tank', 'damper', 'magnet'].map((id) => [id, id === 'tank' ? bot.tank : bot.parts])) });
-  localStorage.setItem('vr_car', bot.car);
+  Object.assign(save, { wallet: 0, times: {}, tiers: {}, cars: [cars[bot.car].id], parts: Object.fromEntries(['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'tank', 'damper', 'magnet'].map((id) => [id, id === 'tank' ? bot.tank : bot.parts])) });
+  localStorage.setItem('vr_car', cars[bot.car].id);
   G.bestLevel = G.level = bot.level; G.car = bot.car;
   newGame();
   G.countT = 0.001; update(DT);
