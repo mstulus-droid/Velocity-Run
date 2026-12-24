@@ -15,10 +15,11 @@ const GEARS = [
 ];
 const SHIFT_T = 0.12;       // clutch time: no drive while it lasts
 const STEER_RATE = 2.1;     // sideways speed at full lock
+const HANDS = 9, LET_GO = 14;      // how fast the wheel is turned, and unwinds: full locks per second
 export const WALL_X = 1.29;  // where the car's side meets the barrier
 
 export const newDrive = () => ({
-  steerS: 0, vx: 0, brakeP: 0, gear: 0, shiftT: 0, rpm: 0.2,
+  wheel: 0, steerS: 0, vx: 0, brakeP: 0, gear: 0, shiftT: 0, rpm: 0.2,
   accel: 0,                 // felt acceleration, share of cruising speed per second
   drift: 0, driftT: 0, slip: 0, slipV: 0,   // drift: -1/0/1 direction; slip: body angle to the road, radians
   skid: 0,                  // 0..1, how loudly the tyres complain
@@ -29,12 +30,16 @@ export const newDrive = () => ({
 });
 
 /** Advance the car by dt. Leaves one-frame events in `shifted`, `blew` and `driftEnd`. */
-export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
+export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }) {
   const cruise = G.diff.speed;
   const flying = G.air !== null;
   const v0 = G.speed;
   G.shifted = false; G.blew = false; G.driftEnd = 0;
-  G.steerS += (steer - G.steerS) * Math.min(1, dt * 15);
+  // a key is all or nothing, hands are not: the wheel turns at a steady rate and the car leans into it
+  const hands = (Math.abs(steer) > Math.abs(G.wheel) && steer * G.wheel >= 0 ? HANDS : LET_GO) * dt;
+  G.wheel += clamp(steer - G.wheel, -hands, hands);
+  G.steerS += (G.wheel - G.steerS) * Math.min(1, dt * 20);
+  gas ||= G.shotT > 0;                      // nitro pushes by itself
   G.brakeP += ((brake ? 1 : 0) - G.brakeP) * Math.min(1, dt * (brake ? 9 : 14));
   const offroad = Math.abs(G.playerX) > 1.05;
 
@@ -63,12 +68,13 @@ export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
   const g = GEARS[G.gear];
   G.rpm += (clamp(rel / (stat.electric ? 1.5 : g.top), 0.18, 1) - G.rpm) * Math.min(1, dt * 16);
   // the turbo needs a second or two on the throttle, and loses its breath at every lift
-  if (brake || flying || G.shifted) { G.blew = stat.spools && !stat.electric && G.spool > 0.55; G.spool *= G.shifted ? 0.6 : 1 - Math.min(1, dt * 9); }
+  if (brake || !gas || flying || G.shifted) { G.blew = stat.spools && !stat.electric && G.spool > 0.55; G.spool *= G.shifted ? 0.6 : 1 - Math.min(1, dt * 9); }
   else G.spool += (1 - G.spool) * Math.min(1, dt * 0.9);
 
   const x = G.speed / topSpeed;
   let a = 0;
-  if (x < 1) a = g.pull * (G.gear < 3 ? 1 + 0.05 * stat.gearbox : 1) * (1 + stat.turbo * G.spool) * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
+  if (!gas) a = -0.07 - 0.16 * rel;         // rolling, the engine holding it back
+  else if (x < 1) a = g.pull * (G.gear < 3 ? 1 + 0.05 * stat.gearbox : 1) * (1 + stat.turbo * G.spool) * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
   else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
   a -= clamp(slope * 0.12, -0.08, 0.08);    // hills: slower up, faster down, and the revs follow
   if (flying) a = -0.05;                    // wheels off the ground: no drive, no brakes
@@ -76,14 +82,14 @@ export function drive(G, dt, { steer, brake, topSpeed, curve, slope, stat }) {
   if (!flying) a -= G.brakeP * (G.drift ? 0.3 : 1.45 * stat.brake);
   if (G.drift) a -= 0.1;
   if (offroad && rel > 0.42) a -= 1;
-  G.speed = Math.max(G.speed + a * cruise * dt, Math.min(v0, cruise * 0.22));
+  G.speed = Math.max(G.speed + a * cruise * dt, 0);
   G.accel += ((G.speed - v0) / (cruise * dt) - G.accel) * Math.min(1, dt * 14);
 
   /* ---------- tyres ---------- */
   const weather = zoneOf(G.level).weather;
   const wet = weather === 'rain' || weather === 'snow';
   const spd = Math.min(1, G.speed / topSpeed), held = 1 + stat.aero * spd * spd;      // the wind presses it down
-  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 13 : 20) * stat.grip * held;
+  const grip = flying ? 1.5 : (offroad ? 6 : G.drift ? 5.5 : wet ? 11 : 15) * stat.grip * held;
   const turn = G.steerS * STEER_RATE * (0.7 + 0.3 * stat.grip * held) * (0.45 + 0.55 * spd) * (G.drift ? 0.85 : 1);
   G.vx += (turn - G.vx) * Math.min(1, dt * grip);
   // bends throw the car outwards; a drift into the bend holds it on the line

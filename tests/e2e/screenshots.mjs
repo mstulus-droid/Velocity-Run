@@ -30,15 +30,16 @@ await page.waitForTimeout(700);
 await page.screenshot({ path: join(SHOTS, '02-countdown.png') });
 
 // skip the countdown and let it cruise
+await page.keyboard.down('w');
 await page.evaluate(() => { window.__vr.G.countT = 0.01; });
 await page.waitForTimeout(3500);
 await page.screenshot({ path: join(SHOTS, '03-cruise.png') });
 
 // hold nitro
-await page.keyboard.down('Shift');
+await page.keyboard.down('Space');
 await page.waitForTimeout(1400);
 await page.screenshot({ path: join(SHOTS, '04-boost.png') });
-await page.keyboard.up('Shift');
+await page.keyboard.up('Space');
 
 // steer hard left for a bit
 await page.keyboard.down('ArrowLeft');

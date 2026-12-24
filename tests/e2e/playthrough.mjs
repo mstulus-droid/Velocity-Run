@@ -28,20 +28,25 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.waitForFunction(() => window.__vr, null, { timeout: 20000 });
 
   await page.click('#btnPlay');
-  if ((await page.textContent('#btnNitro')) !== 'GAS') fail('the button is not the gas during the countdown');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   await page.waitForTimeout(300);
   const st = await page.evaluate(() => window.__vr.G.state);
   if (st !== 2) fail('expected PLAY state, got ' + st);
 
+  // nothing moves until W is held, and two frames at the same instant must not break the numbers for good
+  await page.waitForTimeout(500);
+  if (await page.evaluate(() => window.__vr.G.speed > 0)) fail('the car drives itself');
+  await page.evaluate(() => { try { window.__vr.update(0); } catch (e) { return String(e); } }).then((e) => e && fail('a zero-length frame: ' + e));
+  if (await page.evaluate(() => Number.isNaN(window.__vr.G.accel))) fail('NaN after a zero-length frame');
+
   // race ~6 s with nitro and some steering
-  await page.keyboard.down('Shift');
+  await page.keyboard.down('w'); await page.keyboard.down('Space');
   for (let i = 0; i < 6; i++) {
-    const key = i % 2 ? 'ArrowLeft' : 'ArrowRight';
+    const key = i % 2 ? 'a' : 'd';
     await page.keyboard.down(key); await page.waitForTimeout(500); await page.keyboard.up(key);
     await page.waitForTimeout(500);
   }
-  await page.keyboard.up('Shift');
+  await page.keyboard.up('Space');
   const mid = await page.evaluate(() => ({ s: window.__vr.G.state, d: window.__vr.G.distM, kmh: window.__vr.G.kmh, cars: window.__vr.G.cars.length }));
   console.log('mid-run', mid);
   if (mid.d < 50) fail('barely moved: ' + mid.d);
@@ -71,12 +76,26 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
     G.cars = []; G.nitro = 1; G.graceT = 0; G.speed = 9000; G.playerX = 0; G.vx = 0;
     Object.assign(G.rivals[0], { dist: G.distM * 110 + 1100, x: 0, vx: 0, v: 5000, spin: null, beside: false });
   });
-  await page.keyboard.down('Shift');
+  await page.keyboard.down('Space');
   await page.waitForFunction(() => window.__vr.G.stat.down === 1, null, { timeout: 4000 }).catch(() => fail('no takedown with nitro'));
   // one bottle is one burst: spent, and not coming back while the button stays down
   await page.waitForFunction(() => window.__vr.G.shotT <= 0, null, { timeout: 8000 }).catch(() => fail('a nitro burst never ends'));
   if (await page.evaluate(() => window.__vr.G.nitro >= 1)) fail('nitro refilled itself');
-  await page.keyboard.up('Shift');
+  await page.keyboard.up('Space');
+
+  // the mouse turns the view, and turns it back
+  const turned = () => page.evaluate(() => window.__vr.world.glance);
+  await page.evaluate(() => { window.__vr.G.graceT = 9; });
+  await page.mouse.move(640, 400); await page.evaluate(() => { window.__vr.input.aheadX = 640; });
+  await page.mouse.move(1270, 400); await page.waitForTimeout(700);
+  if ((await turned()) < 0.9) fail('the mouse does not look right');
+  await page.mouse.move(640, 400); await page.waitForTimeout(700);
+  if (Math.abs(await turned()) > 0.05) fail('the view does not come back');
+
+  // the brake stops the car, and without gas it stays there
+  await page.keyboard.up('w'); await page.keyboard.down('s');
+  await page.waitForFunction(() => window.__vr.G.state === 2 && window.__vr.G.speed === 0, null, { timeout: 15000 }).catch(() => fail('S does not stop the car'));
+  await page.keyboard.up('s'); await page.keyboard.down('w');
 
   // across the line in front, or behind everybody
   const finishAt = async (first) => {
@@ -158,12 +177,14 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(SHOTS, '09-mobile-menu.png') });
   await page.tap('#btnPlay');
+  if ((await page.textContent('#btnNitro')) !== 'GAS') fail('the button is not the gas during the countdown');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: join(SHOTS, '10-mobile-play.png') });
   const m = await page.evaluate(() => ({ s: window.__vr.G.state, d: window.__vr.G.distM, q: window.__vr.renderer.qualityKey }));
   console.log('mobile', m);
   if (m.s !== 2) fail('mobile not in PLAY state');
+  if (m.d < 10) fail('no automatic gas on touch');
   await page.close();
 }
 

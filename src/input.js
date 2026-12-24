@@ -6,7 +6,9 @@ import { Snd } from './audio.js';
 import { $ } from './i18n.js';
 
 export const input = {
-  left: false, right: false, boost: false, brake: false,
+  left: false, right: false, gas: false, boost: false, brake: false,
+  auto: matchMedia('(hover:none),(pointer:coarse)').matches,      // touch: no finger left for the throttle, so it stays down
+  mouseX: null, aheadX: null,                                     // where the mouse is, and where it was when the race began
   touchId: null, touchStartX: 0, touchCurX: 0, boostTouch: false, brakeTouch: false,
 };
 
@@ -19,6 +21,20 @@ export function steerAxis() {
   return clamp(s, -1, 1);
 }
 
+/** The throttle pedal. */
+export function gasHeld() { return input.gas || input.auto; }
+
+/** Asking for a perfect start: the key, or on touch the big button. */
+export function launchHeld() { return input.gas || (input.auto && input.boostTouch); }
+
+/** -1..1, where the mouse looks. Ahead is wherever it was at the start; the screen's edge is a full turn of the head. */
+export function lookAxis() {
+  if (input.mouseX === null || input.auto) return 0;
+  input.aheadX ??= input.mouseX;
+  const d = input.mouseX - input.aheadX, k = Math.abs(d) / Math.max(d > 0 ? innerWidth - input.aheadX : input.aheadX, 1);
+  return Math.sign(d) * clamp((k - 0.08) / 0.8, 0, 1);
+}
+
 export function boostHeld() { return input.boost || input.boostTouch; }
 
 export function brakeHeld() { return input.brake || input.brakeTouch; }
@@ -28,21 +44,27 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') input.boost = true;
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = true;
-    if (e.code === 'Space' || e.code === 'Enter') { Snd.ensure(); onStart(); }
+    if (e.code === 'KeyW') { input.gas = true; input.auto = false; }
+    if (e.code === 'KeyS') input.brake = true;
+    if (e.code === 'Space') input.boost = true;
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { Snd.ensure(); onStart(); }
     if (e.key === 'p' || e.key === 'P' || e.code === 'Escape') onTogglePause();
     if (e.key === 'm' || e.key === 'M') onToggleMute();
   });
   addEventListener('keyup', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') input.boost = false;
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = false;
+    if (e.code === 'KeyW') input.gas = false;
+    if (e.code === 'KeyS') input.brake = false;
+    if (e.code === 'Space') { input.boost = false; e.preventDefault(); }      // or it clicks the button that was used last
   });
+  // the release of a key goes to whichever window has the focus by then
+  addEventListener('blur', () => { input.left = input.right = input.gas = input.boost = input.brake = false; });
 
   canvas.addEventListener('pointerdown', (e) => {
     Snd.ensure();
+    if (e.pointerType === 'mouse') return;                 // the mouse looks around, see lookAxis
+    input.auto = true;
     if (input.touchId === null) {
       input.touchId = e.pointerId;
       input.touchStartX = e.clientX;
@@ -50,6 +72,7 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     }
   });
   addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') input.mouseX = e.clientX;
     if (e.pointerId === input.touchId) {
       input.touchCurX = e.clientX;
       $('touchHint').classList.remove('on');

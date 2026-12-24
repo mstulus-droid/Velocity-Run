@@ -17,6 +17,7 @@ import { World } from './render/world.js';
 function detectQuality() {
   const saved = localStorage.getItem('vr_quality');
   if (saved && QUALITY[saved]) return saved;
+  if (localStorage.getItem('vr_slow')) return 'rendah';            // even fewer pixels were not enough last time
   const touch = 'ontouchstart' in window;
   const small = Math.min(screen.width, screen.height) < 820;
   const weak = (navigator.hardwareConcurrency || 8) <= 4;
@@ -60,6 +61,9 @@ $('btnResume').onclick = resumeGame;
 $('btnPause').onclick = pauseGame;
 $('btnMute').onclick = toggleMute;
 $('credits').href = new URL('../assets/CREDITS.txt', import.meta.url);      // asked for by the CC BY recordings and models
+// the graphics driver can drop the picture; three.js brings it back, the race waits
+gameCanvas.addEventListener('webglcontextlost', pauseGame);
+gameCanvas.addEventListener('webglcontextrestored', () => { world.envT = 4; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
 /* ---------- garage ---------- */
@@ -96,7 +100,7 @@ function applyQuality(key, remember) {
   qualityKey = key;
   R.setQuality(key);
   world.setQuality(QUALITY[key]);
-  if (remember) localStorage.setItem('vr_quality', key);
+  if (remember) { localStorage.setItem('vr_quality', key); R.prepare(); }
   refreshLabels();
 }
 $('btnQuality').onclick = () => {
@@ -126,12 +130,14 @@ function loop(now) {
   FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0 });
 
   // Auto-downgrade: a sustained stretch under ~38 fps while actually racing
-  // steps the quality down (never up — flapping looks worse than low).
+  // steps the picture down (never up — flapping looks worse than low). Only in
+  // ways that rebuild no shaders: going to `rendah` froze the race for 8 seconds.
   if (!chosen && G.state === ST.PLAY) {
     if (rawDt > 0.026) slowFrames++; else slowFrames = Math.max(0, slowFrames - 2);
     if (slowFrames > 120) {
-      const i = QUALITY_ORDER.indexOf(qualityKey);
-      if (i < QUALITY_ORDER.length - 1) applyQuality(QUALITY_ORDER[i + 1], false);
+      if (qualityKey === 'tinggi') applyQuality('sedang', false);
+      else if (R.scale > 0.6) R.setScale(R.scale * 0.8);
+      else if (qualityKey === 'sedang') localStorage.setItem('vr_slow', '1');
       slowFrames = 0;
     }
   }
@@ -140,6 +146,7 @@ function loop(now) {
 applyLang();
 refreshLabels();
 toMenu();
+world.update(0, 0); R.prepare();         // also what is out of sight, or the first pickup stops the race for a moment
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts

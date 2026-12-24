@@ -20,6 +20,7 @@ import { zoneOf } from '../levels.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
 import { G, ST, wrapDz } from '../game.js';
+import { lookAxis } from '../input.js';
 
 // how far up the road the car sits on the title screen: clear of the tagline
 // on wide screens, above the taller dashboard on phones
@@ -111,7 +112,7 @@ export class World {
     this.heave = new Spring(210, 12);
     this.surge = new Spring(60, 13);      // the camera being left behind and catching up
     this.lastVx = this.lastSlope = 0;
-    this.camBack = CAM.back; this.camLat = 0; this.fov = CAM.fov; this.roll = 0; this.rolled = 0;
+    this.camBack = CAM.back; this.camLat = 0; this.fov = CAM.fov; this.roll = 0; this.rolled = 0; this.glance = 0;
     this.inside = 0; this.zone = null; this.envT = 0;
     this._v = new THREE.Vector3(); this._target = new THREE.Vector3(); this._pos = new THREE.Vector3();
     this.setQuality(quality);
@@ -371,7 +372,11 @@ export class World {
     this.camBack += (wantBack - this.camBack) * slow;
     this.lift = (this.lift || 0) + ((racing && G.air ? G.air.y * 0.55 : arriving ? 500 : 0) - (this.lift || 0)) * Math.min(1, dt * 7);
     if (dt > 0) this.surge.to(racing ? clamp(G.accel, -1.3, 1.1) : 0, step);
-    const cp = sample(path.playerRow - (this.camBack + this.surge.x * 620) / SEG_R, this.camLat, ROAD_TOP + CAM.height + this.lift, ROADW);
+    // the mouse turns the head; the camera moves up to the roof meanwhile, so it stays over the road
+    const live = G.state === ST.PLAY || G.state === ST.COUNT || G.state === ST.CRASH || G.state === ST.PAUSE;
+    this.glance += ((live ? lookAxis() : 0) - this.glance) * Math.min(1, dt * 9);
+    const g = this.glance * this.glance * (3 - 2 * Math.abs(this.glance));
+    const cp = sample(path.playerRow - (this.camBack + this.surge.x * 620) * (1 - 0.45 * g) / SEG_R, this.camLat + (G.playerX - this.camLat) * g, ROAD_TOP + CAM.height - 250 * g + this.lift, ROADW);
     this._pos.set(cp.x, cp.y, cp.z);
     const lp = sample(path.playerRow + CAM.lookAhead, racing ? G.playerX * 0.35 + G.slip * 0.5 : 0, ROAD_TOP + CAM.lookUp - this.surge.x * 90 + this.lift * 0.5, ROADW);
     this._target.set(lp.x, lp.y, lp.z);
@@ -382,6 +387,7 @@ export class World {
     }
     cam.position.copy(this._pos);
     cam.lookAt(this._target);
+    if (g) cam.rotateOnWorldAxis(UP, -Math.sign(this.glance) * g * 0.95);
     // bank into corners and with the steer
     const wantRoll = (racing ? -G.steerS * 0.045 : 0) + (path.heading[Math.min(path.heading.length - 1, (path.playerRow | 0) + 8)] - path.heading[path.playerRow | 0]) * 0.35;
     this.roll += (wantRoll - this.roll) * Math.min(1, dt * 5);
@@ -403,7 +409,7 @@ export class World {
   }
   /** What hangs on the camera: weather, sky, and the lights that travel along. */
   finishCamera(dt, t, pp, speed, rush) {
-    const h = path.heading[path.playerRow | 0];
+    const h = sample(path.playerRow).heading;
     this.atmos.update(dt, this.camera, h, this.zone, speed, rush, this.inside);
     this.sky.update(this.camera.position, h, dt, t, this.zone.weather === 'rain' && this.inside < 0.5);
     const d = shared.uSunDir.value;
@@ -441,5 +447,6 @@ export class World {
     return { x: (this._v.x + 1) / 2, y: (1 - this._v.y) / 2 };
   }
 }
+const UP = new THREE.Vector3(0, 1, 0);
 const GREY = new THREE.Color(0x8a8f9c);
 const EMPTY = { coins: [], pickups: [] };

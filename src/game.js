@@ -6,7 +6,7 @@
 import { SEGLEN, LANE_X, UNITS_PER_M, CAR_COLORS, KINDS, rnd, clamp } from './config.js';
 import { track, buildTrack, findSegment } from './track.js';
 import { Snd } from './audio.js';
-import { steerAxis, boostHeld, brakeHeld } from './input.js';
+import { input, steerAxis, gasHeld, launchHeld, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, BUMP } from './rivals.js';
 import { save, statsOf, settleJobs, owns, partLevel, chosenCar, chooseCar, undress } from './save.js';
@@ -28,7 +28,7 @@ export const G = {
   calmT: 0,                         // thinner traffic for a while after a wreck
   draft: 0, rampT: 0, jumped: 0,
   crashT: 0, crashFor: 1, shake: 0, t: 0, hitstopT: 0,
-  countT: 0, lastCount: 0, held: false, launch: false,
+  countT: 0, lastCount: 0, held: false, gasHeld: false, launch: false, idleT: 0,
   topKmh: 0, kmh: 0, pickupT: 8,
   offroad: false, braking: false,
   cars: [], coins: [], pickups: [],
@@ -340,7 +340,8 @@ export function newGame() {
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
   G.nitro = partLevel('tank'); G.shotT = 0; G.boosting = false; G.shield = false;
   G.crashT = 0; G.shake = 0; G.hitstopT = 0; G.topKmh = 0; G.kmh = 0; G.pickupT = 8;
-  G.offroad = false; G.braking = false; G.held = true; G.launch = false;
+  G.offroad = false; G.braking = false; G.held = G.gasHeld = true; G.launch = false; G.idleT = 0;
+  input.aheadX = input.mouseX;
   G.diff = difficulty(G.level, 0);
   G.fever = 0; G.graceT = 0; G.oncomingT = 6; G.coinRun = 0; G.coinRunT = 0;
   lastPlaced = null;
@@ -457,19 +458,20 @@ function crash(c) {
 
 /* ---------- per-frame update ---------- */
 export function update(dt) {
+  if (!(dt > 0)) return;          // two frames with the same timestamp: nothing moved, and rates per second would be 0/0
   G.t += dt;
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
 
   if (G.state === ST.COUNT) {
     G.countT -= dt;
-    // blipping the throttle on the line, then spinning the tyres just before GO
-    G.rpm = 0.35 + 0.4 * Math.abs(Math.sin(G.t * 5)); G.skid = G.countT < 0.9 ? 1 : 0;
+    // the throttle answers on the line already; the tyres spin just before GO
+    const press = launchHeld();
+    G.rpm += ((press ? 0.85 + 0.08 * Math.sin(G.t * 23) : 0.3) - G.rpm) * Math.min(1, dt * 8); G.skid = press && G.countT < 0.9 ? 1 : 0;
     Snd.setEngine(G.rpm); Snd.setTyres(G.skid * 0.6); Snd.setPlace(zoneOf(G.level), false, 1);
     for (const r of G.rivals) r.dz = r.dist;
     Snd.setRivals(G, G.t);
-    const press = boostHeld();
-    if (press && !G.held && G.countT < 0.4) G.launch = true;     // on the gas right as the light turns: a perfect start
-    G.held = press;
+    if (press && !G.gasHeld && G.countT < 0.4) G.launch = true;     // on the gas right as the light turns: a perfect start
+    G.gasHeld = press; G.held = boostHeld();
     const n = Math.ceil(G.countT);
     if (n < G.lastCount && n > 0) { G.lastCount = n; Snd.count(); }
     if (G.countT <= 0) {
@@ -541,7 +543,10 @@ export function update(dt) {
   if (G.boosting && !wasBoosting) Snd.nitroGo();
 
   const seg = findSegment(G.pos);
-  const spdPct = drive(G, dt, { steer: steerAxis(), brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
+  const gas = gasHeld();
+  if (gas || G.speed > G.diff.speed * 0.1) G.idleT = 0;
+  else if ((G.idleT += dt) > 0.8) { G.idleT = -1; FX.pop(t('gasTip'), 0.4, '#ffffff', 1.6); }      // it does not drive itself
+  const spdPct = drive(G, dt, { steer: steerAxis(), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
   if (G.bumpT > 0) G.bumpT -= dt;
   if (G.air) {
     const a = G.air;
@@ -705,7 +710,7 @@ export function update(dt) {
   G.pickups = G.pickups.filter((p) => !p.taken);
 
   hud();
-  const load = G.air ? 0.3 : G.shiftT > 0 || G.braking ? 0.05 : G.boosting ? 1 : clamp(0.6 + G.accel * 1.3, 0.1, 1);
+  const load = G.air ? 0.3 : G.shiftT > 0 || G.braking || !(gas || G.boosting) ? 0.05 : G.boosting ? 1 : clamp(0.6 + G.accel * 1.3, 0.1, 1);
   if (!G.stats.electric && G.load > 0.7 && load < 0.2 && G.rpm > 0.55 && G.shiftT <= 0) Snd.overrun();      // off the throttle at high revs: it spits
   G.load = load;
   Snd.setEngine(G.rpm, G.boosting, load);
@@ -772,7 +777,7 @@ function hud() {
   // who to chase: the one just in front, or for the leader the one just behind
   const near = G.rivals.filter((r) => !r.time && (G.place === 1 ? r.dz <= 0 : r.dz > 0)).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];
   UI.updateHud({
-    place: G.place, of: RIVALS + 1, near, time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: partLevel('tank'), starting: G.state === ST.COUNT, boosting: G.boosting, left: G.raceLen - G.distM,
+    place: G.place, of: RIVALS + 1, near, time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: partLevel('tank'), starting: G.state === ST.COUNT && input.auto, boosting: G.boosting, left: G.raceLen - G.distM,
     gear: G.stats.electric ? 'E' : G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
     dots: G.rivals.map((r) => clamp(r.dist / UNITS_PER_M / G.raceLen, 0, 1)), me: raceProgress(), danger: G.rivals.some((r) => r.dz < 0 && r.dz > -9000),
   });

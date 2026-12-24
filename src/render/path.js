@@ -38,9 +38,11 @@ export function rebuildPath(pos) {
   const baseY = segs[baseIndex].y0 + (segs[baseIndex].y - segs[baseIndex].y0) * basePct;
 
   // heading 0 is the road ten rows behind the player: the backdrop reads its
-  // sway from the player's heading, so that must not depend on BACK_ROWS
+  // sway from the player's heading, so that must not depend on BACK_ROWS.
+  // Exactly ten, fractions of a row included, or the view jerks round at every row.
   let px = 0, pz = 0, heading = 0;
   for (let i = 0; i < BACK_ROWS - 10; i++) heading += segs[(startIndex + i) % n].curve * CURVE_RAD;
+  heading += segs[(startIndex + BACK_ROWS - 10) % n].curve * CURVE_RAD * basePct;
   for (let i = 0; i < ROWS; i++) {
     const s = segs[(startIndex + i) % n];
     path.segIndex[i] = s.index;

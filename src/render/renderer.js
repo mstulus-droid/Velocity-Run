@@ -77,16 +77,30 @@ export class Renderer {
 
   setQuality(key) {
     const q = this.q = QUALITY[key];
+    this.scale = 1;
     this.qualityKey = key;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.maxPixelRatio));
     this.renderer.shadowMap.enabled = q.shadow > 0;
     this.bloom.enabled = q.bloom;
     this.bloom.strength = q.bloomStrength;
     this.resize();
   }
 
+  /** Fewer pixels, same picture: unlike another quality setting this rebuilds no shaders. */
+  setScale(k) { this.scale = k; this.resize(); }
+
+  /** Build the shaders the current setting needs without holding up the page. */
+  async prepare() {
+    this.waiting = true;
+    const before = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.bloom.enabled ? this.composer.readBuffer : null);      // tone mapping is part of the shader
+    const ready = this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.setRenderTarget(before);
+    try { await ready; } finally { this.waiting = false; }
+  }
+
   resize() {
-    const w = innerWidth, h = innerHeight, r = this.renderer.getPixelRatio();
+    const w = innerWidth, h = innerHeight, r = Math.min(window.devicePixelRatio || 1, this.q.maxPixelRatio) * this.scale;
+    this.renderer.setPixelRatio(r);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -127,6 +141,7 @@ export class Renderer {
   }
 
   render(world) {
+    if (this.waiting) return;
     if (this.q.mirror && world.wet > 0.05) this.renderUnder(world.plane);
     if (this.bloom.enabled) this.composer.render();
     else this.renderer.render(this.scene, this.camera);

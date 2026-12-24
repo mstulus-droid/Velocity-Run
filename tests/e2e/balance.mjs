@@ -80,8 +80,9 @@ function simulate(bot) {
     }
     // aim off for momentum and for the bend pushing the car outwards
     const drift = track.segments[Math.floor(G.pos / SEG) % track.segments.length].curve * G.diff.pull;
-    const err = aim - G.playerX - (G.vx - drift) * 0.09;
+    const err = aim - G.playerX - (G.vx - drift) * 0.14;
     input.left = err < -0.03; input.right = err > 0.03;
+    input.gas = true;
     input.boost = !input.boost && G.nitro >= 1 && G.shotT <= 0 && G.speed > G.diff.speed * 0.7;
     update(DT);
     time += DT;
@@ -97,7 +98,7 @@ function simulate(bot) {
     if (!open && !wasClosed) closed++;
     wasClosed = !open;
   }
-  input.left = input.right = input.boost = false;
+  input.left = input.right = input.gas = input.boost = false;
   const finish = G.rivals.map((r) => r.time || time).sort((a, b) => a - b);
   const out = { place: G.place, time: G.finishT, fevers, closed, wrecks, spun, over: G.stat.over, down: G.stat.down, jumps: G.stat.jumps, near: G.nearMisses, coins: G.coinCount, pay: save.wallet, spread: finish[4] - finish[0] };
   G.state = ST.MENU;

@@ -44,18 +44,20 @@ npm run preview      # serves the build on http://localhost:8951
 | Input | Action |
 | --- | --- |
 | `←` `→` / `A` `D` | Steer |
-| `Shift` / `↑` / `W` | Gas on the green light; in the race, one nitro bottle per press |
-| `↓` / `S` | Brake; brake + steer hard = drift, keep steering to hold it |
-| `Space` / `Enter` | Start / retry |
+| `W` | Gas, held down; pressed right on the green light it is a perfect start |
+| `Space` | Nitro, one bottle per press |
+| Mouse | Look left and right; back to where it started = ahead |
+| `S` | Brake; brake + steer hard = drift, keep steering to hold it |
+| `Space` / `Enter` | Start / retry (in the menus) |
 | `P` / `Esc` | Pause |
 | `M` | Mute |
-| Drag (touch) | Steer; round buttons are nitro and brake |
+| Drag (touch) | Steer; round buttons are nitro and brake, the gas stays down by itself |
 
 ## Graphics quality
 
 Picked from the device at boot (`tinggi` / `sedang` / `rendah`), switchable
-from the pause menu, and dropped one step automatically if the frame rate can't
-hold up during a run. Profiles live in `src/config.js` (`QUALITY`).
+from the pause menu, and lowered automatically if the frame rate can't
+hold up during a run (`tinggi` to `sedang`, then fewer pixels). Profiles live in `src/config.js` (`QUALITY`).
 
 ## Layout
 
