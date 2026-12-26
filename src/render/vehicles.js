@@ -1,5 +1,6 @@
 // Cars. Every body is a model file (assets/cars/*.bin) split by material:
-// 0 paint, 1 trim (vertex colours), 2 tail lamps, 3 headlamps, 4 glass.
+// 0 paint, 1 trim (vertex colours), 2 tail lamps, 3 headlamps, 4 glass,
+// 5 bright metal, 6 textured (badges, plates; most of a scanned traffic car).
 // The player's car is an ordinary group with wheels that turn; traffic is
 // drawn instanced, one InstancedMesh per kind of vehicle.
 
@@ -101,16 +102,26 @@ const shiny = (opts, more, key = more ? 'fleet' : 'own') => {
 const lampColor = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 const trimMat = shiny({ vertexColors: true, roughness: 0.5, metalness: 0.35, envMapIntensity: 0.9 });
 const glassMat = shiny({ color: 0x07090c, roughness: 0.16, metalness: 0.1, envMapIntensity: 1.5 });
+const metalMat = shiny({ vertexColors: true, roughness: 0.24, metalness: 1, envMapIntensity: 1.5 });
 const headMat = new THREE.MeshBasicMaterial({ color: lampColor(0xfff4dc, 3) });
 headMat.onBeforeCompile = ghostly;
 export const tailMat = new THREE.MeshBasicMaterial({ color: lampColor(0xff1a12, 1.5) });
 export const brakeMat = new THREE.MeshBasicMaterial({ color: lampColor(0xff2a1c, 6) });
 
+/** The picture a model's textured parts use, if it has any. */
+const skins = {};
+const skinOf = (name, m) => (skins[name] ??= (() => {
+  if (!m.body.attributes.uv) return trimMat;
+  const map = new THREE.TextureLoader().load(new URL(`../../assets/cars/${name}.webp`, import.meta.url).href);
+  map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+  return shiny({ map, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.9 });
+})());
+
 /* ---------- model files ---------- */
 /**
  * uint32 header length, JSON header, then for all vertices int16 positions
- * (1/8 unit), int8 normals, uint8 linear colours, four values each, then the
- * indices. The body has a group per material; each wheel is centred on its hub.
+ * (1/8 unit), int8 normals, uint8 linear colours, four values each, uint16 uv
+ * if the header says so, then the indices. The body has a group per material; each wheel is centred on its hub.
  */
 const files = {};
 const loadModel = (name) => (files[name] ??= (async () => {
@@ -126,10 +137,11 @@ const loadModel = (name) => (files[name] ??= (async () => {
     col[i * 4 + 3] = 255;
   }
   const P = new THREE.BufferAttribute(pos, 3), N = new THREE.BufferAttribute(nor, 4, true), C = new THREE.BufferAttribute(col, 4, true);
-  const index = new THREE.BufferAttribute(new (n.wide ? Uint32Array : Uint16Array)(buf, at + V * 16, n.idx), 1);
+  const index = new THREE.BufferAttribute(new (n.wide ? Uint32Array : Uint16Array)(buf, at + V * (n.uv ? 20 : 16), n.idx), 1);
+  const U = n.uv && new THREE.BufferAttribute(new Uint16Array(buf, at + V * 16, V * 2), 2, true);
   const part = ({ start, count }) => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', P); g.setAttribute('normal', N); g.setAttribute('color', C);
+    g.setAttribute('position', P); g.setAttribute('normal', N); g.setAttribute('color', C); if (U) g.setAttribute('uv', U);
     g.setIndex(new THREE.BufferAttribute(index.array.subarray(start, start + count), 1));
     return g;
   };
@@ -144,17 +156,7 @@ const loadModel = (name) => (files[name] ??= (async () => {
   return { body, tail: middle(2), head: middle(3), wheels: n.wheels.map((w) => ({ ...w, geo: part(w) })) };
 })());
 
-/* ---------- parts bolted onto the shared concept body ---------- */
 const box = (w, h, l, x, y, z, hex, rx = 0) => tinted(placed(new THREE.BoxGeometry(w, h, l), x, y, z, rx), hex);
-const KITS = {
-  plain: () => null,
-  sport: () => concat([box(900, 26, 190, 0, 640, -1190, 0x0a0a0c, 0.22), box(1190, 34, 240, 0, 92, 1210, 0x0a0a0c), box(40, 60, 1050, -600, 110, -60, 0x0a0a0c), box(40, 60, 1050, 600, 110, -60, 0x0a0a0c)]),
-  track: () => concat([
-    box(1210, 28, 280, 0, 905, -1230, 0x08080a, 0.16), box(16, 190, 330, -605, 880, -1230, 0x08080a), box(16, 190, 330, 605, 880, -1230, 0x08080a),
-    box(22, 330, 120, -330, 740, -1200, 0x141418), box(22, 330, 120, 330, 740, -1200, 0x141418),
-    box(1240, 30, 330, 0, 84, 1200, 0x08080a), box(46, 74, 1050, -606, 108, -60, 0x08080a), box(46, 74, 1050, 606, 108, -60, 0x08080a),
-  ]),
-};
 
 /* ---------- looks: what the garage sells (LOOKS in cars.js) ---------- */
 const FINISHES = {
@@ -203,14 +205,12 @@ function deckHeight(geo, tail) {
 
 /* ---------- the player's car ---------- */
 const own = {};
-export const loadCar = (car) => (own[car.id] ??= loadModel(car.model ?? car.id).then((m) => {
+export const loadCar = (car) => (own[car.id] ??= loadModel(car.id).then((m) => {
   const second = { uStripe: { value: 0 }, uSecond: { value: new THREE.Color() } }, rims = { uRimOn: { value: 0 }, uRim: { value: new THREE.Color() } };
   const paint = shiny({ ...FINISHES.metal, color: car.color, clearcoatRoughness: 0.06 }, striped(second), 'paint');
   const wheelMat = shiny({ vertexColors: true, roughness: 0.4, metalness: 0.45, envMapIntensity: 1 }, rimmed(rims), 'rim');
-  const body = new THREE.Mesh(m.body, [paint, trimMat, tailMat, headMat, glassMat]);
+  const body = new THREE.Mesh(m.body, [paint, trimMat, tailMat, headMat, glassMat, metalMat, skinOf(car.id, m)]);
   body.castShadow = true;
-  const extra = KITS[car.kit]?.();
-  if (extra) { const k = new THREE.Mesh(extra, trimMat); k.castShadow = true; body.add(k); }
   m.body.computeBoundingBox();
   const tail = m.body.boundingBox.min.z, deck = deckHeight(m.body, tail);
   let wing = null;
@@ -329,29 +329,26 @@ function carrier() {
   return all;
 }
 
-/** A garage car as one solid model (wheels fixed on, kit included), for the rivals. */
+/** A garage car as one light, solid model with its wheels fixed on, for the rivals. */
 async function solid(car) {
-  const m = await loadModel(car.model ?? car.id), kit = KITS[car.kit]?.(), pos = [], nor = [], col = [], idx = [], out = new THREE.BufferGeometry();
+  const m = await loadModel(car.id + '-r'), pos = [], nor = [], col = [], uv = [], idx = [], out = new THREE.BufferGeometry();
   const add = (geo, from, count, dx = 0, dy = 0, dz = 0) => {
-    const P = geo.attributes.position, N = geo.attributes.normal, C = geo.attributes.color, seen = new Map();
+    const { position: P, normal: N, color: C, uv: U } = geo.attributes, seen = new Map();
     for (let i = from; i < from + count; i++) {
-      const v = geo.index ? geo.index.getX(i) : i;
-      if (!seen.has(v)) { seen.set(v, pos.length / 3); pos.push(P.getX(v) + dx, P.getY(v) + dy, P.getZ(v) + dz); nor.push(N.getX(v), N.getY(v), N.getZ(v)); col.push(C.getX(v), C.getY(v), C.getZ(v)); }
+      const v = geo.index.getX(i);
+      if (!seen.has(v)) { seen.set(v, pos.length / 3); pos.push(P.getX(v) + dx, P.getY(v) + dy, P.getZ(v) + dz); nor.push(N.getX(v), N.getY(v), N.getZ(v)); col.push(C.getX(v), C.getY(v), C.getZ(v)); if (U) uv.push(U.getX(v), U.getY(v)); }
       idx.push(seen.get(v));
     }
   };
   for (const g of m.body.groups) {
     const start = idx.length;
     add(m.body, g.start, g.count);
-    if (g.materialIndex === 1) {
-      for (const w of m.wheels) add(w.geo, 0, w.geo.index.count, w.x, w.y, w.z);
-      if (kit) add(kit, 0, kit.index ? kit.index.count : kit.attributes.position.count);
-    }
+    if (g.materialIndex === 1) for (const w of m.wheels) add(w.geo, 0, w.geo.index.count, w.x, w.y, w.z);
     out.addGroup(start, idx.length - start, g.materialIndex);
   }
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  for (const [name, list, n] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', uv, 2]]) if (list.length) out.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
   out.setIndex(idx);
-  return { body: out, tail: m.tail, head: m.head };
+  return { body: out, tail: m.tail, head: m.head, skin: skinOf(car.id, m) };
 }
 
 /* ---------- traffic and rivals ---------- */
@@ -375,7 +372,7 @@ export class Fleet {
     this.under.frustumCulled = false; this.under.renderOrder = 2; this.under.layers.set(1); this.under.count = 0;
     scene.add(this.under);
     this.scene = scene;
-    for (const kind of Object.keys(KINDS)) this.stock(kind, kind === 'ramp' ? Promise.resolve({ body: carrier(), tail: { x: 630, y: 330 }, head: { x: 510, y: 420 } }) : loadModel('t-' + kind), MAX);
+    for (const kind of Object.keys(KINDS)) this.stock(kind, kind === 'ramp' ? Promise.resolve({ body: carrier(), tail: { x: 630, y: 330 }, head: { x: 510, y: 420 } }) : loadModel('t-' + kind).then((m) => ({ ...m, skin: skinOf('t-' + kind, m) })), MAX);
     this.m = new THREE.Matrix4(); this.c = new THREE.Color(); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ';
   }
   /** Get a kind of car ready to be drawn, up to `max` of them. */
@@ -386,7 +383,7 @@ export class Fleet {
       const paint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3), lamp = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
       const see = new THREE.InstancedBufferAttribute(new Float32Array(max).fill(1), 1);
       geo.setAttribute('aPaint', paint); geo.setAttribute('aLamp', lamp); geo.setAttribute('aSee', see);
-      const mesh = new THREE.InstancedMesh(geo, [fleetPaint, trimMat, fleetTail, headMat, glassMat], max);
+      const mesh = new THREE.InstancedMesh(geo, [fleetPaint, trimMat, fleetTail, headMat, glassMat, metalMat, model.skin ?? trimMat], max);
       mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0;
       this.scene.add(mesh);
       this.kinds[kind] = { mesh, max, paint, lamp, see, tail: model.tail ?? { x: 440, y: 470 }, head: model.head ?? { x: 480, y: 480 } };

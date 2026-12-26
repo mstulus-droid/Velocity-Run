@@ -60,9 +60,9 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
     await page.waitForFunction(() => window.__vr.G.state === 2, null, { timeout: 15000 });
     await page.evaluate(() => {
       const { G } = window.__vr;
-      G.shield = false; G.speed = 0; G.graceT = 0; G.fever = 0; G.air = null;
+      G.shield = false; G.speed = 5000; G.graceT = 0; G.fever = 0; G.air = null;      // below 1000 it is only a nudge
       const c = G.cars[0];
-      Object.assign(c, { kind: 'sedan', z: G.pos + 60, x: G.playerX, tx: G.playerX, speed: 0, passed: false, along: false, wreck: null, fly: null });
+      Object.assign(c, { kind: 'sedan', z: G.pos + 700, x: G.playerX, tx: G.playerX, speed: 0, passed: false, along: false, wreck: null, fly: null });
     });
     await page.waitForFunction(() => window.__vr.G.state === 3, null, { timeout: 3000 }).catch(() => fail('no wreck after a collision'));
   };

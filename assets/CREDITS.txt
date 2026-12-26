@@ -6,8 +6,11 @@ filtered and levelled, the idles evened to one rpm, and the rival engine lowered
 in pitch. Other sounds were trimmed, faded, filtered and levelled; the loops were
 joined end to start. Mist City, Neon City, Maximum Overdrive and
 Achilles were shortened to loop, all music was levelled, and the ev recording was
-raised in pitch. The makes below only describe what was recorded; no maker or
-author is connected with the game, and the car names in the game are made up.
+raised in pitch.
+
+Car makes and models are named and pictured only to say which car it is. All
+names, badges and trademarks belong to their owners. Velocity Run is a free game
+by a fan; no maker and no author listed here is connected with it or endorses it.
 The car models were scaled, recoloured, simplified and converted to the game's
 own file format.
 
@@ -275,43 +278,65 @@ storm.mp3
 
 
 CARS (assets/cars)
+Each model was cut down to what can be seen from outside, simplified, scaled,
+recoloured and converted; the <name>-r files are lighter copies for the rivals.
+The ambulance's stripe, cross and light bar and the truck's cargo box were added.
 
-concept       "Car Concept" by Eric Chadwick, (c) 2024 Darmstadt Graphics Group
-              GmbH, CC BY 4.0. Simplified; the logos were left out.
-              https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
-i6t, v8s      "Sports Car 01", "Race Car 01" by vinish.dev, CC BY 4.0
-              https://vinish.dev/free-3d-models/low-poly-cars
-v6, w12       "Sports Car", "Car" by Quaternius, CC0
-              https://poly.pizza/m/1mkmFkAz5v  https://poly.pizza/m/Cz6yDaUcM9
-v8, v8f       "Muscle", "Sports" by Rgsdev, CC0
-              https://opengameart.org/content/free-low-poly-vehicles-pack
-f1            "Racing car" by scaranto, CC0
-              https://poly.pizza/m/EMcTJiXibv
-t-sedan, t-taxi, t-suv, t-pickup, t-truck   by Quaternius, CC0
-              https://poly.pizza/m/unqqkULtRU  https://poly.pizza/m/x43lOScTpN
-              https://poly.pizza/m/xsMtZhBkxL  https://poly.pizza/m/qn4grQgHm8
-              https://poly.pizza/m/cXw6oiFtZ8
-t-van         "Generic Van" by PuKkBuMXDD, CC BY 3.0
-              https://poly.pizza/m/BbRojf2v3H
-t-bus         "Bus" by Poly by Google, CC BY 3.0
-              https://poly.pizza/m/4CPpvEmrMoF
-f4            "Sports Hatchback" by ReppenThe303, CC BY 3.0
-              https://poly.pizza/m/DobtD8JyoW
-v6t           "Red Car" by J-Toastie, CC BY 3.0
-              https://poly.pizza/m/dVLJ5CjB0h
-ev            "80s Car" by Nick Ladd, CC BY 3.0
-              https://poly.pizza/m/7tPSW5UYD20
-big           "1972 Bursley Defiance" by Grzybek, CC BY 3.0
-              https://poly.pizza/m/jxV8VZ9fYo
-rot           "1994 Nissan 180MX" by Grzybek, CC BY 3.0
-              https://poly.pizza/m/c7vlPQ8dlt
-dsl           "Retro car" by Mark Joseph Sabaco, CC BY 3.0
-              https://poly.pizza/m/coSYdjhglCZ
-t-police      "Police Car" by Quaternius, CC0
-              https://poly.pizza/m/BwwnUrWGmV
-t-ambulance   "Ambulance" by jeremy, CC BY 3.0
-              https://poly.pizza/m/a27WN4TXbwk
-t-fire        "Fire Engine" by J-Toastie, CC BY 3.0
-              https://poly.pizza/m/P4XkeNmBLj
-t-hatch       "Car Hatchback" by Kay Lousberg, CC0
-              https://poly.pizza/m/BG0KAhmGDt
+i4       "Toyota AE86 Sprinter Trueno Zenki", by Martin Trafas. CC BY 4.0
+     https://sketchfab.com/3d-models/a5737bf3cc9b4179a6e5ebe173ff70d9
+f4       "1991 Honda Civic EG6", by rifdanzz. CC BY 4.0
+     https://sketchfab.com/3d-models/f81da34570b145deb463fa091604d251
+v6       "BMW E36 M3", by Martin Trafas. CC BY 4.0
+     https://sketchfab.com/3d-models/762b90efd3dc413cb61c3e3c8097b8ac
+dsl      "Land Rover Defender Series III "Brand New"", by Tapocheck13. CC BY 4.0
+     https://sketchfab.com/3d-models/86a37531f3b2492da2fbd57da9dbe85a
+i6t      "Nissan Skyline R34 GT-R", by Lexyc16. CC BY 4.0
+     https://sketchfab.com/3d-models/ff8fb2251dfa4bb9979e7022c5a6666c
+rot      "FREE 1975 Porsche 911 (930) Turbo", by Karol Miklas. CC BY 4.0
+     https://sketchfab.com/3d-models/8568d9d14a994b9cae59499f0dbed21e
+v8       "2019 Chevrolet Corvette C8 Stingray", by Hari. CC BY 4.0
+     https://sketchfab.com/3d-models/790c40ccff6843eab0b7b4bd18421ff8
+big      "Ford Mustang Mach 1", by BaldGuyMartin. CC BY 4.0
+     https://sketchfab.com/3d-models/fd8d342bb5ad45a999c5908fa0311b58
+v8f      "Ferrari 348TB", by Artem P. CC BY 4.0
+     https://sketchfab.com/3d-models/6dacb03f644d49dcb86735b8a080ea6c
+v6t      "Nissan GT-R 2008 red", by TGRRRR. CC BY 4.0
+     https://sketchfab.com/3d-models/c8cd27c3c8cf4e2d86da031f1e98f8c8
+v10      "Lamborghini Gallardo 2010", by Artem P. CC BY 4.0
+     https://sketchfab.com/3d-models/ff0eb2242d0e42eb8b7034b4db639e56
+w12      "Ferrari Testarossa", by Lexyc16. CC BY 4.0
+     https://sketchfab.com/3d-models/82b38bec977044be82822ce598abafc6
+ev       "Tesla Cybertruck", by Lexyc16. CC BY 4.0
+     https://sketchfab.com/3d-models/f12e67159f75486bb21213e573520612
+v12      "2021 Lamborghini Countach LPI 800-4", by Lexyc16. CC BY 4.0
+     https://sketchfab.com/3d-models/d76b94884432422b966d1a7f8815afb5
+v8s      "Koenigsegg One1 low poly", by jkazulyblanco. CC BY 4.0
+     https://sketchfab.com/3d-models/8d253a7f43404113838d72c7fc9cfa94
+f1       "F1 2021 McLaren MCL35M", by Excalibur. CC BY 4.0
+     https://sketchfab.com/3d-models/967ecec37468412083c40c62b3d7234d
+t-sedan  "(Low-poly) BMW E34 (free download)", by KrStolorz. CC BY 4.0
+     https://sketchfab.com/3d-models/1baa016f2c814cd7ace8ea86a927fa4a
+t-mercy  "Mercedes E Class W212", by Peter_D. CC BY 4.0
+     https://sketchfab.com/3d-models/119c5e10733142b197aa53b86f6aeb04
+t-civic  "Honda civic", by Aldios. CC BY 4.0
+     https://sketchfab.com/3d-models/ff844e296f214e709c0d0691d031c68b
+t-corolla "Toyota corolla e70 (1980)", by ditovirnantio. CC BY 4.0
+     https://sketchfab.com/3d-models/c4d66d21968c41da89114e2300578bc5
+t-suv    "Mitsubishi Pajero 4WD [FREE / GAMEREADY]", by rileylane. CC BY 4.0
+     https://sketchfab.com/3d-models/bec38f586d9349ee9c1f295b6f5569cb
+t-kombi  "VW Type 2 1963", by 头戴胖次. CC BY 4.0
+     https://sketchfab.com/3d-models/5336a93b31a34c25a2450b249360ca2d
+t-taxi   "2001 Crown Victoria Taxi Game Prop", by 8sianDude. CC BY 4.0
+     https://sketchfab.com/3d-models/2429a825ff1646568e8e6e1453f9c501
+t-police "2001 Crown Victoria Police Interceptor Game Prop", by 8sianDude. CC BY 4.0
+     https://sketchfab.com/3d-models/9f30d360cee343efb5a441978ddb57bd
+t-pickup "2019 Ford Ranger Raptor CIVIL (Cities Skylines)", by TSB3DMODELS. CC BY 4.0
+     https://sketchfab.com/3d-models/c2d4113e6acd401cb1999f81bb318325
+t-van, t-ambulance "Mercedes-Benz Sprinter", by Savelliy 07. CC BY 4.0
+     https://sketchfab.com/3d-models/152f62800be34652af0545487129ca2e
+t-truck  "Isuzu FFR", by mekanismo. CC BY 4.0
+     https://sketchfab.com/3d-models/29931659dfe84909a226a625cf5a8f75
+t-bus    "Isuzu Erga Mio bus", by own.guest. CC BY 4.0
+     https://sketchfab.com/3d-models/050e8acd0bbc4da0902a8a874ef10fca
+t-fire   "Fire Engine", by J-Toastie. CC BY 3.0
+     https://poly.pizza/m/P4XkeNmBLj

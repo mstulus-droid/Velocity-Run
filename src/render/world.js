@@ -23,6 +23,7 @@ import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
 import { G, ST, wrapDz } from '../game.js';
 import { lookAxis } from '../input.js';
+import { drawnAhead } from '../solid.js';
 
 // how far up the road the car sits on the title screen: clear of the tagline
 // on wide screens, above the taller dashboard on phones
@@ -30,7 +31,7 @@ const menuRows = (aspect) => (aspect > 2 ? 11 : aspect > 1 ? 3 : 7);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
-const visOffset = (kind) => ((CAR.length + KINDS[kind].len) / 2 - 1.4 * SEG_R) / SEG_R;
+const visOffset = (kind) => drawnAhead(kind) / SEG_R;
 
 /* ---------- 3D particles: nitro trail, crash sparks, dust ---------- */
 class Trail {

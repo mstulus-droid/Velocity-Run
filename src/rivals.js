@@ -9,6 +9,7 @@ import { SEGLEN, UNITS_PER_M, clamp, rnd } from './config.js';
 import { CARS } from './cars.js';
 import { rivalPace } from './levels.js';
 import { track } from './track.js';
+import { spanOf, wreckCar } from './solid.js';
 
 export const BUMP = 870;
 const SIDE = 0.53;            // lane units between two cars touching door to door
@@ -40,6 +41,9 @@ export function spinOut(r, dir) {
   r.vx = dir * rnd(0.6, 1.1); r.boostT = 0;
 }
 
+/** One spinning car at a time on a stretch of road: two or three abreast would close it. */
+export const spinsNear = (r, rivals) => rivals.some((o) => o !== r && o.spin && Math.abs(o.dz - r.dz) < 3000);
+
 /** The line that stays clear longest, for a car at x doing v. */
 function clearest(r, ahead) {
   let least = Infinity, line = r.x;
@@ -62,7 +66,7 @@ function inFront(r, G, traffic) {
   const list = [];
   for (const c of traffic) {
     const gap = c.dz - r.dz;
-    if (gap > -1100 && gap < 9000) list.push({ gap, x: c.car.x, v: c.car.speed, halfW: c.car.halfW, car: c.car });
+    if (gap > -1100 && gap < 9000) list.push({ gap, x: c.car.x, v: c.car.speed, halfW: spanOf(c.car), car: c.car });
   }
   for (const o of G.rivals) {
     const gap = o.dist - r.dist;
@@ -109,8 +113,9 @@ export function updateRivals(G, traffic, dt) {
         if (c.gap <= -100 || c.gap > 1300 + Math.max(r.v - c.v, 0) * 0.2 || Math.abs(c.x - r.x) > c.halfW + 0.27) continue;
         if (c.car && c.gap < 280) {                        // too late to brake
           if (r.v - c.v > 2200) {
-            c.car.wreck ??= { yaw: 0, spin: rnd(-4, 4), vx: rnd(-0.5, 0.5) };
-            spinOut(r, Math.sign(r.x - c.x) || 1); r.v *= 0.55;
+            wreckCar(c.car, rnd(-4, 4), rnd(-0.5, 0.5));
+            if (!spinsNear(r, G.rivals)) spinOut(r, Math.sign(r.x - c.x) || 1);
+            r.v *= 0.55;
             break;
           }
           r.v = Math.min(r.v, Math.max(c.v, 0));
@@ -126,14 +131,6 @@ export function updateRivals(G, traffic, dt) {
     r.x = clamp(r.x + r.vx * dt, -1.27, 1.27);
     r.dist += r.v * dt; r.dz += r.v * dt;
     if (!r.time && r.dist >= finish) r.time = G.raceT;
-  }
-  // nobody drives through anybody
-  const R = G.rivals;
-  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
-    const a = R[i], b = R[j], over = SIDE - Math.abs(a.x - b.x);
-    if (Math.abs(a.dist - b.dist) > BUMP || over <= 0) continue;
-    const s = (Math.sign(a.x - b.x) || 1) * over * 0.5 * Math.min(1, dt * 10);
-    a.x += s; b.x -= s;
   }
 }
 

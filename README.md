@@ -14,8 +14,9 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
 - **Money** comes from the finishing place, coins, style and side jobs. It buys
-  sixteen cars with recorded engines, and nine parts in five steps (engine, turbo,
-  gearbox, tyres, aerodynamics, brakes, nitro tank, frame, coin magnet).
+  sixteen real cars, from a Toyota AE86 to a McLaren MCL35M, with recorded engines. The
+  workshop has nine parts in five stages each (engine, turbo, gearbox, tyres,
+  aerodynamics, brakes, nitro tank, frame, coin magnet); they raise a car's class from D to S.
 - **Looks** are for sale too: paint, finish, stripes, rims, spoiler, underglow and
   the colour of the nitro flame. Trying on is free; an option bought once fits every car.
 - **Risk pays**: near misses build a combo; x8 starts OVERDRIVE. Slipstream
@@ -23,6 +24,8 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Nitro is bought, and it runs out**: the first car has none. Each tank step in
   the garage adds one bottle, a bottle is one 1.8 s burst, and only near misses,
   drifts, slipstreams, jumps, takedowns and blue pickups fill them again.
+- **Cars are solid**: nobody drives through anybody, weight counts, and a crash never
+  closes the whole road; wrecks roll to the shoulder.
 - A wreck costs time, never the race.
 
 ## Run it
@@ -76,6 +79,7 @@ src/
   save.js             money, cars, parts and looks bought, best times, side jobs (localStorage)
   track.js            procedural track (segments with curve, height, tunnels)
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
+  solid.js            car against car: turned boxes, momentum by weight, wrecks clear the lanes
   races.js            which kind of race a level is, the bosses, stakes, checkpoints, the race of the day
   ghost.js            your best run, recorded every 0.1 s and played back
   daily.js            what page and server agree on for the race of the day
@@ -100,7 +104,7 @@ src/
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror
 functions/api/daily.js  the leaderboard (Cloudflare Pages Function + D1); migrations/ holds its tables
 assets/               car models, recordings, music; sources and licences in CREDITS.txt
-tools/                how the car models were packed (pack-cars.py, simplify.mjs)
+tools/                how the car models were packed (pack-real.py, simplify-real.mjs; the fire engine: pack-cars.py)
 vendor/               three.module.js + the post-processing addons used
 tests/e2e/            playthrough smoke test and screenshot capture (Playwright)
 ```
@@ -117,6 +121,7 @@ npm run serve                 # in one terminal
 npm run test:e2e              # wreck, takedown, winning, garage, losing, pause, phone framing
 node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
 node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
+node tests/e2e/solid.mjs      # nobody inside anybody, no accident closes the road
 npm run perf                  # frame time and draw calls per quality setting
 npm run shots                 # writes review screenshots to tests/e2e/shots/
 ```

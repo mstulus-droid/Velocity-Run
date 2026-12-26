@@ -55,17 +55,20 @@ export const CAR_COLORS = [0xe8eaee, 0xe8eaee, 0xaab0b8, 0x5a6068, 0x16181c, 0x1
 
 /** Traffic: half-width in lane units, length and height in render units, how common. */
 export const KINDS = {
-  sedan: { halfW: 0.27, len: 2600, h: 900, often: 5 },
-  taxi: { halfW: 0.27, len: 2650, h: 823, often: 2, color: 0xffb400 },
-  suv: { halfW: 0.28, len: 2650, h: 962, often: 4 },
-  pickup: { halfW: 0.28, len: 2720, h: 971, often: 2 },
-  van: { halfW: 0.29, len: 2750, h: 1539, often: 2 },
-  truck: { halfW: 0.34, len: 3400, h: 1866, big: true, color: 0x2f6b4f },
-  bus: { halfW: 0.34, len: 4608, h: 1426, big: true, color: 0xd8dbe0 },
-  hatch: { halfW: 0.26, len: 2300, h: 1052, often: 3 },
+  sedan: { halfW: 0.24, len: 2600, h: 784, often: 3 },                      // BMW 5 series E34
+  mercy: { halfW: 0.27, len: 2700, h: 803, often: 3 },                      // Mercedes-Benz E class W212
+  civic: { halfW: 0.26, len: 2600, h: 797, often: 3 },                      // Honda Civic
+  corolla: { halfW: 0.26, len: 2480, h: 831, often: 3 },                    // Toyota Corolla E70
+  suv: { halfW: 0.28, len: 2550, h: 1095, often: 3 },                       // Mitsubishi Pajero
+  kombi: { halfW: 0.25, len: 2500, h: 1135, often: 1 },                     // Volkswagen Type 2
+  taxi: { halfW: 0.25, len: 2650, h: 817, often: 2, color: 0xffb400 },      // Ford Crown Victoria
+  pickup: { halfW: 0.25, len: 2720, h: 948, often: 2 },                     // Ford Ranger Raptor
+  van: { halfW: 0.24, len: 2950, h: 1282, often: 2 },                       // Mercedes-Benz Sprinter
+  truck: { halfW: 0.34, len: 4200, h: 1450, big: true, color: 0x2f6b4f },   // Isuzu FFR
+  bus: { halfW: 0.27, len: 4600, h: 1246, big: true, color: 0xd8dbe0 },     // Isuzu Erga Mio
   // out on a call now and then; beacon: [height, z] of the flashing lights
-  police: { halfW: 0.27, len: 2650, h: 880, rescue: true, color: 0xf2f4f6, beacon: [900, -80] },
-  ambulance: { halfW: 0.32, len: 3308, h: 1965, rescue: true, color: 0xf4f5f2, beacon: [1960, 700] },
+  police: { halfW: 0.25, len: 2700, h: 827, rescue: true, color: 0xf2f4f6, beacon: [827, -80] },
+  ambulance: { halfW: 0.24, len: 2950, h: 1330, rescue: true, color: 0xf4f5f2, beacon: [1335, 420] },
   fire: { halfW: 0.33, len: 4400, h: 1575, rescue: true, color: 0xb80c0c, beacon: [1560, 1750] },
   ramp: { halfW: 0.34, len: 4400, h: 900, big: true, color: 0xd98a00 },   // car carrier with its ramp down
 };

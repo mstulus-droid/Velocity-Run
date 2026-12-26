@@ -2,11 +2,11 @@
 // result card, the flash on a crash.
 
 import { $, t, num, LANG } from './i18n.js';
-import { CARS, LOOKS, carLabel } from './cars.js';
+import { CARS, LOOKS, carLabel, engineOf } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
 import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
-import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook } from './save.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook } from './save.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -85,7 +85,7 @@ export function buildShop({ onCar, onBuy, onLook }) {
   });
   for (const id of PARTS) {
     const row = el('div', 'part'), text = el('div');
-    text.append(el('b'), el('span'));
+    text.append(el('b'), el('span'), el('small'));
     const pips = el('div', 'pips');
     for (let i = 0; i < PART_MAX; i++) pips.append(el('i'));
     const buy = el('button', 'btn');
@@ -101,7 +101,7 @@ const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => (
 /** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
   const car = CARS[G.car], mine = owns(car), buy = $('btnBuyCar');
-  $('carName').textContent = $('menuCar').textContent = carLabel(car, LANG);
+  $('carName').textContent = $('menuCar').textContent = car.name;
   [...$('cars').children].forEach((b, i) => {
     const c = CARS[i], have = owns(c);
     b.classList.toggle('on', i === G.car); b.classList.toggle('locked', !have);
@@ -112,7 +112,9 @@ export function showCars(G) {
   buy.style.display = mine ? 'none' : '';
   buy.textContent = t('buyCar') + ' ' + coins(car.price);
   buy.disabled = save.wallet < car.price;
-  const now = statsOf(car);
+  const now = statsOf(car), rating = ratingOf(car), hp = powerOf(car);
+  $('carClass').textContent = classOf(rating); $('carClass').dataset.c = classOf(rating);
+  $('carFacts').textContent = [t('rating') + ' ' + rating, num(hp) + ' ' + t('hp'), engineOf(car, LANG), car.year].join(' · ');
   $('stats').replaceChildren(...STATS.map(([key, f]) => {
     const row = el('div', 'stat', t(key)), bar = el('i');
     bar.style.setProperty('--v', clamp(f(now), 0.05, 1));
@@ -125,6 +127,10 @@ export function showCars(G) {
     const id = row.dataset.part, n = partLevel(id), price = partPrice(id);
     row.querySelector('b').textContent = t('pt_' + id);
     row.querySelector('span').textContent = t('pd_' + id);
+    // the stage on offer and what it does to this car
+    const next = price === undefined ? null : withPart(id), more = next && [ratingOf(car, next) - rating, powerOf(car, next) - hp];
+    row.querySelector('small').textContent = (next ? t('stage') + ' ' + (n + 1) + ': ' : '') + t('st_' + id)[next ? n : n - 1]
+      + (next ? (more[1] ? ', +' + more[1] + ' ' + t('hp') : '') + (more[0] ? ', ' + t('rating').toLowerCase() + ' +' + more[0] : '') : '');
     [...row.querySelector('.pips').children].forEach((p, i) => p.classList.toggle('on', i < n));
     const b = row.querySelector('button');
     b.textContent = price === undefined ? t('full') : coins(price);

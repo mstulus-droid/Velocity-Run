@@ -3,12 +3,13 @@
 // other drivers in rivals.js, everything that gets harder in levels.js. The
 // renderer only ever reads this state.
 
-import { SEGLEN, LANE_X, UNITS_PER_M, CAR_COLORS, KINDS, rnd, clamp } from './config.js';
+import { SEGLEN, ROADW, LANE_X, UNITS_PER_M, CAR_COLORS, KINDS, rnd, clamp } from './config.js';
 import { track, buildTrack, findSegment, sideLimits, closedLane } from './track.js';
 import { Snd } from './audio.js';
 import { input, steerAxis, gasHeld, launchHeld, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive, slippery } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, BUMP } from './rivals.js';
+import { settle, spanOf, wreckCar, driftOff } from './solid.js';
 import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, chooseCar, undress } from './save.js';
 import * as UI from './ui.js';
 import { openDay } from './dayboard.js';
@@ -86,6 +87,7 @@ function gap(a, b) {
 function laneBusy(z, lx) {
   if (closedLane(z, lx, 12)) return true;
   for (const c of G.cars) if (!c.fly && Math.abs(gap(c.z, z)) < SEGLEN * 9 && Math.abs(c.x - lx) < 0.5) return true;
+  for (const r of G.rivals) if (Math.abs(gap((G.pos + r.dz + track.length) % track.length, z)) < SEGLEN * 7 && Math.abs(r.x - lx) < 0.5) return true;
   return false;
 }
 const anyLane = () => LANE_X[(Math.random() * 3) | 0];
@@ -154,11 +156,12 @@ function spawnRamp() {
  * Never let traffic close the whole road. Cars that will reach the player
  * within `slack` seconds of each other form a group; if no gap wide enough to
  * drive through is left between them, the last ordinary car of the group
- * speeds up, which delays its arrival and opens the gap.
+ * speeds up, which delays its arrival and opens the gap. Wrecks and rivals in a
+ * spin count too; a wreck that is in the way rolls off the road faster.
  */
 const MIN_GAP = 0.18;     // lane units of clear steering room
 function freeRoom(group, z) {
-  const blocks = group.map((o) => [o.c.x - o.c.halfW - 0.28, o.c.x + o.c.halfW + 0.28]);
+  const blocks = group.map(({ c }) => [c.x - spanOf(c) - 0.28, c.x + spanOf(c) + 0.28]);
   for (const l of [LANE_X[0], LANE_X[2]]) if (closedLane(z, l, 4)) blocks.push([l - 0.57, l + 0.57]);
   blocks.sort((a, b) => a[0] - b[0]);
   let at = -1.05, best = 0;
@@ -173,41 +176,38 @@ function keepRoadOpen() {
     if (c.fly || dz < 0 || dz > SEGLEN * 190) continue;
     due.push({ c, at: dz / Math.max(vp - c.speed, 500) });
   }
+  for (const r of G.rivals) if (r.spin && r.dz > 0 && r.dz < SEGLEN * 190) due.push({ c: r, at: r.dz / Math.max(vp - r.v, 500) });
   due.sort((a, b) => a.at - b.at);
   for (let i = 0; i < due.length; i++) {
     const group = [];
     for (let j = i; j < due.length && due[j].at - due[i].at < G.diff.slack; j++) group.push(due[j]);
     if (group.length < 2 || freeRoom(group, (G.pos + vp * due[i].at) % track.length) >= MIN_GAP) continue;
-    for (let j = group.length - 1; j >= 0; j--) if (!group[j].c.oncoming) { group[j].c.yieldT = 0.4; break; }
+    for (const { c } of group) if (c.wreck) c.wreck.hurry = true; else if (c.spin) c.spin.t = Math.max(c.spin.t, 1);      // a rival catches its spin at once
+    const last = group.findLast(({ c }) => c.kind && !c.oncoming && !c.wreck);
+    if (last) last.c.yieldT = 0.4;
   }
 }
 
 function flyCar(c, dt) {
   const f = c.fly;
-  f.t += dt; f.y += f.vy * dt; f.vy -= 9000 * dt; c.x += f.vx * dt;
+  f.t += dt; f.y += f.vy * dt; f.vy -= 9000 * dt; c.x = clamp(c.x + f.vx * dt, -1.3, 1.3);
   c.z = (c.z + c.speed * dt) % track.length;
-  if (f.t > 1.4) c.done = true;
+  if (f.y <= 0 && f.vy < 0) { c.fly = null; wreckCar(c, f.spin * 0.4, f.vx * 0.4); c.wreck.yaw = f.spin * f.t; }      // down again, and out of the race
 }
 
 function driveCar(c, dt) {
   const D = G.diff;
-  if (c.wreck) {                      // the car the player ran into: shoved ahead, spinning to a stop
-    const w = c.wreck;
-    w.yaw += w.spin * dt; w.spin *= Math.exp(-dt * 2.2);
-    c.x += w.vx * dt; w.vx *= Math.exp(-dt * 2.5);
-    c.speed *= Math.exp(-dt * 1.6);
-    c.z = (c.z + c.speed * dt) % track.length;
-    return;
-  }
+  if (c.wreck) { driftOff(c, dt, G.cars); c.z = (c.z + c.speed * dt + track.length) % track.length; return; }
   if (!c.oncoming) {
     /* speed: hold the cruise, tuck in behind a slower car, or hurry to open a gap */
     let want = c.cruise;
     if (c.yieldT > 0) { c.yieldT -= dt; want = Math.max(want, D.speed * 0.72); }
-    let dodge = false;
+    let dodge = false, round = false;      // out of the way at any price; round a wreck as soon as there is room
     for (const o of G.cars) {
       if (o === c || o.fly || Math.abs(o.x - c.x) > 0.5) continue;
       const g = gap(c.z, o.z);
-      if (o.oncoming) { if (g > 0 && g < SEGLEN * 75) dodge = true; }
+      if (o.oncoming && !o.wreck) { if (g > 0 && g < SEGLEN * 75) dodge = true; }
+      else if (o.wreck && g > 0 && g < SEGLEN * 45) { round = true; want = Math.min(want, Math.max(o.speed, 0) + Math.max(g - SEGLEN * 8, 0) * 1.2); }
       else if (g > 0 && g < SEGLEN * 8) want = Math.min(want, o.speed * (g < SEGLEN * 6 ? 0.92 : 1));
     }
     if (closedLane(c.z, c.x, 60)) {        // road works ahead: out of this lane, or wait until there is room
@@ -221,8 +221,9 @@ function driveCar(c, dt) {
     /* lane changes are always announced with a blinker */
     const settled = Math.abs(c.tx - c.x) < 0.02;
     const beside = LANE_X.filter((l) => Math.abs(l - c.tx) > 0.1 && Math.abs(l - c.tx) < 0.7);
-    if (dodge && settled) {
-      c.tx = beside.find((l) => !laneBusy(c.z, l)) ?? beside[0];
+    const free = (dodge || round) && settled ? beside.find((l) => !laneBusy(c.z, l) && !closedLane(c.z, l, 12)) : undefined;
+    if (free !== undefined || (dodge && settled)) {
+      c.tx = free ?? beside[0];
       c.signal = 0; c.changeT = rnd(2.5, 7); c.blink = Math.sign(c.tx - c.x);
     } else if (c.signal > 0) {
       c.signal -= dt;
@@ -242,7 +243,7 @@ function driveCar(c, dt) {
         }
       }
     }
-    const rate = dt * (dodge ? 0.9 : D.lateral);
+    const rate = dt * (dodge || round ? 0.9 : D.lateral);
     c.x += clamp(c.tx - c.x, -rate, rate);
   }
   c.z += c.speed * dt;
@@ -272,7 +273,7 @@ function sideswipe(c) {
 /** Punt a car into the air (overdrive, or the shield taking a hit). */
 function launch(c) {
   const dir = Math.sign(c.x - G.playerX) || (Math.random() < 0.5 ? -1 : 1);
-  c.fly = { t: 0, y: 0, vy: rnd(4200, 5600), vx: dir * rnd(1.6, 2.6), spin: dir * rnd(5, 9) };
+  c.fly = { t: 0, y: 0, vy: rnd(4200, 5600), vx: dir * rnd(0.9, 1.6), spin: dir * rnd(5, 9) };
   c.speed = G.speed * 1.12; c.passed = true; c.signal = 0;
   FX.burstAtTrack(c.z, c.x, 22, '255,190,11');
 }
@@ -526,14 +527,17 @@ export function resumeGame() {
   Snd.quiet(false);
 }
 
+/** Below this closing speed (some 35 km/h) a touch is only a nudge. */
+const NUDGE = 1000;
 function crash(c) {
+  if (G.speed - c.speed < NUDGE) return;               // settle() makes the two bodies push each other
   if (G.fever > 0) {
     launch(c);
     G.nmScore += 250; G.shake = Math.max(G.shake, 8); G.hitstopT = 0.06;
     Snd.smash(); FX.pop('SMASH +250', 0.46, '#ffd23f', 1.2);
     return;
   }
-  if (G.graceT > 0) { launch(c); return; }
+  if (G.graceT > 0) return;                            // just back on the road: shoves whatever it touches
   if (G.shield) {
     launch(c);
     G.shield = false; UI.setShield(false); G.graceT = 1;
@@ -547,7 +551,7 @@ function crash(c) {
   // other one and spins away from the point of impact
   const side = Math.sign(G.playerX - c.x) || (Math.random() < 0.5 ? -1 : 1);
   G.wreck = { yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
-  c.wreck = { yaw: 0, spin: side * rnd(3, 5), vx: -side * rnd(0.3, 0.6) };
+  wreckCar(c, side * rnd(3, 5), -side * rnd(0.3, 0.6));
   G.stat.cleanM = G.distM;
   c.speed = c.oncoming ? G.speed * 0.15 : G.speed * 0.72;
   const tough = 1 - G.stats.hurt * 0.62;               // a stiffer frame keeps more speed and recovers sooner
@@ -608,7 +612,8 @@ export function update(dt) {
     G.pos = (G.pos + G.speed * dt) % track.length;
     G.distM += (G.speed * dt) / UNITS_PER_M;
     for (const c of G.cars) if (!c.fly) driveCar(c, dt); else flyCar(c, dt);
-    G.raceT += dt; race(dt);
+    keepRoadOpen();
+    G.raceT += dt; race(dt); touch();
     if (rules(dt)) return;
     Snd.setEngine(0.3); Snd.setTyres(G.skid, 0, 0.3);
     FX.updateFx(dt);
@@ -625,7 +630,7 @@ export function update(dt) {
     G.playerX += (clamp(G.playerX, -0.66, 0.66) - G.playerX) * Math.min(1, dt * 2);
     G.rpm += (0.45 - G.rpm) * Math.min(1, dt * 1.5);
     G.pos = (G.pos + G.speed * dt) % track.length; G.distM += (G.speed * dt) / UNITS_PER_M;
-    race(dt);
+    race(dt); touch();
     Snd.setEngine(G.rpm, false, 0.1); Snd.setTyres(0, 0, G.speed / 11000); Snd.setPlace(zoneNow(G), false, 1); Snd.setSiren(0);
     FX.updateFx(dt);
     if (G.arriveT <= 0) result();
@@ -724,14 +729,14 @@ export function update(dt) {
     if (c.fly) { flyCar(c, dt); continue; }
     driveCar(c, dt);
     const dz = wrapDz(c.z);
+    c.done = dz < -SEGLEN * 40;        // kept a while for the rivals behind to deal with
 
     // `swept` widens the window by this frame's travel so that a fast closing
     // speed on a slow device can't step clean through a car
     const swept = c.passed ? 0 : Math.max(0, (G.speed - c.speed) * dt);
-    const over = Math.abs(G.playerX - c.x) < c.halfW + 0.28;
+    const over = Math.abs(G.playerX - c.x) < spanOf(c) + 0.28;
     if (G.air) {
       if (!c.passed && dz < SEGLEN) { c.passed = true; if (over) G.jumped++; }
-      if (dz < -SEGLEN * 22) c.done = true;
       continue;
     }
     if (over && !c.wreck && !c.oncoming && dz > SEGLEN * 1.4 && dz < SEGLEN * 24) slip = Math.max(slip, 1 - dz / (SEGLEN * 26));
@@ -741,7 +746,7 @@ export function update(dt) {
       if (c.kind === 'ramp' && !c.along && Math.abs(G.playerX - c.x) < 0.36) { c.passed = true; jump(); continue; }
       if (c.along && G.fever <= 0) { sideswipe(c); continue; }
       crash(c);
-      if (G.state === ST.CRASH) return;
+      if (G.state === ST.CRASH) { touch(); return; }
       continue;
     }
 
@@ -749,7 +754,7 @@ export function update(dt) {
     if (!c.passed && dz < -SEGLEN * 0.5) {
       c.passed = true;
       const d = Math.abs(G.playerX - c.x);
-      if (d < 0.98 && Math.abs(G.playerX) < 1.05) {
+      if (d < 0.98 && Math.abs(G.playerX) < 1.05 && !c.wreck) {
         const tight = d - c.halfW - 0.28 < 0.05;       // paint-scraping distance
         G.nearMisses++; if (tight) G.stat.tight++;
         G.combo = Math.min(G.combo + 1, 8); G.comboT = COMBO_T; G.maxCombo = Math.max(G.maxCombo, G.combo);
@@ -764,11 +769,9 @@ export function update(dt) {
         if (G.combo === 8 && G.fever <= 0) startFever();
       } else Snd.pass(c.kind, Math.sign(c.x - G.playerX), false);
     }
-
-    if (dz < -SEGLEN * 40) c.done = true;               // kept a while for the rivals behind to deal with
   }
 
-  race(dt);
+  race(dt); touch();
   for (const r of G.rivals) if (!r.spin && r.dz > BUMP && r.dz < SEGLEN * 26 && Math.abs(G.playerX - r.x) < 0.5) slip = Math.max(slip, 1 - r.dz / (SEGLEN * 28));
 
   /* slipstream: sit behind a car, then pull out late and be flung past it */
@@ -842,7 +845,7 @@ export function update(dt) {
 
 /** The other cars' side of a frame: they drive, places change, doors touch. */
 function race(dt) {
-  const traffic = G.cars.filter((c) => !c.fly && !c.wreck).map((c) => ({ dz: wrapDz(c.z), car: c }));
+  const traffic = G.cars.filter((c) => !c.fly).map((c) => ({ dz: wrapDz(c.z), car: c }));
   updateRivals(G, traffic, dt);
   if (G.state === ST.ARRIVE) return;
   const before = G.place;
@@ -854,6 +857,17 @@ function race(dt) {
   }
   if (G.state !== ST.PLAY || G.air) return;
   for (const r of G.rivals) contact(r, dt);
+}
+
+/** Nobody inside anybody; a knock on our own car is heard and felt. */
+function touch() {
+  settle(G, wrapDz, spinOut, (other, force, side) => {
+    if (force < 250 || G.bumpT > 0) return;
+    const dir = Math.sign(other.x / ROADW - G.playerX) || 1;
+    G.bumpT = 0.3; G.knock = -dir * Math.min(1, Math.abs(side) + 0.2); G.shake = Math.max(G.shake, Math.min(4 + force / 500, 16));
+    if (force > 2200) Snd.smash(); else Snd.scrape(dir);
+    FX.sparksAt(G.pos + clamp(other.z / 3, -400, 500), (G.playerX + other.x / ROADW) / 2, Math.min(8 + force / 200, 30), dir);
+  });
 }
 
 /** Paint is traded: nudges, shoves, and with nitro in their boot, takedowns. */
