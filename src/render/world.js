@@ -17,7 +17,6 @@ import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
 import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
-import { ghostAt } from '../ghost.js';
 import { Works } from './works.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
@@ -173,7 +172,6 @@ export class World {
     this.poseTraffic(dt, t, racing);
     const pp = this.posePlayer(dt, t, racing);
     this.poseRivals(dt, t, racing);
-    if (racing && G.ghost) this.poseGhost(t);
     this.fireworks(dt, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
@@ -356,18 +354,6 @@ export class World {
       if (r.spin && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos + r.dz, r.x, r.v * 0.8, 1);
       if (G.state === ST.COUNT && G.countT < 0.9 && Math.random() < dt * 25) this.smoke.puff(G.pos + r.dz - 300, r.x + (Math.random() < 0.5 ? 0.2 : -0.2), 0, 0.7);
     }
-  }
-
-  /** The best run so far: a pale car, thinner still when it is right on top of ours. */
-  poseGhost(t) {
-    const g = ghostAt(G.ghost, G.raceT), car = CARS.find((c) => c.id === G.ghost.car);
-    if (!g || !car || G.state === ST.OVER || G.state === ST.ARRIVE) return;
-    const dz = (g.dist - G.distM) * UNITS_PER_M, row = path.playerRow + dz / SEGLEN;
-    if (row < 1 || row > ROAD_ROWS - 8) return;
-    const p = sample(row, g.x, ROAD_TOP, ROADW), kind = this.fleet.racer(car), apart = Math.max(Math.abs(dz) / 2600, Math.abs(g.x - G.playerX) / 0.6);
-    const o = this.fleet.add(kind, p.x, p.y + 20 + Math.sin(t * 3) * 14, p.z, 0, p.heading, 0, 0xbfeaff, 0, 0, 0, -1e6, clamp(apart * 0.5, 0.12, 0.5));
-    const { tail } = this.fleet.lamps(kind);
-    for (const s of [-1, 1]) this.glows.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, 520, 0.15, 0.75, 1.1);
   }
 
   poseCamera(dt, t, racing, pp) {

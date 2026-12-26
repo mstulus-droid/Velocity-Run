@@ -8,7 +8,7 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Not every level is the same race**: in some the last car drops out every 20 seconds,
   some are against the clock from checkpoint to checkpoint, some are a duel for money.
 - **Every city has a boss**, met in its second level. Beat them and their car is yours.
-- **Your best run comes back as a ghost** to race against; a level always has the same road.
+- **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
 - **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
 - **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
@@ -81,7 +81,7 @@ src/
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
   solid.js            car against car: turned boxes, momentum by weight, wrecks clear the lanes
   races.js            which kind of race a level is, the bosses, stakes, checkpoints, the race of the day
-  ghost.js            your best run, recorded every 0.1 s and played back
+  ghost.js            your best run, recorded every 0.1 s, for the time gap
   daily.js            what page and server agree on for the race of the day
   dayboard.js         its panel, and the talk with the server
   rivals.js           the other five: grid, steering through traffic, spins, places

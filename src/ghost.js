@@ -1,5 +1,6 @@
-// Your own best run, driven again next to you. One per race, in localStorage:
-// where the car was every tenth of a second.
+// Your own best run, one per race, in localStorage: where the car was every tenth
+// of a second. Only the time gap to it is shown; there is no car on the road for it
+// (the owner, 27 Dec 2026: confusing). The race of the day sends the same recording.
 
 const KEY = 'vr_ghost_', STEP = 0.1;
 
@@ -28,12 +29,6 @@ export function saveGhost(id, car, time, { d, x }) {
   } catch (e) { console.warn('ghost not stored', e); }
 }
 
-/** Where the ghost is at time t: metres and lateral place; null once it is home. */
-export function ghostAt(g, t) {
-  const k = t / STEP, i = Math.floor(k), f = k - i;
-  if (i >= g.d.length - 1) return null;
-  return { dist: (g.d[i] + (g.d[i + 1] - g.d[i]) * f) / 10, x: (g.x[i] + (g.x[i + 1] - g.x[i]) * f) / 100 };
-}
 /** When the ghost had come this far, seconds. */
 export function ghostTime(g, dist) {
   const d = dist * 10;
