@@ -196,6 +196,8 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   .jobs{font-size:14px}
   .jobs li{padding:3px 0}
 }
+/* Tempat untuk tombol Akun Rhadzor di bawah pilihan bahasa */
+@media (max-width:700px) and (min-height:481px){body:has(> #akun-rhadzor) #menu{padding-top:112px}}
 /* HP mendatar */
 @media (max-height:480px){
   #menu{padding-top:12px;padding-bottom:calc(44px + env(safe-area-inset-bottom,0px));gap:6px}
@@ -531,5 +533,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <div class="backlink"><a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
 <script type="module" src="./src/main.js?v=8"></script>
+<script>if(location.hostname.endsWith('.rhadzor.id')){const s=document.createElement('script');s.type='module';s.src='https://akun.rhadzor.id/simpan.js';document.head.append(s);}</script>
 </body>
 </html>
