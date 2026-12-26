@@ -77,7 +77,7 @@ export function ratingOf(car, level = fitted) {
   const v = (s.top - 1) * 2.2 + (s.accel - 1) * 0.45 + s.turbo * 0.45 + (s.grip - 1) * 0.35 + s.aero * 0.3 + s.gearbox * 0.012 + (s.brake - 1) * 0.06 + level('tank') * 0.02;
   return Math.min(999, Math.round(100 + v * 610));
 }
-const CLASSES = [[700, 'S'], [520, 'A'], [360, 'B'], [220, 'C'], [0, 'D']];
+const CLASSES = [[430, 'S'], [330, 'A'], [230, 'B'], [140, 'C'], [0, 'D']];
 export const classOf = (rating) => CLASSES.find(([from]) => rating >= from)[1];
 /** The same car with one more stage of `id` fitted. */
 export const withPart = (id) => (p) => partLevel(p) + (p === id ? 1 : 0);

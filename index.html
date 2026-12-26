@@ -230,7 +230,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #cars button.locked i{background:color-mix(in srgb,var(--c) 45%,#14141c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 #carHead{display:flex;gap:12px;align-items:center}
 #carName{font:900 17px/1.2 'Orbitron',sans-serif}
-#carFacts{margin-top:3px;font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.8)}
+#carFacts,#carReal{margin-top:3px;font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.8)}
 #carClass{flex:none;width:44px;height:44px;border-radius:8px;display:grid;place-items:center;font:900 22px 'Orbitron',sans-serif;color:#0c0a14;background:#b8bcc8}
 #carClass[data-c=C]{background:#4fd6ff}#carClass[data-c=B]{background:var(--green)}#carClass[data-c=A]{background:var(--yellow)}#carClass[data-c=S]{background:#ff6a4a}
 #carBuy{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
@@ -459,7 +459,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div class="panel">
     <header><h2 data-key="shop">GARASI</h2><span class="money" id="shopWallet">⬤ 0</span></header>
     <div id="tabs" role="tablist"><button role="tab" data-tab="cars" data-key="tabCars">MOBIL</button><button role="tab" data-tab="parts" data-key="tabParts">BENGKEL</button><button role="tab" data-tab="looks" data-key="tabLooks">TAMPILAN</button></div>
-    <div id="carHead"><b id="carClass"></b><div><div id="carName"></div><div id="carFacts"></div></div></div>
+    <div id="carHead"><b id="carClass"></b><div><div id="carName"></div><div id="carFacts"></div><div id="carReal"></div></div></div>
     <div class="page" id="tab-cars">
       <div id="cars" role="group"></div>
       <div id="carBuy"><span id="carState"></span><button class="btn" id="btnBuyCar"></button></div>

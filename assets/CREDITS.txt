@@ -66,37 +66,43 @@ rot    "Audi TT RS - engine and exhaust sound (YouTube MH4ek7tBg6I)", by Speedst
      https://commons.wikimedia.org/wiki/File:Audi_TT_RS_-_engine_and_exhaust_sound_(YouTube_MH4ek7tBg6I).opus
 v6t    "Nissan GT-R with Fi Exhaust - engine and exhaust sound (YouTube FC-YlgfD7sc)", by FiExhaust (YouTube). CC BY 3.0
      https://commons.wikimedia.org/wiki/File:Nissan_GT-R_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_FC-YlgfD7sc).opus
-dsl    "Renault Master F3500 dCi135 Exterior Sudden Stop And Acceleration Mono Follow.wav", by Soundholder. CC BY 3.0
-     https://freesound.org/s/425849/
      "Ram 5.9 cummins-startup-idle.m4a", by Therancher01. CC0
      https://freesound.org/s/610771/
 ev     "Electric Scooter", by IENBA. CC0
      https://freesound.org/s/697379/
 
 
-EFFECTS (assets/audio/sfx.mp3)
+CRASHES (assets/audio/crash.mp3), all recorded on real cars
 
 crash0
-     "Car Crash (with Glass)", by magnuswaker. CC0
-     https://freesound.org/s/592388/
+     "Car Crash_INT.wav", by PauliusI. CC0 (from inside a Peugeot 406 hitting a Ford Ka)
+     https://freesound.org/s/346300/
 crash1
-     "Car Crash_EXT.wav", by PauliusI. CC0
+     "Car Crash_EXT.wav", by PauliusI. CC0 (the same crash from outside)
      https://freesound.org/s/346299/
 crash2
+     "Car accident. Real. Interior.", by softwalls. CC0
+     https://freesound.org/s/449062/
+crash3
+     "Crash tests for Street Science, on the Science Channel, 2017", by alanbmoore. CC BY 3.0 (a car into a concrete barrier)
+     https://www.youtube.com/watch?v=LPniQ8jgQqs
+bump0 to bump5
+     "MTLimpt_Metal Impact Medium Bang Resonate x17", by harrisonlace. CC0 (hands on an empty car body)
+     https://freesound.org/s/798843/
+Cut, levelled and faded for the game.
+
+
+EFFECTS (assets/audio/sfx.mp3)
+
+In the file but no longer played
      "Large Crash.wav", by CGEffex. CC BY 4.0
      https://freesound.org/s/99960/
 glass
      "BROKEN CAR WINDOW.wav", by thecommondanger. CC0
      https://freesound.org/s/587928/
-hit0
+cone
      "S022_Plastic_Impact_Mono.wav", by Pól. CC0
      https://freesound.org/s/385940/
-hit1
-     "Metal Hit 2 ", by dslrguide. CC0
-     https://freesound.org/s/321482/
-hit2
-     "Car accident. Real. Interior.", by softwalls. CC0
-     https://freesound.org/s/449062/
 scrape0, scrape1
      "S023_Metal_Rail_Scrape_Mono.wav", by Pól. CC0
      https://freesound.org/s/385939/
@@ -288,8 +294,8 @@ f4       "1991 Honda Civic EG6", by rifdanzz. CC BY 4.0
      https://sketchfab.com/3d-models/f81da34570b145deb463fa091604d251
 v6       "BMW E36 M3", by Martin Trafas. CC BY 4.0
      https://sketchfab.com/3d-models/762b90efd3dc413cb61c3e3c8097b8ac
-dsl      "Land Rover Defender Series III "Brand New"", by Tapocheck13. CC BY 4.0
-     https://sketchfab.com/3d-models/86a37531f3b2492da2fbd57da9dbe85a
+dsl      "AUDI TT RS 2013 [low-poly]", by TGRRRR. CC BY 4.0
+     https://sketchfab.com/3d-models/94a30eec8f2b4ec6bf8c570ee80123e0
 i6t      "Nissan Skyline R34 GT-R", by Lexyc16. CC BY 4.0
      https://sketchfab.com/3d-models/ff8fb2251dfa4bb9979e7022c5a6666c
 rot      "FREE 1975 Porsche 911 (930) Turbo", by Karol Miklas. CC BY 4.0

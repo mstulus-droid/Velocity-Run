@@ -32,6 +32,16 @@ const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth p
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
 const visOffset = (kind) => drawnAhead(kind) / SEG_R;
 
+/** A car on its wheels: its place on the road, and `slope`, the pitch that puts both axles on the asphalt. */
+function stand(row, lat, len = CAR.length) {
+  const half = (len * 0.3) / SEG_R, a = sample(row + half, lat, ROAD_TOP, ROADW).y, b = sample(row - half, lat, ROAD_TOP, ROADW).y;
+  return { ...sample(row, lat, ROAD_TOP, ROADW), y: (a + b) / 2, slope: -Math.atan2(a - b, half * 2 * SEG_R) };
+}
+/** That slope as [pitch, roll] of a car turned `yaw` away from the road's direction. */
+const tiltOf = (slope, yaw) => [slope * Math.cos(yaw), slope * Math.sin(yaw)];
+/** How far the front wheels turn to follow the road (drawn stronger than life, or nobody would see it). */
+const bendAt = (row) => clamp((sample(row + 5).heading - sample(row - 1).heading) * 3, -0.45, 0.45);
+
 /* ---------- 3D particles: nitro trail, crash sparks, dust ---------- */
 class Trail {
   constructor(scene, n, size = 260) {
@@ -199,10 +209,10 @@ export class World {
 
   posePlayer(dt, t, racing) {
     // on the title screen the car cruises further up the road, in the gap
-    // between the title and the dashboard; in the workshop it stands still
+    // between the title and the dashboard
     const row = path.playerRow + (racing || this.showroom ? 0 : menuRows(this.camera.aspect));
     const lat = racing ? G.playerX : this.showroom ? 0 : Math.sin(t * 0.7) * 0.18;
-    const pp = { ...sample(row, lat, ROAD_TOP, ROADW), lat, row };       // sample() reuses one object, hence the copy
+    const pp = { ...stand(row, lat), lat, row };
     pp.ground = pp.y;
     const u = this.player.userData, car = CARS[G.car];
     if (this.carId !== car.id) { this.carId = car.id; this.changeCar(car); }
@@ -228,7 +238,8 @@ export class World {
     const air = racing && G.air ? G.air : null;
     this.player.position.set(pp.x, pp.y + (air ? air.y : 0), pp.z);
     // positive slip = tail out to the left while turning right
-    this.player.rotation.set(air ? clamp(-air.vy / 26000, -0.2, 0.2) : 0, pp.heading - (racing ? G.steerS * 0.08 + G.vx * 0.045 + G.slip : 0), 0, 'YXZ');
+    const yaw = racing ? -(G.steerS * 0.08 + G.vx * 0.045 + G.slip) : 0, [px, pz] = tiltOf(pp.slope, yaw);
+    this.player.rotation.set(air ? clamp(-air.vy / 26000, -0.2, 0.2) : px, pp.heading + yaw, air ? 0 : pz, 'YXZ');
     if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
     this.wasCrashed = G.state === ST.CRASH;
     u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = !air || air.y < 700;
@@ -239,9 +250,10 @@ export class World {
     u.sprung.position.y = clamp(this.heave.x, -45, 90) + (this.hop || 0); this.hop = 0;
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
     const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
+    const bend = bendAt(row);
     for (const w of u.wheels) {
-      if (!locked && !this.showroom) w.spin.rotation.x += Math.min((speed * 3 * dt) / w.r, 0.9) + (w.front ? 0 : G.skid * 0.4);
-      w.hub.rotation.y = !w.front ? 0 : racing ? -G.steerS * 0.42 + G.slip * 1.15 : this.showroom ? -0.35 : 0;     // countersteer in a drift
+      if (!locked) w.spin.rotation.x += Math.min((speed * 3 * dt) / w.r, 0.9) + (w.front ? 0 : G.skid * 0.4);
+      w.hub.rotation.y = !w.front ? 0 : clamp(bend + (racing ? -G.steerS * 0.42 + G.slip * 1.15 : 0), -0.75, 0.75);     // countersteer in a drift
     }
 
     /* lamps, flames, shield */
@@ -271,7 +283,8 @@ export class World {
   /** Momentum carries on: game.js spins the wreck, here it also hops and throws sparks. */
   crashed(dt, pp, u) {
     const since = G.crashFor - Math.max(G.crashT, 0), hop = since / 0.6;
-    this.player.rotation.y = pp.heading + G.wreck.yaw;
+    const [px, pz] = tiltOf(pp.slope, G.wreck.yaw);
+    this.player.rotation.set(px, pp.heading + G.wreck.yaw, pz);
     if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
     if (this.wasCrashed || G.state !== ST.CRASH) return;
     this.pitch.v += 3.2; this.lean.v += rnd(-3, 3);
@@ -311,16 +324,18 @@ export class World {
     for (const c of G.cars) {
       const dz = wrapDz(c.z);
       if (dz < -SEGLEN * 44 || dz > VISIBLE_DZ) continue;
-      const p = sample(rowForDz(dz) + visOffset(c.kind), c.x, ROAD_TOP, ROADW), K = KINDS[c.kind];
+      const K = KINDS[c.kind], p = stand(rowForDz(dz) + visOffset(c.kind), c.x, K.len);
       const lean = clamp((c.tx - c.x) * 0.6, -0.12, 0.12);
       c.dip = (c.dip || 0) + ((c.braking ? 0.035 : 0) - (c.dip || 0)) * Math.min(1, dt * 6);        // nose dips under braking
       let y = p.y + Math.sin(t * 17 + c.wobble) * 3, rx = c.dip, ry = p.heading - lean * 0.8, rz = -lean * 0.3;
       if (c.fly) { y += Math.max(0, c.fly.y); rx = c.fly.t * 5; ry += c.fly.spin * c.fly.t; rz = c.fly.spin * c.fly.t * 0.8; }
       else if (c.oncoming) ry += Math.PI;
       if (c.wreck) ry += c.wreck.yaw;
+      const tilt = tiltOf(p.slope, ry - p.heading);
+      if (!c.fly) { rx += tilt[0]; rz += tilt[1]; }
       const blink = !c.fly && (c.signal > 0 || Math.abs(c.tx - c.x) > 0.02 || c.wreck) && Math.sin(t * 22) > -0.3;
       const left = blink && (c.wreck || c.blink < 0) ? 1 : 0, right = blink && (c.wreck || c.blink > 0) ? 1 : 0, brake = c.braking || c.wreck ? 1 : 0;
-      const o = F.add(c.kind, p.x, y, p.z, rx, ry, rz, c.color, brake, left, right, p.y, this.inTheWay(c, -dz * 3 - visOffset(c.kind) * SEG_R, c.x, K.len, K.halfW, dt));
+      const o = F.add(c.kind, p.x, y, p.z, rx, ry, rz, c.color, brake, left, right, p.y, this.inTheWay(c, -dz * 3 - visOffset(c.kind) * SEG_R, c.x, K.len, K.halfW, dt), tilt);
       const { tail, head } = F.lamps(c.kind), k = brake ? 1.3 : 0.34;
       for (const s of [1, -1]) {
         const on = s > 0 ? left : right;
@@ -340,9 +355,9 @@ export class World {
       const row = path.playerRow + r.dz / SEGLEN, kind = F.racer(r.car);
       if (r.dz < 600 && r.dz > -9000 && !r.out && G.state !== ST.ARRIVE && G.state !== ST.OVER) this.mirrorOn = true;
       if (row < 1 || row > ROAD_ROWS - 8) continue;
-      const p = sample(row, r.x, ROAD_TOP, ROADW), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
+      const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
-      const o = F.add(kind, p.x, p.y + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip, p.heading + r.yaw, r.vx * 0.03, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt));
+      const o = F.add(kind, p.x, p.y + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1], r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
       const { tail, head } = F.lamps(kind), k = brake ? 1.3 : 0.4;
       for (const s of [-1, 1]) {
         L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03);
@@ -361,7 +376,11 @@ export class World {
     const over = G.state === ST.CRASH || G.state === ST.OVER, arriving = G.state === ST.ARRIVE;
     if (this.showroom) {                 // slowly round the car; the panel covers the right or the lower half
       const wide = cam.aspect > 1, a = pp.heading + 2.5 + t * 0.3, d = wide ? 5200 : 6800;
-      this._pos.set(pp.x + Math.sin(a) * d, pp.y + 1050, pp.z + Math.cos(a) * d);
+      // level with the road where the camera hangs, and clear of any crest between it and the car
+      const back = (Math.cos(a - pp.heading) * d) / SEG_R;
+      let y = Math.max(pp.y + 600, sample(pp.row + back).y + 1050);
+      for (let k = 0.25; k < 1; k += 0.25) y = Math.max(y, sample(pp.row + back * k).y + 700);
+      this._pos.set(pp.x + Math.sin(a) * d, y, pp.z + Math.cos(a) * d);
       const side = wide ? 1500 : 0;
       this._target.set(pp.x + Math.cos(a) * side, pp.y + (wide ? 250 : -1500), pp.z - Math.sin(a) * side);
       cam.position.copy(this._pos); cam.lookAt(this._target);

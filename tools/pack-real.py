@@ -390,7 +390,9 @@ def recipes(f):
     car('i4', 'a5737bf3', {'Primary': 'p', 'Windows': 'g', 'LampCovers': 'L', 'Reflector': 'c', 'Tire': 'W', 'RimMat|Brake_Disc': 'w', 'Shadow': 'x', 'LicensePlate': 'T'})
     car('f4', 'f81da345', {'Car_Paint': 'p', 'lampu': 'L', 'Material.005': 'W', 'velg': 'w', 'Window': 'g', 'plate': 'T'})
     car('v6', '762b90ef', {'Scene': 'x', 'CarPaint': 'p', 'HeadLights': 'x', '^Light[|]': 'h', 'RearLights': 't', 'Windows': 'g', 'Tire': 'W', 'Secon|Textures|MainColor': 'w', 'Licence': 'T'})
-    car('dsl', '86a37531', {'Rubber[|]Object_102': 'W', 'Bottom2?[|]': 'p', 'Rubber': 'v', '^Roof[|]': 'v', 'Front_Lights': 'h', 'Rear_Light': 't', 'Window': 'g', 'Stainless|Bolts|Rivets': 'V', 'Black_Paint': 'v'}, twin=True)
+    # stands in a street of its own, of which only the car is kept
+    car('dsl', '94a30eec', {'_water': 'p', '_glass': 'g', '_tire[|]': 'W', '_tirewheel': 'w', '_scene': 'x', '_details2': 'L', '_details[|]': 'T'},
+        drop=lambda m, mat: (np.abs(m[:, 0] - .5) > .013) | (m[:, 2] < .64) | (m[:, 1] > .04))
     car('i6t', 'ff8fb225', {'Material.001': 'p', 'Material.009': 't', 'Material.006': 'g', 'Material.010': 'W', 'Material.012': 'w', 'Material.013|Material.015': 'k', 'Material.032|Material.011': 'T'})
     car('rot', '8568d9d1', {'^paint': 'p', 'coat|material_0|refraction': 'x', '^glass': 'g', '930_lights': 'L', 'chromes': 'c', 'rim': 'w', 'tire': 'W', 'plate': 'T'},
         split=lambda c, m, r, mat: np.where((m[:, 1] > .43) & (np.abs(m[:, 2] - .706) < .012) & (np.abs(m[:, 0] - .131) < .03) & (r != 'p'), 'x', r))

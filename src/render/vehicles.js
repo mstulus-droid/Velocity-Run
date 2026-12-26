@@ -398,7 +398,7 @@ export class Fleet {
   lamps(kind) { return this.kinds[kind] ?? { tail: { x: 440, y: 470 }, head: { x: 440, y: 470 } }; }
   begin() { for (const k of Object.values(this.kinds)) if (k) k.mesh.count = 0; this.under.count = 0; }
   /** @returns an Object3D posed like the car, to place lamps from (reused by the next call) */
-  add(kind, x, y, z, rx, ry, rz, paint, brake, left, right, ground = y, see = 1) {
+  add(kind, x, y, z, rx, ry, rz, paint, brake, left, right, ground = y, see = 1, tilt = [0, 0]) {
     const k = this.kinds[kind], o = this.o;
     o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.setScalar(1); o.updateMatrix();
     if (!k || k.mesh.count >= k.max) return o;
@@ -407,7 +407,7 @@ export class Fleet {
     this.c.set(paint); k.paint.setXYZ(i, this.c.r, this.c.g, this.c.b); k.lamp.setXYZ(i, brake, left, right); k.see.setX(i, see);
     if (y - ground < 300 && this.under.count < MAX) {
       const { len, halfW } = KINDS[kind] ?? RACER;
-      this.under.setMatrixAt(this.under.count++, this.m.compose(this.o.position.clone().setY(ground + 4), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(halfW * 4350, 1, len)));
+      this.under.setMatrixAt(this.under.count++, this.m.compose(this.o.position.clone().setY(ground + 4), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt[0], ry, tilt[1], 'YXZ')), new THREE.Vector3(halfW * 4350, 1, len)));
     }
     return o;
   }
@@ -416,7 +416,6 @@ export class Fleet {
     this.under.instanceMatrix.needsUpdate = true;
   }
 }
-const UP = new THREE.Vector3(0, 1, 0);
 
 /* ---------- glows: every lamp that shines at the camera, in one draw ---------- */
 export class Glows {

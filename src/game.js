@@ -560,7 +560,7 @@ function crash(c) {
   G.state = ST.CRASH; G.crashT = G.crashFor = 0.75 + 0.55 * G.stats.hurt; G.draft = 0; G.shake = 22; G.combo = 0; G.comboT = 0;
   UI.setCombo(0);
   FX.ring('#ff5a3c');
-  Snd.crash();
+  Snd.smash(1);
   UI.flash();
   for (let i = 0; i < 46; i++) {
     FX.spark(0.5 + rnd(-0.03, 0.03), 0.72 + rnd(-0.03, 0.03), {
@@ -865,7 +865,7 @@ function touch() {
     if (force < 250 || G.bumpT > 0) return;
     const dir = Math.sign(other.x / ROADW - G.playerX) || 1;
     G.bumpT = 0.3; G.knock = -dir * Math.min(1, Math.abs(side) + 0.2); G.shake = Math.max(G.shake, Math.min(4 + force / 500, 16));
-    if (force > 2200) Snd.smash(); else Snd.scrape(dir);
+    if (force > 2200) Snd.smash(clamp((force - 2200) / 6000, 0, 1), dir); else Snd.scrape(dir, force / 2200);
     FX.sparksAt(G.pos + clamp(other.z / 3, -400, 500), (G.playerX + other.x / ROADW) / 2, Math.min(8 + force / 200, 30), dir);
   });
 }

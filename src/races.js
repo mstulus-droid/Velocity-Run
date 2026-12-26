@@ -26,12 +26,12 @@ export const stakeOf = (level, wallet) => Math.min(wallet, 50 + 50 * level);
 /* shove = leans on you when alongside, block = drives in front of your nose,
    nitro = bottles to burn; `pace` comes on top of the fastest rival's */
 export const BOSSES = [
-  { id: 'ojak', name: 'Ojak', car: 'dsl', pace: 0, shove: true, trait: 'bossShove' },
+  { id: 'ojak', name: 'Ojak', car: 'big', pace: 0, shove: true, trait: 'bossShove' },
   { id: 'kirana', name: 'Kirana', car: 'rot', pace: 0.01, block: true, trait: 'bossBlock' },
-  { id: 'karang', name: 'Karang', car: 'big', pace: 0.005, shove: true, nitro: true, trait: 'bossShoveNitro' },
+  { id: 'karang', name: 'Karang', car: 'ev', pace: 0.005, shove: true, nitro: true, trait: 'bossShoveNitro' },
   { id: 'rintik', name: 'Rintik', car: 'v8f', pace: 0.02, nitro: true, trait: 'bossNitro' },
-  { id: 'kabut', name: 'Kabut', car: 'v6t', pace: 0.015, block: true, nitro: true, trait: 'bossBlockNitro' },
-  { id: 'bara', name: 'Bara', car: 'w12', pace: 0.015, shove: true, block: true, trait: 'bossShoveBlock' },
+  { id: 'kabut', name: 'Kabut', car: 'dsl', pace: 0.015, block: true, nitro: true, trait: 'bossBlockNitro' },
+  { id: 'bara', name: 'Bara', car: 'v6t', pace: 0.015, shove: true, block: true, trait: 'bossShoveBlock' },
   { id: 'salju', name: 'Salju', car: 'v12', pace: 0.025, block: true, nitro: true, trait: 'bossBlockNitro' },
   { id: 'surya', name: 'Surya', car: 'f1', pace: 0.03, shove: true, block: true, nitro: true, trait: 'bossAll' },
 ];

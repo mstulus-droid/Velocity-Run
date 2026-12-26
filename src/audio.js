@@ -18,7 +18,7 @@ const load = (name) => (files[name] ??= fetch(new URL(`../assets/audio/${name}.m
   return r.arrayBuffer();
 }));
 
-const BANKS = ['sfx', 'sfx2', 'loops', 'loops2'];
+const BANKS = ['sfx', 'sfx2', 'crash', 'loops', 'loops2'];
 const LOUD = 0.62;           // master level, measured to land near -14 LUFS in a race
 const AHEAD = 0.1;           // seconds of slices kept scheduled
 const HANN = Float32Array.from({ length: 33 }, (_, i) => 0.5 - 0.5 * Math.cos((i / 32) * Math.PI * 2));
@@ -154,6 +154,7 @@ export const Snd = {
       echo.buffer = ir;
       this.bus = c.createGain();                          // everything that happens on the road
       this.bus.connect(this.out);
+      this.hum = c.createGain(); this.hum.connect(this.bus);      // engines, tyres and surroundings: they give way to a crash
       this.bus.connect(this.room).connect(echo).connect(this.out);
       for (const f of BANKS) this.decode(f); this.decode(this.car);
     }
@@ -224,14 +225,14 @@ export const Snd = {
     const run = (this.run = {}), id = this.car;
     await Promise.all([id, ...BANKS].map((f) => this.decode(f)));
     if (this.run !== run) return;                       // stopped or restarted while decoding
-    this.eng = new Engine(this.ctx, id, this.bus);
+    this.eng = new Engine(this.ctx, id, this.hum);
     this.beds = {};
-    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers[LOOPS[k][2] ?? 'loops'], LOOPS[k], this.bus);
+    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers[LOOPS[k][2] ?? 'loops'], LOOPS[k], this.hum);
     if (!rivalCar) return;
     // two of the others can be heard at a time, each with an engine of its own
     const ids = ['rival', rivalCar];
     await Promise.all(ids.map((k) => this.decode(k)));
-    if (this.run === run) this.others = ids.map((k) => new Engine(this.ctx, k, this.bus));
+    if (this.run === run) this.others = ids.map((k) => new Engine(this.ctx, k, this.hum));
   },
   bed(name, vol, rate) {
     if (!this.beds?.[name]) return;
@@ -320,8 +321,9 @@ export const Snd = {
   /** Unburnt fuel going off in the exhaust. */
   overrun() { for (let i = 0, at = 0.05; i < 2 + pick(3); i++, at += 0.06 + Math.random() * 0.13) this.play('pop' + pick(4), 0.25 + Math.random() * 0.3, 0.85 + Math.random() * 0.4, 0, at); },
   overtake(lead) { this.take('pass', 0.45); this.play('pickup', lead ? 0.5 : 0.25); if (lead) this.play('cheer', 0.3); },
-  scrape(side = 0) { this.take('scrape', 0.6, side * 0.6); this.take('hit', 0.45, side * 0.5); },
-  cone(side) { this.take('hit', 0.3, side * 0.5, 1.5); },
+  /** Panel against panel; `hard` 0-1. */
+  scrape(side = 0, hard = 0.4) { this.take('scrape', 0.35 + 0.3 * hard, side * 0.6); this.take('bump', 0.35 + 0.55 * hard, side * 0.5); },
+  cone(side) { this.play('cone', 0.3, 1.5, side * 0.5); },
   warn() { this.play('horn0', 0.6); },
   pass(kind, side, tight) {
     const big = kind === 'truck' || kind === 'bus' || kind === 'ramp';
@@ -332,7 +334,14 @@ export const Snd = {
   sling() { this.take('pass', 0.5, 0, 1.25); },
   finish(podium) { this.take('pass', 0.6); if (podium) { this.play('cheer', 0.7); this.play('airhorn', 0.35); } },
   fever() { this.play('nitro', 0.6, 0.8); this.take('pop', 0.7); },
-  smash() { this.take('crash', 0.7, 0, 1.1); this.play('glass', 0.4); },
+  /** Metal folding: the harder, the louder and the deeper. Windows only go in a heavy one. */
+  smash(hard = 0.6, side = 0) {
+    this.take('crash', 0.75 + 0.25 * hard, side * 0.4, 1.08 - 0.12 * hard); this.take('bump', 0.5 + 0.4 * hard, side * 0.4, 0.8);
+    if (hard > 0.75) this.play('glass', 0.4, 1, side * 0.4, 0.05);
+    if (!this.ctx) return;
+    const g = this.hum.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(0.4 - 0.25 * hard, t, 0.01); g.setTargetAtTime(1, t + 0.25 + 0.5 * hard, 0.3);
+  },
   nitroGo() { this.play('nitro', 0.45); this.take('pop', 0.4); },
   bottle() { this.play('pickup', 0.4, 1.25); },
   empty() { this.play('tick', 0.5, 0.6); },
@@ -342,7 +351,6 @@ export const Snd = {
   blow() { this.take('blow', 0.4); },
   tryOn(kind) { const s = { paint: 'spray', finish: 'spray', stripe: 'spray', rim: 'airgun' }[kind] ?? 'metal'; this.play(s, 0.4); },
   fireworks() { for (let i = 0; i < 6; i++) this.play('firework' + (i % 2), 0.3 + Math.random() * 0.2, 0.9 + Math.random() * 0.2, Math.random() * 1.4 - 0.7, 0.2 + i * 0.42); },
-  crash() { this.take('crash', 1); this.play('glass', 0.55); },
   cash(part) { this.play('cash', 0.5); if (part) this.play('wrench', 0.6, 1, 0, 0.25); },
   count() { this.play('tick', 0.7); },
   go() { this.play('airhorn', 0.45); },

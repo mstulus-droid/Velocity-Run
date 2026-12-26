@@ -115,6 +115,7 @@ export function showCars(G) {
   const now = statsOf(car), rating = ratingOf(car), hp = powerOf(car);
   $('carClass').textContent = classOf(rating); $('carClass').dataset.c = classOf(rating);
   $('carFacts').textContent = [t('rating') + ' ' + rating, num(hp) + ' ' + t('hp'), engineOf(car, LANG), car.year].join(' · ');
+  $('carReal').textContent = t('realCar').replace('{v}', car.vmax).replace('{t}', comma(String(car.t100)));
   $('stats').replaceChildren(...STATS.map(([key, f]) => {
     const row = el('div', 'stat', t(key)), bar = el('i');
     bar.style.setProperty('--v', clamp(f(now), 0.05, 1));

@@ -84,9 +84,9 @@ const results = await page.evaluate(() => {
   save.wallet = 0; begin(7); is('duel: broke means no stake', G.stake === 0);
 
   save.cars = ['i4']; save.bosses = [];
-  begin(2); const boss = G.rivals.find((r) => r.boss); is('boss on the grid in their own car', boss?.car.id === 'dsl' && boss.name === 'Ojak'); line(false); untilEnd();
+  begin(2); const boss = G.rivals.find((r) => r.boss); is('boss on the grid in their own car', boss?.car.id === 'big' && boss.name === 'Ojak'); line(false); untilEnd();
   is('boss: lost, no car', save.cars.join() === 'i4');
-  begin(2); line(true); untilEnd(); is('boss: beaten, the car is yours', save.cars.join() === 'i4,dsl');
+  begin(2); line(true); untilEnd(); is('boss: beaten, the car is yours', save.cars.join() === 'i4,big');
   save.wallet = 0; begin(2); line(true); untilEnd(); is('boss: only once', save.cars.length === 2 && save.bosses.length === 1);
 
   /* the ghost */
