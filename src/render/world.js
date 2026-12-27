@@ -228,8 +228,8 @@ export class World {
       this.heave.v -= (slope - this.lastSlope) * spdPct * 9;   // light over crests, heavy in dips
       this.lastSlope = slope;
       const rough = racing && speed > 0 && !G.air ? (G.offroad ? 34 : 4) * Math.min(1, speed / 5000) : 0;
-      this.pitch.to(racing ? clamp(-G.accel * 0.075, -0.075, 0.11) : 0, step);
-      this.lean.to(clamp(-latG * 0.034, -0.14, 0.14), step);
+      this.pitch.to(racing ? clamp(-G.accel * 0.15 * G.stats.soft, -0.075, 0.11) : 0, step);
+      this.lean.to(clamp(-latG * 0.034 * G.stats.soft, -0.14, 0.14), step);
       this.heave.to(rnd(-rough, rough) * 3, step);
       this.rolled += (speed * dt) / UNITS_PER_M;
     }

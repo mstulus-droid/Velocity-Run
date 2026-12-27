@@ -17,9 +17,9 @@ import { UNITS_PER_M } from './config.js';
 const FIRST = ['race', 'knockout', 'clock', 'duel'];
 export const KO_FIRST = 30, KO_EVERY = 20;       // seconds until the first knockout, then between them
 export const CHECKPOINT = 800;       // metres between checkpoints
-export const MEDAL = [13, 9];         // seconds left at the line for gold and silver
+export const MEDAL = [17, 12];        // seconds left at the line for gold and silver
 /** Seconds a checkpoint adds, at this cruising speed. */
-export const legTime = (speed) => (CHECKPOINT * UNITS_PER_M * 1.03) / speed;
+export const legTime = (speed) => (CHECKPOINT * UNITS_PER_M * 1.12) / speed;
 /** Money on the table in a duel; never more than there is. It is laid down at the start: driving off loses it. */
 export const stakeOf = (level, wallet) => Math.min(wallet, 50 + 50 * level);
 

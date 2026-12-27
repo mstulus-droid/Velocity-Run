@@ -164,10 +164,11 @@ export function updateRivals(G, traffic, dt) {
         }
         want = Math.min(want, Math.max(c.v, 0) + Math.max(c.gap - 900, 0) * 2.5); r.braking = true;
       }
-      const pull = want > r.v ? cruise * (0.52 - 0.26 * Math.min(r.v / cruise, 1)) * (r.boostT > 0 ? 2.6 : 1) : cruise * 2;
+      const s = r.car.stat, x = Math.min(r.v / (cruise * r.pace * 1.2), 1);        // their cars pull, stop and turn like ours do
+      const pull = cruise * (want > r.v ? s.pull(x) * (1 - x ** 3) * (r.boostT > 0 ? 3.4 : 1) : 1.7 * s.brake);
       r.v += clamp((want - r.v) * 4, -pull, pull) * dt;
       const turn = clamp((r.aim - r.x) * 5, -1.5, 1.5) * Math.min(1, r.v / 2500);
-      r.vx += (turn - r.vx) * Math.min(1, dt * 9);
+      r.vx += (turn - r.vx) * Math.min(1, dt * 9 * s.nimble * s.grip);
       if (!r.spin) r.yaw = -r.vx * 0.06;
     }
     r.x = clamp(r.x + r.vx * dt, -1.27, 1.27);

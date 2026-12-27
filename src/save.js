@@ -56,15 +56,16 @@ export function buyPart(id) {
 export function statsOf(car, partLevel = fitted) {
   const s = car.stat;
   return {
+    ...s,
     top: s.top * (1 + 0.012 * partLevel('engine')),
-    accel: s.accel * (1 + 0.05 * partLevel('engine')),
+    accel: s.accel * (1 + 0.05 * partLevel('engine')), tune: 1 + 0.05 * partLevel('engine'),
     grip: s.grip * (1 + 0.05 * partLevel('grip')),
     hurt: s.hurt * (1 - 0.09 * partLevel('damper')),
     turbo: 0.06 * partLevel('turbo'),                 // extra pull once it has spooled up
     spools: partLevel('turbo') > 0 || !!car.turbo, electric: !!car.electric, gears: car.gears, shift: car.shift,
     gearbox: partLevel('gearbox'),
-    brake: 1 + 0.14 * partLevel('brake'),
-    aero: 0.06 * partLevel('aero'),                   // extra grip at full speed
+    brake: s.brake * (1 + 0.14 * partLevel('brake')),
+    aero: s.down + 0.06 * partLevel('aero'),                   // extra grip at full speed
     reach: 0.44 + 0.11 * partLevel('magnet'),         // how far to the side coins are picked up
   };
 }
@@ -74,7 +75,7 @@ export const powerOf = (car, level = fitted) => Math.round(car.hp * (1 + 0.06 * 
 /** One number for how fast a car is round a race, parts included: 100 as the first car leaves the factory, 999 for everything at its best. */
 export function ratingOf(car, level = fitted) {
   const s = statsOf(car, level);
-  const v = (s.top - 1) * 2.2 + (s.accel - 1) * 0.45 + s.turbo * 0.45 + (s.grip - 1) * 0.35 + s.aero * 0.3 + s.gearbox * 0.012 + (s.brake - 1) * 0.06 + level('tank') * 0.02;
+  const v = (s.top - 1) * 2.2 + Math.log2(car.stat.accel) * 0.11 + (s.tune - 1) * 0.45 + s.turbo * 0.45 + (s.grip - 1) * 0.2 + s.aero * 0.15 + s.gearbox * 0.012 + (s.brake - 1) * 0.04 + level('tank') * 0.02;
   return Math.min(999, Math.round(100 + v * 610));
 }
 const CLASSES = [[430, 'S'], [330, 'A'], [230, 'B'], [140, 'C'], [0, 'D']];

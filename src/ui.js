@@ -107,7 +107,8 @@ export function buildShop({ onCar, onBuy, onLook }) {
   }
 }
 
-const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => (s.accel * (1 + s.turbo) * (1 + 0.02 * s.gearbox) - 0.7) / 1.6], ['statGrip', (s) => (s.grip * (1 + s.aero * 0.5) * (0.85 + 0.15 * s.brake) - 0.65) / 1.5], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
+const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => 0.12 + Math.log2(s.accel * (1 + s.turbo) * (1 + 0.02 * s.gearbox)) / 2.6],
+  ['statBrake', (s) => 0.2 + Math.log2(s.brake) / 3], ['statGrip', (s) => 0.2 + Math.log2(s.grip * (1 + s.aero * 0.5)) / 2.2], ['statNimble', (s) => (s.nimble * s.grip ** 0.3 - 0.5) / 0.9], ['statSafe', (s) => (1.35 - s.hurt) / 1.1]];
 
 /** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
@@ -126,7 +127,7 @@ export function showCars(G) {
   const now = statsOf(car), rating = ratingOf(car), hp = powerOf(car);
   $('carClass').textContent = classOf(rating); $('carClass').dataset.c = classOf(rating);
   $('carFacts').textContent = [t('rating') + ' ' + rating, num(hp) + ' ' + t('hp'), engineOf(car, LANG), car.year].join(' · ');
-  $('carReal').textContent = t('realCar').replace('{v}', car.vmax).replace('{t}', comma(String(car.t100)));
+  $('carReal').textContent = t('realCar').replace('{v}', car.vmax).replace('{t}', comma(String(car.t100))).replace('{m}', num(car.mass)).replace('{d}', t(car.drive));
   $('stats').replaceChildren(...STATS.map(([key, f]) => {
     const row = el('div', 'stat', t(key)), bar = el('i');
     bar.style.setProperty('--v', clamp(f(now), 0.05, 1));

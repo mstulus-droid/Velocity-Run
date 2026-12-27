@@ -19,6 +19,8 @@ one finish line, a road full of traffic. UI in Indonesian and English.
   sixteen real cars, from a Toyota AE86 to a McLaren MCL35M, with recorded engines. The
   workshop has nine parts in five stages each (engine, turbo, gearbox, tyres,
   aerodynamics, brakes, nitro tank, frame, coin magnet); they raise a car's class from D to S.
+- **Every car drives like itself**: pull, braking, coasting, steering and how the tail comes round follow from the real
+  car's power, weight, tyres and driven wheels, for the rivals too. Sources in `assets/CARS.md`.
 - **Looks** are for sale too: paint, finish, stripes, rims, spoiler, underglow and
   the colour of the nitro flame. Trying on is free; an option bought once fits every car.
 - **Risk pays**: near misses build a combo; x8 starts OVERDRIVE. Slipstream
@@ -120,6 +122,7 @@ ahead of its logical spot so bumpers touch exactly when the crash triggers.
 
 ```bash
 npm run serve                 # in one terminal
+node tests/cars.mjs           # every car against the figures of the real one (no server needed)
 npm run test:e2e              # wreck, takedown, winning, garage, losing, pause, phone framing
 node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
 node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
