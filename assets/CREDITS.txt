@@ -2,11 +2,10 @@ VELOCITY RUN: SOUND, MUSIC AND CAR CREDITS
 
 Everything here is cut from a recording or from a finished piece of music; no
 sound was synthesised for the game. Changes made: engines were trimmed, joined,
-filtered and levelled, the idles evened to one rpm, and the rival engine lowered
-in pitch. Other sounds were trimmed, faded, filtered and levelled; the loops were
-joined end to start. Mist City, Neon City, Maximum Overdrive and
-Achilles were shortened to loop, all music was levelled, and the ev recording was
-raised in pitch.
+filtered and levelled, the idles evened to one rpm, and wind and cabin noise
+taken out of f4, v8f and ev. Other sounds were trimmed, faded, filtered and
+levelled; the loops were joined end to start. Mist City, Neon City, Maximum
+Overdrive and Achilles were shortened to loop, and all music was levelled.
 
 Car makes and models are named and pictured only to say which car it is. All
 names, badges and trademarks belong to their owners. Velocity Run is a free game
@@ -20,56 +19,80 @@ Licences
   CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
 
 
-ENGINES (assets/audio)
+ENGINES (assets/audio), each from the type of car it stands for or its nearest relative
 
-i4     "FR-S BRZ GT-86 Vortech Supercharged Dyno Run", by dezoris. CC BY 4.0
-     https://freesound.org/s/191194/
-     "21_500_D6.wav", by Chippy569. CC0
-     https://freesound.org/s/162515/
-v6     "Sports Car Accelerating/Speeding Up Medium - Exhaust", by EvanBoyerman. CC BY 4.0
-     https://freesound.org/s/754776/
-     "Sports Car Accelerating/Speeding Up Fast - Exhaust", by EvanBoyerman. CC BY 4.0
-     https://freesound.org/s/754775/
-i6t    "Import car revs on Chassis Dyno with Turbo.wav", by editboy23. CC0
-     https://freesound.org/s/496171/
-v8     "Chevrolet Corvette C6 Z06 - engine and exhaust sound (YouTube N3I-54kjT7I)", by Neighborhood Car Reviews (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Chevrolet_Corvette_C6_Z06_-_engine_and_exhaust_sound_(YouTube_N3I-54kjT7I).opus
-v8f    "Ferrari 430 Spider with Capristo exhaust - engine and exhaust sound (YouTube 0mcF7LUpy00)", by Luxury Cars Videos (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Ferrari_430_Spider_with_Capristo_exhaust_-_engine_and_exhaust_sound_(YouTube_0mcF7LUpy00).opus
-v10    "Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche", by florianreichelt. CC0
-     https://freesound.org/s/457560/
-     "Lambo Start Up Sound", by JaimeLopes. CC0
-     https://freesound.org/s/564373/
-w12    "Ferrari F50 - engine and exhaust sound (YouTube lXnOouQrUtM)", by randomcarssounds (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Ferrari_F50_-_engine_and_exhaust_sound_(YouTube_lXnOouQrUtM).opus
-     "Ferrari Enzo - engine and exhaust sound (YouTube lbF-36BGnNc)", by Luxury Cars Videos (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Ferrari_Enzo_-_engine_and_exhaust_sound_(YouTube_lbF-36BGnNc).opus
-v12    "Ferrari 812 with Novitec exhaust - engine and exhaust sound (YouTube r4rt6OP1RHw)", by Culture Of Car Knowledge (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Ferrari_812_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_r4rt6OP1RHw).opus
-     "Ferrari F12 berlinetta - engine and exhaust sound (YouTube YGefdcd6d80)", by Luxury Cars Videos (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Ferrari_F12_berlinetta_-_engine_and_exhaust_sound_(YouTube_YGefdcd6d80).opus
-v8s    "DynomometerPulls-1700HP-DR0000_0073-cutNamplified.mp3", by Ears68. CC0
-     https://freesound.org/s/213665/
-     "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
-     https://freesound.org/s/177184/
-f1     "F1.BR.08.StartPractice.Barrichello.wav", by rfhache. CC BY 4.0
-     https://freesound.org/s/101338/
-rival  "DR015dynoRunupLateModelGMHoldenV8Supercharged951hp.mp3", by Ears68. CC0
-     https://freesound.org/s/177184/
-     "Race Car Jalopy Muscle Car Dragster Hot Rod Supercharger Big Block Engine Burnout High Performance Automobile Sports Car Vehicle Engine", by fudgealtoid. CC BY 4.0
-     https://freesound.org/s/750729/
-f4     "Porsche 911 GT3 (991) with Armytrix exhaust - engine and exhaust sound (YouTube aDPmym_3HB0)", by CARSMANIA (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(991)_with_Armytrix_exhaust_-_engine_and_exhaust_sound_(YouTube_aDPmym_3HB0).opus
-     "Porsche 911 GT3 (992) with Fi Exhaust - engine and exhaust sound (YouTube -ZK8A1PT-4k)", by CARSMANIA (YouTube). CC BY 3.0
-     https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(992)_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_-ZK8A1PT-4k).opus
-rot    "Audi TT RS - engine and exhaust sound (YouTube MH4ek7tBg6I)", by Speedster Turbo Berlin (YouTube). CC BY 3.0
+i4     Toyota AE86: a 4A-GE at full throttle; the idle is an AE86 rally car
+     "Toyota 4AGE sound compilation 1 ASMR", by Driven Auto Enthusiasts (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=_3kHos_9iwM
+     "Starting Toyota AE86 Rally Car After 8 Years", by TeamHunt (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=PUz2Or7j_hM
+f4     Honda Civic EG6, from the cabin and from the roadside
+     "civic eg6 200 km/h vtec", by Spyros Hadjispyrou (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=11H-fExEf_Y
+     "Honda Civic SiR II Tuned EG6 - KrajiskaZmija", by VENOM (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=Gt5iLQnvmIY
+big    Ford Mustang Mach 1, on a dyno (a 1973 car)
+     "1973 Ford Mustang Mach 1 Holley Sniper EFi dyno", by Racetunepro Car Tuners (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=CeCxNficxqs
+rot    Porsche 930 Turbo; the idle is a 1986 911 Carrera 3.2
+     "Porsche 930 Turbo RWB “Shinkiro” by Akira Nakai-San, Rauh Welt Begriff bodykit - 2018 Modball Rally", by Italiansupercarvideo (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=py7cZs8AYXY
+     "1986 Porsche 911 Carrera 3.2 – Air-Cooled Flat-Six Exhaust Sound", by Luciano's Classics (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=d-nuC05PFIA
+v6     BMW M3 E36, on a dyno; the idle is another E36 M3
+     "[FLETA MEDIA] BMW E36 Dyno Exhaust Sound With GHP", by FLETA Media (FLETA) (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=seZ-YaKe8HI
+     "E36 M3 POV Drive + Exhaust Clips", by Torvek Motors (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=jc_EwBXJBUY
+ev     a bare Tesla Model S rear drive unit spun up on stands: no usable recording of a Cybertruck was found
+     "700hp Tesla first test with half shafts fixed", by Turbo Electric (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=VOMa_8pNXvI
+v8f    Ferrari 348, three cars
+     "Ferrari 348 Sound", by Ferrari Fan (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=orWXSVXDcwk
+     "Ferrari 348 revs and speed in Luxemburg city-center 04/2018 Go-Pro", by gunununit (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=JU_b5GuWSx8
+     "【ハイドロ搭載フェラーリ348サウンド♪】 wekfest japan2017 車高短 シャコタン Lowered exhaust Low car Ferrari", by Customind (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=cZkXKL57NYE
+i6t    Nissan Skyline GT-R R34; the idle is an R32 GT-R with the same RB26DETT
+     "R34 GT R 始動・レブ・加速！RB26サウンド！🎧がオススメ SKYLINE R34 GT R", by SteveAustin509147 (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=eJJUmkpdOUM
+     "E-BNR32 NISSAN SKYLINE GT-R V・SPEC HKS Super Drager MUFFLER Exhaust sound", by GALAXY GOLD FILMS (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=3mz7fase9pk
+dsl    Audi TT RS
+     "Audi TT RS - engine and exhaust sound (YouTube MH4ek7tBg6I)", by Speedster Turbo Berlin (YouTube). CC BY 3.0
      https://commons.wikimedia.org/wiki/File:Audi_TT_RS_-_engine_and_exhaust_sound_(YouTube_MH4ek7tBg6I).opus
-v6t    "Nissan GT-R with Fi Exhaust - engine and exhaust sound (YouTube FC-YlgfD7sc)", by FiExhaust (YouTube). CC BY 3.0
+w12    Ferrari Testarossa, two cars
+     "Ferrari Testarossa: A Farewell Drive Through the Alps", by Jason #jcr_cars (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=czTvVbIGTC0
+     "Ferrari Testarossa with Capristos Exhausts sound 3 level", by Kike García APT PERFORMANCE (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=pSll83GFLfc
+v6t    Nissan GT-R R35
+     "Nissan GT-R with Fi Exhaust - engine and exhaust sound (YouTube FC-YlgfD7sc)", by FiExhaust (YouTube). CC BY 3.0
      https://commons.wikimedia.org/wiki/File:Nissan_GT-R_with_Fi_Exhaust_-_engine_and_exhaust_sound_(YouTube_FC-YlgfD7sc).opus
-     "Ram 5.9 cummins-startup-idle.m4a", by Therancher01. CC0
-     https://freesound.org/s/610771/
-ev     "Electric Scooter", by IENBA. CC0
-     https://freesound.org/s/697379/
+v8     Chevrolet Corvette C8, two cars
+     "AWAKEN Corvette C8 Stingray w/ Valvetronic Fi EXHAUST Catback Idle Rev Valves ON/OFF", by FiExhaust (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=F3tQlUxE1qU
+     "2024 C8 CORVETTE STOCK EXHAUST SOUNDS", by marq bruce (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=07Dv1YdKdts
+v10    Lamborghini Gallardo, three cars
+     "HITz SuperCar Lamborghini Gallardo LP560 4 X FI Exhaust - The Best Sound For Challange !", by FiExhaust (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=-beWZyl3LSY
+     "Enjoying Lamborghini Gallardo Spyder 2006 Sport Exhaust Through Tunnel", by Marc De Mesel (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=J4tvTLGTebQ
+     "Lamborghini Gallardo Superleggera Loud Exhaust Sound", by Erwin Lindsen (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=dsiZ4gw6Iow
+v12    Lamborghini Aventador, two cars: the V12 the Countach LPI 800-4 is built on
+     "Aventador w Supersprint Exhaust INSANE Revving & Accelerating! Lovely Downshifts! 1080p HD", by Luxury Cars Videos (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=SI4uPAIb-rM
+v8s    Koenigsegg One:1, from the cabin
+     "Koenigsegg One 1 vs World Record 0 - 300 kmh", by CarAdventureMotor (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=XMop6heyv44
+f1     Aston Martin AMR22, the same Mercedes make of V6 hybrid as the MCL35M; the idle is a McLaren MCL35
+     "Formula 1 Aston Martin 2022 Silverstone Show run.", by The Top Moments (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=zOSiXxCRyhM
+     "Mclaren MCL 35 2020 Fire Up Sounds", by ePic eXhaust (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=mJYGIY3hfiM
 
 
 CRASHES (assets/audio/crash.mp3), all recorded on real cars
@@ -124,12 +147,6 @@ pop2
 pop3
      "car pass by - afterfire crackle-tune crackle map anti-lag street - Chr. Huygensweg ‘s-Hertogenbosch -Netherlands 1025 am 261002_00036", by klankbeeld. CC BY 4.0
      https://freesound.org/s/873008/
-pass0
-     "rbh Le Mans passby 03.wav", by RHumphries. CC BY 4.0
-     https://freesound.org/s/1928/
-pass1
-     "rbh Le Mans passby 05.wav", by RHumphries. CC BY 4.0
-     https://freesound.org/s/1930/
 pass2
      "Passing Car (Wet road)", by Breviceps. CC0
      https://freesound.org/s/462862/
@@ -142,9 +159,6 @@ truck0
 truck1
      "small truck passes by", by AdrianoAnjos. CC0
      https://freesound.org/s/442528/
-nitro
-     "20061111AirCompressorRelease.wav", by daveincamas. CC BY 4.0
-     https://freesound.org/s/25709/
 horn0
      "Car Horn Honk.wav", by DeVern. CC0
      https://freesound.org/s/349922/
@@ -227,6 +241,19 @@ siren
 gull
      "Herring Gull 1.wav", by Canardo55. CC0
      https://freesound.org/s/538016/
+
+
+EFFECTS (assets/audio/sfx3.mp3)
+
+nitro (a real nitrous purge; its middle was cut out)
+     "Nissan 350z TT with Twin " Nitrous Purge Kit "!!", by Erock TV (YouTube). CC BY 3.0
+     https://www.youtube.com/watch?v=ZvAqNGhuowg
+pass0
+     "Volkswagen Golf V 1.6 FSI exterior passby fast speed stereo ORTF 8040.wav", by Soundholder. CC BY 3.0
+     https://freesound.org/s/425868/
+pass1
+     "Car passing by", by Aiwha. CC BY 4.0
+     https://freesound.org/s/415483/
 
 
 LOOPS (assets/audio/loops.mp3)

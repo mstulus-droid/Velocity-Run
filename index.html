@@ -310,6 +310,10 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .sum{display:flex;justify-content:space-between;align-items:baseline;padding-top:8px;font:700 14px 'Orbitron',sans-serif}
 #resTotal{font-size:21px}
 .wal{display:flex;justify-content:space-between;margin-top:4px;font:600 14px 'Exo 2',sans-serif}
+#resStars{font-size:30px;line-height:1.1;letter-spacing:6px;color:var(--yellow)}
+#starHow{font:600 13px 'Exo 2',sans-serif;color:rgba(255,255,255,.75)}
+#goal{margin-top:10px;font:600 14px 'Exo 2',sans-serif}
+#goal i{display:block;height:6px;margin-top:5px;border-radius:3px;background:linear-gradient(90deg,var(--yellow) calc(var(--p)*100%),rgba(255,255,255,.18) 0)}
 #newTime{display:none;margin:6px 8px 0;font:700 15px 'Exo 2',sans-serif;color:var(--yellow)}
 #newTime.on{display:block}
 .facts{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px;margin:10px 8px 0}
@@ -319,7 +323,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 @media (max-height:480px){
   .overlay{padding:8px}
   .card{padding:10px 18px}
-  #resPlace{font-size:1.4rem}#resNote{font-size:14px;margin:0}
+  #resPlace{font-size:1.4rem}#resNote{font-size:14px;margin:0}#resStars{font-size:20px}
   .cols{grid-template-columns:1.15fr 1fr;gap:20px;margin:6px 0 0}
   #resTable li{padding:1px 8px}
   .facts{display:none}.card .row{margin-top:8px}
@@ -510,7 +514,9 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <div class="overlay" id="overOv">
   <div class="card">
     <div id="resPlace"></div>
+    <div id="resStars" role="img"></div>
     <div id="resNote"></div>
+    <div id="starHow"></div>
     <div class="cols">
       <div>
         <ol id="resTable"></ol>
@@ -525,6 +531,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
         <ul class="jobs" id="resPay"></ul>
         <div class="sum"><span data-key="rTotal">TOTAL</span><b class="money" id="resTotal"></b></div>
         <div class="wal"><span data-key="wallet">Uang</span><b class="money" id="resWallet"></b></div>
+        <div id="goal"><span id="goalText"></span><i></i></div>
       </div>
     </div>
     <div class="row">

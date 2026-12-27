@@ -9,12 +9,14 @@ import { clamp } from './config.js';
 import { zoneNow } from './races.js';
 import { sideLimits } from './track.js';
 
-/* top of each gear and its pull, as a share of the level's cruising speed */
-const GEARS = [
-  { top: 0.24, pull: 0.92 }, { top: 0.44, pull: 0.68 }, { top: 0.66, pull: 0.52 },
-  { top: 0.88, pull: 0.43 }, { top: 1.12, pull: 0.41 }, { top: 1.55, pull: 0.42 },
-];
-const SHIFT_T = 0.12;       // clutch time: no drive while it lasts
+/* a six-speed box: top of each gear and its pull, as a share of the level's
+   cruising speed. Boxes with fewer or more gears divide the same curve. */
+const SIX = [[0, 1.1], [0.24, 0.92], [0.44, 0.68], [0.66, 0.52], [0.88, 0.43], [1.12, 0.41], [1.55, 0.42]];
+const BOXES = {};
+export const gearsOf = (n) => (BOXES[n] ??= Array.from({ length: n }, (_, i) => {
+  const at = ((i + 1) / n) * 6, k = Math.min(Math.floor(at), 5), f = at - k;
+  return { top: SIX[k][0] + (SIX[k + 1][0] - SIX[k][0]) * f, pull: SIX[k][1] + (SIX[k + 1][1] - SIX[k][1]) * f };
+}));
 const STEER_RATE = 2.1;     // sideways speed at full lock
 const HANDS = 9, LET_GO = 14;      // how fast the wheel is turned, and unwinds: full locks per second
 
@@ -66,11 +68,12 @@ export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }
   G.slip += G.slipV * dt;
 
   /* ---------- engine, gearbox, brakes ---------- */
-  const rel = G.speed / cruise;
-  if (stat.electric) G.gear = GEARS.findIndex((x) => rel <= x.top || x === GEARS.at(-1));      // one gear: the same pull, no pauses
+  // a motor needs no gears: it pulls like a six-speed that never pauses
+  const rel = G.speed / cruise, GEARS = gearsOf(stat.electric ? 6 : stat.gears);
+  if (stat.electric) G.gear = GEARS.findIndex((x) => rel <= x.top || x === GEARS.at(-1));
   else if (G.shiftT > 0) G.shiftT -= dt;
-  else if (rel > GEARS[G.gear].top && G.gear < GEARS.length - 1) { G.gear++; G.shiftT = SHIFT_T * (1 - 0.15 * stat.gearbox); G.shifted = true; }
-  else if (G.gear > 0 && rel < GEARS[G.gear - 1].top * 0.84) { G.gear--; G.shiftT = SHIFT_T * 0.5; }
+  else if (rel > GEARS[G.gear].top && G.gear < GEARS.length - 1) { G.gear++; G.shiftT = stat.shift * (1 - 0.15 * stat.gearbox); G.shifted = true; }
+  else if (G.gear > 0 && rel < GEARS[G.gear - 1].top * 0.84) { G.gear--; G.shiftT = stat.shift * 0.5; }
   const g = GEARS[G.gear];
   G.rpm += (clamp(rel / (stat.electric ? 1.5 : g.top), 0.18, 1) - G.rpm) * Math.min(1, dt * 16);
   // the turbo needs a second or two on the throttle, and loses its breath at every lift

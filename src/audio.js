@@ -10,6 +10,7 @@
 
 import { ENGINES, SFX, LOOPS, MUSIC } from './sounds.js';
 import { clamp, UNITS_PER_M } from './config.js';
+import { gearsOf } from './drive.js';
 
 const files = {};      // name -> promise of the encoded bytes
 const buffers = {};    // name -> decoded AudioBuffer
@@ -18,7 +19,7 @@ const load = (name) => (files[name] ??= fetch(new URL(`../assets/audio/${name}.m
   return r.arrayBuffer();
 }));
 
-const BANKS = ['sfx', 'sfx2', 'crash', 'loops', 'loops2'];
+const BANKS = ['sfx', 'sfx2', 'sfx3', 'crash', 'loops', 'loops2'];
 const LOUD = 0.62;           // master level, measured to land near -14 LUFS in a race
 const AHEAD = 0.1;           // seconds of slices kept scheduled
 const HANN = Float32Array.from({ length: 33 }, (_, i) => 0.5 - 0.5 * Math.cos((i / 32) * Math.PI * 2));
@@ -26,7 +27,7 @@ const OVERLAP = 6;           // slices sounding at once: fewer and the splices f
 const pick = (n) => (Math.random() * n) | 0;
 // Rounds off the peaks of the recording: thicker, and it carries over the wind and the music.
 const SATURATE = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2.2) / Math.tanh(2.2));
-const GEAR_TOPS = [0.24, 0.44, 0.66, 0.88, 1.12, 1.6];      // the rivals change gear where the player does
+const HEARD = 2;             // rivals that can be heard at a time, the nearest ones
 
 /**
  * The recordings swell and fade as the car moves past the microphone, so marks
@@ -71,12 +72,12 @@ class Engine {
     const { idle, top } = this.data, t = this.ctx.currentTime;
     this.rpm = idle + (top - idle) * clamp(at, 0, 1.06);
     this.load = load;
-    this.gain.gain.setTargetAtTime(vol, t, 0.05);
+    this.gain.gain.setTargetAtTime(vol, t, 0.05); this.quiet = !vol;
     this.filter.frequency.setTargetAtTime(cutoff, t, 0.06);
     this.idle.src.playbackRate.setTargetAtTime(this.rpm / this.data.idleLoop[2], t, 0.04);
   }
   fill() {
-    if (this.ctx.state !== 'running') return;
+    if (this.ctx.state !== 'running' || this.quiet) return;
     const now = this.ctx.currentTime;
     if (this.next < now) this.next = now + 0.01;
     while (this.next < now + AHEAD) this.slice();
@@ -219,7 +220,7 @@ export const Snd = {
     this.car = id;
     load(id); this.decode(id);
   },
-  async startEngine(rivalCar) {
+  async startEngine(rivals = []) {
     if (!this.ctx) return;
     this.stopEngine();
     const run = (this.run = {}), id = this.car;
@@ -228,9 +229,8 @@ export const Snd = {
     this.eng = new Engine(this.ctx, id, this.hum);
     this.beds = {};
     for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers[LOOPS[k][2] ?? 'loops'], LOOPS[k], this.hum);
-    if (!rivalCar) return;
-    // two of the others can be heard at a time, each with an engine of its own
-    const ids = ['rival', rivalCar];
+    // everybody else has the engine of the car they drive
+    const ids = rivals.map((r) => r.car.id);
     await Promise.all(ids.map((k) => this.decode(k)));
     if (this.run === run) this.others = ids.map((k) => new Engine(this.ctx, k, this.hum));
   },
@@ -271,14 +271,14 @@ export const Snd = {
   setRoom(inside) { if (this.ctx) this.room.gain.setTargetAtTime(inside ? 0.16 : 0, this.ctx.currentTime, inside ? 0.12 : 0.3); },
 
   /* ---------- the other cars ---------- */
-  /** The nearest rival of each voice: louder as it closes in, left or right, and its pitch drops as it goes by. */
+  /** The nearest rivals: louder as it closes in, left or right, and its pitch drops as it goes by. */
   setRivals(G, t) {
+    const heard = [...G.rivals].sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz)).slice(0, HEARD);
     this.others.forEach((eng, i) => {
-      const r = G.rivals.filter((o) => o.voice === i).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];
-      const near = r ? clamp(1 - Math.abs(r.dz) / 9000, 0, 1) : 0;
+      const r = G.rivals.find((o) => o.voice === i), near = heard.includes(r) ? clamp(1 - Math.abs(r.dz) / 9000, 0, 1) : 0;
       if (near <= 0) { eng.set(0, 0, 0, 800); return; }
       const rel = r.v / G.diff.speed, waiting = r.v < 200;
-      const rpm = waiting ? 0.3 + 0.35 * Math.abs(Math.sin(t * (4 + i) + i * 2)) : clamp(rel / GEAR_TOPS.find((g) => g > rel || g === 1.6), 0.25, 1);
+      const rpm = waiting ? 0.3 + 0.35 * Math.abs(Math.sin(t * (4 + i) + i * 2)) : clamp(rel / (gearsOf(r.car.gears).find((g) => g.top > rel)?.top ?? 1.55), 0.25, 1);
       const away = ((r.v - G.speed) / UNITS_PER_M) * clamp(r.dz / 600, -1, 1);      // metres per second it is leaving at
       eng.bend = clamp(340 / (340 + away), 0.85, 1.18);
       eng.pan.pan.setTargetAtTime(clamp((r.x - G.playerX) * 0.9, -0.9, 0.9), this.ctx.currentTime, 0.05);

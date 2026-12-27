@@ -5,7 +5,7 @@
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {} });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0 });
 
 function read() {
   try {
@@ -61,7 +61,7 @@ export function statsOf(car, partLevel = fitted) {
     grip: s.grip * (1 + 0.05 * partLevel('grip')),
     hurt: s.hurt * (1 - 0.09 * partLevel('damper')),
     turbo: 0.06 * partLevel('turbo'),                 // extra pull once it has spooled up
-    spools: partLevel('turbo') > 0 || !!car.turbo, electric: !!car.electric,
+    spools: partLevel('turbo') > 0 || !!car.turbo, electric: !!car.electric, gears: car.gears, shift: car.shift,
     gearbox: partLevel('gearbox'),
     brake: 1 + 0.14 * partLevel('brake'),
     aero: 0.06 * partLevel('aero'),                   // extra grip at full speed
@@ -91,6 +91,19 @@ export function winBoss(boss) {
   save.wallet += pay;
   return { car, had, pay };
 }
+
+/* ---------- reasons to go again ---------- */
+export const STAR_PAY = 60, STREAK_MAX = 5;           // money for a star won for the first time; the streak stops paying more here
+/** Races in a row that opened the next level: each adds a tenth to the prize. */
+export const streakShare = () => 0.1 * Math.min(save.streak, STREAK_MAX);
+/** Book `n` stars for this level; returns how many of them are new. */
+export function addStars(level, n) {
+  const gained = Math.max(0, n - (save.stars[level] || 0));
+  if (gained) save.stars[level] = n;
+  return gained;
+}
+/** The cheapest car that is dearer than anything in the garage: what the money is for. */
+export const nextCar = () => CARS.slice(CARS.findLastIndex(owns) + 1)[0] ?? CARS.find((c) => !owns(c));
 
 /* ---------- looks: options are bought once, worn per car ---------- */
 export const trial = {};                              // tried on in the garage, not paid for: kind -> option

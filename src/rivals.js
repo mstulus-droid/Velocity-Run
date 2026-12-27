@@ -25,7 +25,7 @@ export function newRivals({ level, rivals, boss }) {
   const grid = Array.from({ length: rivals }, (_, i) => ({
     name: names[i], color: paint[i], car: CARS[Math.max(0, best - i)], pace: rivalPace(level, i),
     dist: (rivals - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
-    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i % 2, boss: null, out: false,
+    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i, boss: null, out: false,
   }));
   if (boss) {
     const car = CARS.find((c) => c.id === boss.car), r = grid[0];

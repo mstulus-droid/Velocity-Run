@@ -87,7 +87,7 @@ src/
   rivals.js           the other five: grid, steering through traffic, spins, places
   game.js             rules + state machine
   input.js audio.js   keyboard/touch; sound played from recordings
-  sounds.js           where each engine sweep, effect and song sits in assets/
+  sounds.js           where each engine sweep (one per car, assets/audio/<id>.mp3), effect and song sits in assets/
   ui.js fx.js i18n.js DOM HUD and cards, 2D overlay effects, all copy
   main.js             boot + loop + quality switching
   render/

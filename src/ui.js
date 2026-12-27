@@ -6,7 +6,7 @@ import { CARS, LOOKS, carLabel, engineOf } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
 import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
-import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook } from './save.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextCar } from './save.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -33,12 +33,14 @@ export function showMenu(G) {
   $('raceCity').textContent = cityName(R.zone) + ' · ' + t('md_' + R.mode);
   $('raceRule').textContent = ruleOf(R, stakeOf(L, save.wallet));
   $('raceInfo').replaceChildren(...[endless ? '' : fmtDist(R.len), R.rivals ? t('opponents').replace('{n}', R.rivals) : '', t(R.mode === 'clock' ? 'prizeGold' : 'prizeFor').replace('{n}', num(prize(L, 1)))].filter(Boolean).map((text) => el('span', '', text)));
-  $('raceBest').textContent = best ? t('bestTime').replace('{t}', fmtTime(best)) : '';
+  $('raceBest').textContent = [starText(save.stars[L] || 0), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join('  ');
+  $('raceBest').title = t('starHow');
   $('btnPrev').disabled = L <= 1; $('btnUp').disabled = L >= G.bestLevel;
   $('btnPrev').setAttribute('aria-label', t('levelDown')); $('btnUp').setAttribute('aria-label', t('levelUp'));
   $('jobs').replaceChildren(...save.jobs.map(jobLine));
   showCars(G);
 }
+const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 /** One line on what is special about this race; nothing for a plain one. */
 function ruleOf({ mode, boss }, stake) {
   if (!boss) return mode === 'race' ? '' : mode === 'duel' && !stake ? t('ru_duelFree') : t('ru_' + mode).replace('{n}', num(stake));
@@ -241,6 +243,17 @@ export function showResult(s) {
     s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed ? t(failed) : podium && !s.won ? t('stillOpen') : '',
   ].filter(Boolean).join(' ');
   $('resNote').classList.toggle('good', s.passed);
+  $('resStars').textContent = starText(s.stars);
+  $('resStars').setAttribute('aria-label', s.stars + '/3');
+  $('starHow').textContent = s.stars < 3 ? t('starHow') : '';
+  // what the money is for: the next car, and how far off it is
+  const goal = nextCar();
+  $('goal').hidden = !goal;
+  if (goal) {
+    const left = goal.price - s.wallet;
+    $('goalText').textContent = t(left > 0 ? 'goalLeft' : 'goalNow').replace('{car}', goal.name).replace('{n}', num(left));
+    $('goal').style.setProperty('--p', clamp(s.wallet / goal.price, 0, 1));
+  }
   // against the clock there is nobody to list: the medals instead, and which one it was
   const medals = [['gold', '≥ ' + MEDAL[0]], ['silver', '≥ ' + MEDAL[1]], ['bronze', '> 0']].map(([key, left], i) => {
     const li = el('li', s.rank === i + 1 ? 'me' : '');
@@ -255,7 +268,7 @@ export function showResult(s) {
   }));
   $('newTime').classList.toggle('on', s.isBest);
   const gain = (name, n) => { const li = el('li', '', name); li.append(el('b', '', (n < 0 ? '−' : '+') + num(Math.abs(n)))); return li; };
-  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), ...(s.stake ? [gain(t('rStake'), s.stake)] : []), ...(s.won?.pay ? [gain(t('rBoss'), s.won.pay)] : []), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
+  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), ...(s.streak ? [gain(t('rStreak').replace('{n}', save.streak), s.streak)] : []), ...(s.starPay ? [gain(t('rStar'), s.starPay)] : []), ...(s.stake ? [gain(t('rStake'), s.stake)] : []), ...(s.won?.pay ? [gain(t('rBoss'), s.won.pay)] : []), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
   countUp($('resTotal'), s.total);
   $('resWallet').textContent = coins(s.wallet);
   $('finalNM').textContent = s.nearMisses; $('finalCombo').textContent = '×' + s.maxCombo; $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
