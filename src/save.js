@@ -5,7 +5,7 @@
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0 });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, vs: {} });
 
 function read() {
   try {
@@ -104,6 +104,10 @@ export function addStars(level, n) {
 }
 /** The cheapest car that is dearer than anything in the garage: what the money is for. */
 export const nextCar = () => CARS.slice(CARS.findLastIndex(owns) + 1)[0] ?? CARS.find((c) => !owns(c));
+
+/* ---------- the others remember: name -> [times the player finished ahead, times behind] ---------- */
+export const record = (name) => save.vs[name] ?? [0, 0];
+export function meet(name, beaten) { (save.vs[name] ??= [0, 0])[beaten ? 0 : 1]++; }
 
 /* ---------- looks: options are bought once, worn per car ---------- */
 export const trial = {};                              // tried on in the garage, not paid for: kind -> option

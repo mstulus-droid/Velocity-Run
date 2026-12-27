@@ -95,6 +95,14 @@ export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, work
     s.props = props;
   });
   furnish(random, len, works, cuts);
+  // the line and the run-out are under the open sky; done last, so the road itself stays the one it always was
+  if (len && Number.isFinite(len)) {
+    const S = track.segments, line = Math.floor((len * UNITS_PER_M) / SEGLEN), at = (i) => S[(i + n) % n];
+    let a = line - 40, b = line + 160;
+    while (at(a).tunnel) a--;
+    while (at(b).tunnel) b++;
+    for (let i = a; i <= b; i++) at(i).tunnel = false;
+  }
   return track;
 }
 

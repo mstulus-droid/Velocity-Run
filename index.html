@@ -47,7 +47,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #hPlace{font:900 40px/1 'Orbitron',sans-serif;text-shadow:0 2px 6px rgba(0,0,0,.85)}
 #hPlace small{font-size:17px;font-weight:700;color:rgba(255,255,255,.75)}
 #hPlace.podium{color:var(--yellow)}
-#hud.urgent #hLeft,#hud.urgent #hPlace{color:#ff6a5c}
+#hud.urgent #hLeft,#hud.urgent #hPlace{color:#ff8d7e;text-shadow:0 1px 3px #000,0 0 6px #000}
 .hudright{text-align:right}
 #hNear{margin-top:3px;font-size:14px;font-weight:700;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.9)}
 
@@ -164,7 +164,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #raceLevel{font:900 clamp(1.5rem,3.4vw,2.2rem)/1.1 'Orbitron',sans-serif}
 #raceCity{font-weight:600;font-size:18px;color:var(--green)}
 #raceInfo,#raceBest,#raceRule{font-weight:600;font-size:15px}
-#raceRule{max-width:52ch;margin:2px auto 0}
+#raceRule{max-width:52ch;margin:2px auto 0;text-wrap:balance}
 #raceInfo span{display:inline-block;margin:0 9px}
 #raceBest{color:var(--yellow)}
 #race button{width:52px;height:52px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:var(--glass);cursor:pointer;pointer-events:auto;font-size:17px}
@@ -306,12 +306,15 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #resTable li.me{background:rgba(255,46,110,.3)}
 #resTable b,#resTable i{font:700 14px 'JetBrains Mono',monospace}
 #resTable i{text-align:right}
-#resTable small{font-size:13px;color:rgba(255,255,255,.7)}
+#resTable small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:rgba(255,255,255,.7)}
 .sum{display:flex;justify-content:space-between;align-items:baseline;padding-top:8px;font:700 14px 'Orbitron',sans-serif}
 #resTotal{font-size:21px}
 .wal{display:flex;justify-content:space-between;margin-top:4px;font:600 14px 'Exo 2',sans-serif}
 #resStars{font-size:30px;line-height:1.1;letter-spacing:6px;color:var(--yellow)}
 #starHow{font:600 13px 'Exo 2',sans-serif;color:rgba(255,255,255,.75)}
+.talk{max-width:60ch;margin:5px auto;font:italic 600 15px 'Exo 2',sans-serif;text-wrap:balance}
+.talk q{quotes:'“' '”'}
+.talk b{margin-left:8px;font-style:normal;color:var(--yellow);white-space:nowrap}
 #goal{margin-top:10px;font:600 14px 'Exo 2',sans-serif}
 #goal i{display:block;height:6px;margin-top:5px;border-radius:3px;background:linear-gradient(90deg,var(--yellow) calc(var(--p)*100%),rgba(255,255,255,.18) 0)}
 #newTime{display:none;margin:6px 8px 0;font:700 15px 'Exo 2',sans-serif;color:var(--yellow)}
@@ -439,7 +442,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div class="console">
     <div id="race">
       <button id="btnPrev">◄</button>
-      <div><div id="raceLevel"></div><div id="raceCity"></div><div id="raceRule"></div><div id="raceInfo"></div><div id="raceBest"></div></div>
+      <div><div id="raceLevel"></div><div id="raceCity"></div><div id="raceRule"></div><div class="talk" id="raceTalk"></div><div id="raceInfo"></div><div id="raceBest"></div></div>
       <button id="btnUp">►</button>
     </div>
     <div class="jobbox"><span class="lab" data-key="jobs">PEKERJAAN SAMPINGAN</span><ul class="jobs" id="jobs"></ul></div>
@@ -517,6 +520,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     <div id="resStars" role="img"></div>
     <div id="resNote"></div>
     <div id="starHow"></div>
+    <div class="talk" id="resTalk"></div>
     <div class="cols">
       <div>
         <ol id="resTable"></ol>

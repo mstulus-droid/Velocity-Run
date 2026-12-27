@@ -20,7 +20,7 @@ export const CHECKPOINT = 800;       // metres between checkpoints
 export const MEDAL = [13, 9];         // seconds left at the line for gold and silver
 /** Seconds a checkpoint adds, at this cruising speed. */
 export const legTime = (speed) => (CHECKPOINT * UNITS_PER_M * 1.03) / speed;
-/** Money on the table in a duel; never more than there is. */
+/** Money on the table in a duel; never more than there is. It is laid down at the start: driving off loses it. */
 export const stakeOf = (level, wallet) => Math.min(wallet, 50 + 50 * level);
 
 /* shove = leans on you when alongside, block = drives in front of your nose,
@@ -65,6 +65,6 @@ const stormy = new Map();
 export function zoneNow(G) {
   const z = G.race.zone;
   if (!G.storm) return z;
-  if (!stormy.has(z)) stormy.set(z, { ...z, weather: 'rain', wet: 1, cloud: 1, stars: 0, sun: z.sun * 0.4, sunK: z.sunK * 0.5 });
+  if (!stormy.has(z)) stormy.set(z, { ...z, weather: 'rain', wet: 0.7, cloud: 1, stars: 0, sun: z.sun * 0.4, sunK: z.sunK * 0.5 });
   return stormy.get(z);
 }

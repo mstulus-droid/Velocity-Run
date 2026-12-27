@@ -55,8 +55,15 @@ export function sparksAt(z, laneX, n, side) {
   }
 }
 
+const TOP = 0.27;         // above this line are the mirror and the combo
 export function pop(txt, sy, color, size = 1) {
-  for (const p of pops) if (Math.abs(p.sy - sy) < 0.05) p.sy -= 0.05;   // make room instead of overprinting
+  // make room instead of overprinting: what is there moves up a line, and off the top it is dropped
+  let line = sy, need = 0.036 * size + 0.012;
+  for (const p of pops.filter((p) => p.sy < sy + 0.04).sort((a, b) => b.sy - a.sy)) {
+    p.sy = Math.min(p.sy, line - need);
+    line = p.sy; need = 0.036 * p.size + 0.012;
+  }
+  pops = pops.filter((p) => p.sy > TOP);
   pops.push({ sx: 0.5, sy, txt, life: size > 1.4 ? 1.2 : 0.9, age: 0, c: color, size });
 }
 
@@ -87,7 +94,7 @@ export function clearFx() { parts = []; pops = []; rings = []; streaks = []; }
 export function updateFx(dt) {
   for (const p of parts) { p.life -= dt; p.sx += p.vx * dt; p.sy += p.vy * dt; p.vy += (p.grav || 0) * dt; }
   parts = parts.filter((p) => p.life > 0);
-  for (const p of pops) { p.life -= dt; p.age += dt; p.sy -= 0.08 * dt; }
+  for (const p of pops) { p.life -= dt; p.age += dt; p.sy = Math.max(TOP, p.sy - 0.05 * dt); }
   pops = pops.filter((p) => p.life > 0);
   for (const g of rings) g.t += dt * 1.6;
   rings = rings.filter((g) => g.t < 1);
@@ -95,7 +102,7 @@ export function updateFx(dt) {
   streaks = streaks.filter((k) => k.t < 1);
 }
 
-export function drawFx({ countdown }) {
+export function drawFx({ countdown, names }) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
@@ -126,6 +133,18 @@ export function drawFx({ countdown }) {
   ctx.globalAlpha = 1;
 
   ctx.textAlign = 'center';
+  const put = [];                       // the nearest name wins where two would overlap
+  for (const n of names) {
+    ctx.globalAlpha = Math.min(1, (1 - n.far) * 2.5) * 0.9;
+    ctx.font = `700 ${Math.round(Math.max(H * 0.019 * (1 - 0.35 * n.far), 11))}px "Exo 2",sans-serif`;
+    ctx.fillStyle = n.boss ? '#ffd23f' : '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 6;
+    const x = n.x * W, y = n.y * H, w = ctx.measureText(n.name).width + 8;
+    if (put.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - y) < H * 0.02)) continue;
+    put.push({ x, y, w });
+    ctx.fillText(n.name, x, y);
+  }
+  ctx.shadowBlur = 0;
   for (const p of pops) {
     ctx.globalAlpha = Math.min(1, p.life * 2);
     // punch in from oversized, then settle; never wider than the screen
@@ -146,7 +165,7 @@ export function drawFx({ countdown }) {
       const sc = 1 + (1 - frac) * 0.35;
       ctx.save();
       ctx.globalAlpha = Math.min(1, frac * 2 + 0.3);
-      ctx.translate(W / 2, H * 0.4); ctx.scale(sc, sc);
+      ctx.translate(W / 2, H * 0.57);                       // under the name of the level ctx.scale(sc, sc);
       ctx.textAlign = 'center';
       ctx.font = `900 ${Math.round(H * 0.16)}px Orbitron,sans-serif`;
       ctx.fillStyle = n === 1 ? '#06ffa5' : '#ffbe0b';

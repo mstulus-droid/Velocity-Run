@@ -12,8 +12,8 @@ export const PODIUM = 3;    // finish at least here to move up a level
 
 /** Length of race L (1-based) in metres. */
 export const raceLen = (L) => Math.min(4000 + 250 * (L - 1), 8000);
-/** Cruising speed of rival i (0 = the fastest) as a share of the road's. */
-export const rivalPace = (L, i) => 1 + 0.36 * (1 - Math.exp(-(L - 1) / 7)) + 0.009 * Math.min(L - 1, 40) - 0.025 * i;
+/** Cruising speed of rival i (0 = the fastest) as a share of the road's; the first three races are held back a little for newcomers. */
+export const rivalPace = (L, i) => 1 + 0.36 * (1 - Math.exp(-(L - 1) / 7)) + 0.009 * Math.min(L - 1, 40) - 0.025 * i - 0.045 * Math.max(0, 1 - (L - 1) / 3);
 const SHARE = [1, 0.6, 0.4, 0.15, 0.1, 0.05];
 /** Prize money for finishing race L in place 1..6. */
 export const prize = (L, place) => Math.round(((200 + 100 * L) * SHARE[place - 1]) / 5) * 5;

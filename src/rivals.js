@@ -8,28 +8,70 @@
 import { SEGLEN, UNITS_PER_M, clamp, rnd } from './config.js';
 import { CARS } from './cars.js';
 import { rivalPace } from './levels.js';
+import { save, record } from './save.js';
 import { track } from './track.js';
 import { spanOf, wreckCar } from './solid.js';
 
 export const BUMP = 870;
 const SIDE = 0.53;            // lane units between two cars touching door to door
 const SIGHT = SEGLEN * 185;   // further ahead than this nobody sees them: no traffic, just a slower pace
-const NAMES = ['Bima', 'Sekar', 'Raka', 'Tiara', 'Dewa', 'Laras', 'Gilang', 'Nila', 'Jati', 'Wulan'];
-const PAINT = [0xf2f2f0, 0xf0b400, 0x19a84a, 0xe0301e, 0x2a6cff, 0xff6fb0, 0x20c8c8, 0x7a30e0, 0x15161a, 0xff7a1a];
-const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+/** The regulars. Everybody has their own paint, and a dearer car in every city. */
+const DRIVERS = [
+  { name: 'Bima', color: 0xf2f2f0 }, { name: 'Sekar', color: 0xf0b400 }, { name: 'Raka', color: 0x19a84a }, { name: 'Tiara', color: 0xe0301e }, { name: 'Dewa', color: 0x2a6cff },
+  { name: 'Laras', color: 0xff6fb0 }, { name: 'Gilang', color: 0x20c8c8 }, { name: 'Nila', color: 0x7a30e0 }, { name: 'Jati', color: 0x15161a }, { name: 'Wulan', color: 0xff7a1a },
+];
+/** The regular who has beaten the player most often, net of the times it went the other way. */
+export function nemesis() {
+  const lead = ({ name }) => { const [won, lost] = record(name); return lost - won; };
+  const worst = DRIVERS.reduce((a, d) => (lead(d) > lead(a) ? d : a));
+  return lead(worst) > 0 ? worst : null;
+}
+/** Who drives in this race, fastest first. Both races of a city have the same five; the nemesis comes along everywhere, and is the one in a duel. */
+export function crewOf({ level, rivals }) {
+  const from = Math.floor((level - 1) / 2) * 3, five = Array.from({ length: 5 }, (_, i) => DRIVERS[(from + i) % DRIVERS.length]), foe = nemesis();
+  if (foe && !five.includes(foe)) five[1] = foe;
+  return rivals === 1 ? [foe ?? five[0]] : five.slice(0, rivals);
+}
+/* ---------- what they say: { who, key }, the words are in i18n.js ----------
+   Only what has really happened between them and the player. */
+const WORKSHOP = 'Pakde';                     // his board stands by every road
+/** Before the race: the champion, the one in the duel, or whoever has the most to say. */
+export function talkBefore(race) {
+  if (race.mode === 'daily') return null;
+  if (race.mode === 'clock') return { who: WORKSHOP, key: 'ta_clock' };
+  if (race.boss) return { who: race.boss.name, key: save.bosses.includes(race.boss.id) ? 'ta_again' : 'ta_' + race.boss.id };
+  const crew = crewOf(race), foe = nemesis(), who = (crew.includes(foe) ? foe : crew[0]).name, [won, lost] = record(who);
+  return { who, key: race.mode === 'duel' ? 'ta_duel' : !(won + lost) ? 'ta_new' : lost > won ? 'ta_ahead' : won > lost ? 'ta_behind' : 'ta_even' };
+}
+/** After it: `next` is the one just ahead of the player or, for the winner, just behind, `gap` seconds away. */
+export function talkAfter({ race, beat, won, failed, first, next, gap, stake }) {
+  if (race.mode === 'clock') return { who: WORKSHOP, key: failed ? 'tz_late' : 'tz_time' };
+  if (race.boss && !save.bosses.includes(race.boss.id)) return { who: race.boss.name, key: 'tz_keys' };
+  if (won) return { who: race.boss.name, key: won.had ? 'tz_bonus' : 'tz_car' };
+  if (race.boss) return { who: race.boss.name, key: beat ? 'tz_twice' : 'tz_even' };
+  if (race.mode === 'duel') return { who: next, key: first ? 'tz_duelWon' : stake ? 'tz_duelLost' : 'tz_lost' };
+  return { who: next, key: first ? (gap < 1 ? 'tz_close' : 'tz_clear') : gap < 1 ? 'tz_nearly' : 'tz_lost' };
+}
+
+/** A champion who lost the car to the player has had to find another one. */
+export function bossCar(boss) {
+  const i = CARS.findIndex((c) => c.id === boss.car);
+  return CARS[!save.bosses.includes(boss.id) ? i : i + 3 < CARS.length ? i + 3 : i - 1];
+}
 
 /** The grid: fastest car in front, everybody ahead of the player. */
-export function newRivals({ level, rivals, boss }) {
-  const names = shuffled(NAMES), paint = shuffled(PAINT);
-  const best = Math.min(3 + level, CARS.length - 1);       // later races bring dearer cars
-  const grid = Array.from({ length: rivals }, (_, i) => ({
-    name: names[i], color: paint[i], car: CARS[Math.max(0, best - i)], pace: rivalPace(level, i),
+export function newRivals(race) {
+  const { level, rivals, boss } = race, taken = boss ? [bossCar(boss)] : [];
+  let next = Math.min(2 + level + (level % 2), CARS.length - 1);       // later cities bring dearer cars, no two of a kind
+  const pickCar = () => { while (taken.includes(CARS[next])) next--; return CARS[Math.max(0, next--)]; };
+  const grid = crewOf(race).map((who, i) => ({
+    name: who.name, color: who.color, car: boss && !i ? taken[0] : pickCar(), pace: rivalPace(level, i),
     dist: (rivals - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
     boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i, boss: null, out: false,
   }));
   if (boss) {
-    const car = CARS.find((c) => c.id === boss.car), r = grid[0];
-    Object.assign(r, { boss, name: boss.name, car, color: car.color, pace: r.pace + boss.pace });
+    const r = grid[0];
+    Object.assign(r, { boss, name: boss.name, color: r.car.color, pace: r.pace + boss.pace });
     if (boss.nitro) { r.bottles = 12; r.boostIn = rnd(4, 7); }
   }
   return grid;
@@ -122,7 +164,7 @@ export function updateRivals(G, traffic, dt) {
         }
         want = Math.min(want, Math.max(c.v, 0) + Math.max(c.gap - 900, 0) * 2.5); r.braking = true;
       }
-      const pull = want > r.v ? cruise * (0.9 - 0.45 * Math.min(r.v / cruise, 1)) * (r.boostT > 0 ? 1.8 : 1) : cruise * 2;
+      const pull = want > r.v ? cruise * (0.52 - 0.26 * Math.min(r.v / cruise, 1)) * (r.boostT > 0 ? 2.6 : 1) : cruise * 2;
       r.v += clamp((want - r.v) * 4, -pull, pull) * dt;
       const turn = clamp((r.aim - r.x) * 5, -1.5, 1.5) * Math.min(1, r.v / 2500);
       r.vx += (turn - r.vx) * Math.min(1, dt * 9);

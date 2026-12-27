@@ -17,6 +17,7 @@ export const gearsOf = (n) => (BOXES[n] ??= Array.from({ length: n }, (_, i) => 
   const at = ((i + 1) / n) * 6, k = Math.min(Math.floor(at), 5), f = at - k;
   return { top: SIX[k][0] + (SIX[k + 1][0] - SIX[k][0]) * f, pull: SIX[k][1] + (SIX[k + 1][1] - SIX[k][1]) * f };
 }));
+const PULL = 0.55;          // of all of it: the gears last long enough to be heard; all of it for a moment after a wreck, or one would cost the race
 const STEER_RATE = 2.1;     // sideways speed at full lock
 const HANDS = 9, LET_GO = 14;      // how fast the wheel is turned, and unwinds: full locks per second
 
@@ -83,7 +84,7 @@ export function drive(G, dt, { steer, gas, brake, topSpeed, curve, slope, stat }
   const x = G.speed / topSpeed;
   let a = 0;
   if (!gas) a = -0.07 - 0.16 * rel;         // rolling, the engine holding it back
-  else if (x < 1) a = g.pull * (G.gear < 3 ? 1 + 0.05 * stat.gearbox : 1) * (1 + stat.turbo * G.spool) * stat.accel * (G.boosting ? 2.1 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
+  else if (x < 1) a = (G.calmT > 0 ? 1 : PULL) * g.pull * (G.gear < 3 ? 1 + 0.05 * stat.gearbox : 1) * (1 + stat.turbo * G.spool) * stat.accel * (G.boosting ? 3.4 : 1) * (1 - x ** 4) * (G.shiftT > 0 ? 0.1 : 1);   // drive minus air drag
   else a = -(x - 1) * 2.2 - 0.05;                                                             // coasting back down
   a -= clamp(slope * 0.12, -0.08, 0.08);    // hills: slower up, faster down, and the revs follow
   if (flying) a = -0.05;                    // wheels off the ground: no drive, no brakes

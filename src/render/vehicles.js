@@ -424,13 +424,15 @@ export class Glows {
     const quad = new THREE.PlaneGeometry(2, 2), geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index; geo.attributes = { ...quad.attributes };
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.col = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
-    geo.setAttribute('aAt', this.at); geo.setAttribute('aCol', this.col);
+    this.dir = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);      // which way the lamp points; 0 = all round
+    geo.setAttribute('aAt', this.at); geo.setAttribute('aCol', this.col); geo.setAttribute('aDir', this.dir);
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, map: { value: softDot() }, uK: (this.strength = { value: 1 }) },
-      vertexShader: `uniform float uK; attribute vec4 aAt; attribute vec3 aCol; varying vec2 vUv; varying vec3 vCol; uniform vec2 uFogRange;
+      vertexShader: `uniform float uK; attribute vec4 aAt; attribute vec3 aCol, aDir; varying vec2 vUv; varying vec3 vCol; uniform vec2 uFogRange;
         void main(){
           vec4 mv = viewMatrix * vec4(aAt.xyz, 1.);
           vCol = aCol * uK * smoothstep(500., 3400., -mv.z) * (1. - .8 * smoothstep(uFogRange.x, uFogRange.y, -mv.z)); vUv = uv;
+          if (dot(aDir, aDir) > 0.) vCol *= smoothstep(-.1, .35, dot(aDir, normalize(cameraPosition - aAt.xyz)));
           mv.xy += position.xy * aAt.w * (1. + -mv.z / 60000.);
           mv.z += 260. + clamp((aAt.w - 600.) * 6., 0., 900.);  // in front of the lamp it belongs to, big ones clear of the road
           gl_Position = projectionMatrix * mv;
@@ -441,12 +443,12 @@ export class Glows {
     scene.add(this.mesh);
   }
   begin() { this.n = 0; }
-  add(x, y, z, size, r, g, b) {
+  add(x, y, z, size, r, g, b, dx = 0, dy = 0, dz = 0) {
     if (this.n >= this.max) return;
-    this.at.setXYZW(this.n, x, y, z, size); this.col.setXYZ(this.n++, r, g, b);
+    this.at.setXYZW(this.n, x, y, z, size); this.dir.setXYZ(this.n, dx, dy, dz); this.col.setXYZ(this.n++, r, g, b);
   }
-  /** Same, from a point in the space of a posed object. */
-  on(o, x, y, z, size, r, g, b) { V.set(x, y, z).applyMatrix4(o.matrix); this.add(V.x, V.y, V.z, size, r, g, b); }
-  end() { this.mesh.geometry.instanceCount = this.n; this.at.needsUpdate = this.col.needsUpdate = true; }
+  /** Same, from a point in the space of a posed object. `way`: 1 = seen from the front, -1 = from behind, 0 = from anywhere. */
+  on(o, x, y, z, size, r, g, b, way = 0) { const e = o.matrix.elements; V.set(x, y, z).applyMatrix4(o.matrix); this.add(V.x, V.y, V.z, size, r, g, b, e[8] * way, e[9] * way, e[10] * way); }
+  end() { this.mesh.geometry.instanceCount = this.n; this.at.needsUpdate = this.col.needsUpdate = this.dir.needsUpdate = true; }
 }
 const V = new THREE.Vector3();

@@ -336,11 +336,11 @@ export class World {
       const blink = !c.fly && (c.signal > 0 || Math.abs(c.tx - c.x) > 0.02 || c.wreck) && Math.sin(t * 22) > -0.3;
       const left = blink && (c.wreck || c.blink < 0) ? 1 : 0, right = blink && (c.wreck || c.blink > 0) ? 1 : 0, brake = c.braking || c.wreck ? 1 : 0;
       const o = F.add(c.kind, p.x, y, p.z, rx, ry, rz, c.color, brake, left, right, p.y, this.inTheWay(c, -dz * 3 - visOffset(c.kind) * SEG_R, c.x, K.len, K.halfW, dt), tilt);
-      const { tail, head } = F.lamps(c.kind), k = brake ? 1.3 : 0.34;
+      const { tail, head } = F.lamps(c.kind), k = (brake ? 1.3 : 0.34) * c.see;
       for (const s of [1, -1]) {
         const on = s > 0 ? left : right;
-        L.on(o, s * tail.x, tail.y, -K.len / 2 - 20, brake ? 560 : 400, ...(on ? [1.5, 0.62, 0.05] : [k, k * 0.06, k * 0.03]));
-        if (c.oncoming) L.on(o, s * head.x, head.y, K.len / 2 + 40, 1500, 1.5, 1.4, 1.2);
+        L.on(o, s * tail.x, tail.y, -K.len / 2 - 20, brake ? 560 : 400, ...(on ? [1.5 * c.see, 0.62 * c.see, 0.05] : [k, k * 0.06, k * 0.03]), -1);
+        if (c.oncoming) L.on(o, s * head.x, head.y, K.len / 2 + 40, 1500, 1.5, 1.4, 1.2, 1);
         if (K.beacon && !c.fly && !c.wreck) L.on(o, s * 230, K.beacon[0], K.beacon[1], 1500 * Math.max(0, Math.sin(t * 15 + (s > 0 ? 0 : 3.14))), ...(s > 0 ? [0.15, 0.4, 2.4] : [2.4, 0.12, 0.08]));
         if (c.kind === 'ramp') L.on(o, s * 640, 1330, K.len * 0.32, 900 * Math.max(0, Math.sin(t * 9 + s)), 1.5, 0.75, 0.05);
       }
@@ -358,10 +358,10 @@ export class World {
       const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
       const o = F.add(kind, p.x, p.y + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1], r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
-      const { tail, head } = F.lamps(kind), k = brake ? 1.3 : 0.4;
+      const { tail, head } = F.lamps(kind), k = (brake ? 1.3 : 0.4) * r.see;
       for (const s of [-1, 1]) {
-        L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03);
-        L.on(o, s * head.x, head.y, CAR.length / 2 + 40, 620, 1.1, 1.05, 0.95);
+        L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03, -1);
+        L.on(o, s * head.x, head.y, CAR.length / 2 + 40, 460, 1.1, 1.05, 0.95, 1);
         if (boost) L.on(o, s * 280, 240, -CAR.length / 2 - 260, 950 * (0.8 + Math.random() * 0.4), 0.2, 0.55, 1.3);
       }
       if (r.boss) for (const s of [-1, 1]) L.on(o, s * 540, 90, 0, 640, 1.1, 0.7, 0.1);          // the champion's gold underglow
@@ -464,6 +464,18 @@ export class World {
   /** Paint, stripes, rims and the rest as chosen in the garage. */
   dress() { this.look = lookOf(CARS[G.car]); this.worn?.wear(this.look); }
 
+  /** The names over the cars ahead, nearest first: { x, y, name, boss, far } on the screen, far = 0 right in front .. 1 out of sight. */
+  names() {
+    const out = [], live = G.state === ST.PLAY || G.state === ST.PAUSE;
+    if (live) for (const r of G.rivals.toSorted((a, b) => a.dz - b.dz)) {
+      if (r.dz < 1200 || r.dz > NAMED || r.out) continue;
+      const p = sample(path.playerRow + r.dz / SEGLEN, r.x, ROAD_TOP + 1250, ROADW);
+      this._v.set(p.x, p.y, p.z).project(this.camera);
+      if (this._v.z < 1) out.push({ x: (this._v.x + 1) / 2, y: (1 - this._v.y) / 2, name: r.name, boss: !!r.boss, far: r.dz / NAMED });
+    }
+    return out;
+  }
+
   /** Screen position (0..1) of a point on the track — used by the 2D sparks. */
   project(z, laneX) {
     const p = sample(rowForDz(wrapDz(z)), laneX, ROAD_TOP + 120, ROADW);
@@ -472,6 +484,7 @@ export class World {
     return { x: (this._v.x + 1) / 2, y: (1 - this._v.y) / 2 };
   }
 }
+const NAMED = 16000;      // game units ahead within which a rival carries a name
 const UP = new THREE.Vector3(0, 1, 0);
 const GREY = new THREE.Color(0x8a8f9c);
 const EMPTY = { coins: [], pickups: [] };

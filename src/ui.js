@@ -6,7 +6,8 @@ import { CARS, LOOKS, carLabel, engineOf } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
 import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
-import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextCar } from './save.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextCar, record } from './save.js';
+import { talkBefore, bossCar } from './rivals.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -32,6 +33,7 @@ export function showMenu(G) {
   $('raceLevel').textContent = t('level') + ' ' + L;
   $('raceCity').textContent = cityName(R.zone) + ' · ' + t('md_' + R.mode);
   $('raceRule').textContent = ruleOf(R, stakeOf(L, save.wallet));
+  say($('raceTalk'), talkBefore(R), true);
   $('raceInfo').replaceChildren(...[endless ? '' : fmtDist(R.len), R.rivals ? t('opponents').replace('{n}', R.rivals) : '', t(R.mode === 'clock' ? 'prizeGold' : 'prizeFor').replace('{n}', num(prize(L, 1)))].filter(Boolean).map((text) => el('span', '', text)));
   $('raceBest').textContent = [starText(save.stars[L] || 0), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join('  ');
   $('raceBest').title = t('starHow');
@@ -40,12 +42,19 @@ export function showMenu(G) {
   $('jobs').replaceChildren(...save.jobs.map(jobLine));
   showCars(G);
 }
+/** Somebody's words, and before a race how things stand between them and the player. */
+function say(e, talk, tally) {
+  e.hidden = !talk;
+  if (!talk) return;
+  const [won, lost] = record(talk.who);
+  e.replaceChildren(el('q', '', t(talk.key)), el('b', '', talk.who + (tally && won + lost ? ' (' + t('tally').replace('{w}', won).replace('{l}', lost) + ')' : '')));
+}
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 /** One line on what is special about this race; nothing for a plain one. */
 function ruleOf({ mode, boss }, stake) {
   if (!boss) return mode === 'race' ? '' : mode === 'duel' && !stake ? t('ru_duelFree') : t('ru_' + mode).replace('{n}', num(stake));
   const car = CARS.find((c) => c.id === boss.car);
-  return bossLine(boss) + '. ' + (save.bosses.includes(boss.id) ? t('bossBeaten') : t(owns(car) ? 'bossMoney' : 'bossCar').replace('{car}', car.name).replace('{n}', num(car.price * 0.25)));
+  return bossLine(boss) + '. ' + (save.bosses.includes(boss.id) ? t('bossBeaten').replace('{car}', bossCar(boss).name) : t(owns(car) ? 'bossMoney' : 'bossCar').replace('{car}', car.name).replace('{n}', num(car.price * 0.25)));
 }
 const bossLine = (boss) => t('bossIs').replace('{name}', boss.name).replace('{trait}', t(boss.trait));
 const jobText = (id, goal) => t('jb_' + id).replace('{n}', goal);
@@ -243,6 +252,7 @@ export function showResult(s) {
     s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed ? t(failed) : podium && !s.won ? t('stillOpen') : '',
   ].filter(Boolean).join(' ');
   $('resNote').classList.toggle('good', s.passed);
+  say($('resTalk'), s.talk);
   $('resStars').textContent = starText(s.stars);
   $('resStars').setAttribute('aria-label', s.stars + '/3');
   $('starHow').textContent = s.stars < 3 ? t('starHow') : '';
@@ -251,7 +261,7 @@ export function showResult(s) {
   $('goal').hidden = !goal;
   if (goal) {
     const left = goal.price - s.wallet;
-    $('goalText').textContent = t(left > 0 ? 'goalLeft' : 'goalNow').replace('{car}', goal.name).replace('{n}', num(left));
+    $('goalText').textContent = t(left > 0 ? 'goalLeft' : 'goalNow').replace('{car}', goal.name).replace('{n}', num(left)).replace('⬤ ', '⬤\u00a0');
     $('goal').style.setProperty('--p', clamp(s.wallet / goal.price, 0, 1));
   }
   // against the clock there is nobody to list: the medals instead, and which one it was

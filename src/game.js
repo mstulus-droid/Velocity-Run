@@ -8,9 +8,9 @@ import { track, buildTrack, findSegment, sideLimits, closedLane } from './track.
 import { Snd } from './audio.js';
 import { input, steerAxis, gasHeld, launchHeld, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive, slippery } from './drive.js';
-import { newRivals, updateRivals, spinOut, touching, placeOf, BUMP } from './rivals.js';
+import { newRivals, updateRivals, spinOut, touching, placeOf, talkAfter, BUMP } from './rivals.js';
 import { settle, spanOf, wreckCar, driftOff } from './solid.js';
-import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, chooseCar, undress, addStars, streakShare, STAR_PAY } from './save.js';
+import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, chooseCar, undress, addStars, streakShare, STAR_PAY, meet } from './save.js';
 import * as UI from './ui.js';
 import { openDay } from './dayboard.js';
 import * as FX from './fx.js';
@@ -55,7 +55,7 @@ G.stats = statsOf(CARS[G.car]);
 Snd.setCar(CARS[G.car].id);
 
 const FEVER_T = 4;        // seconds of overdrive after a full ×8 combo
-let driftTipAt = 0;       // metres until the drift hint shows again
+let driftTipAt = 0;       // metres until the drift hint shows again; twice in a race is enough
 const PHOTO = 0.25;       // seconds between two cars at the line that make it a photo finish
 const COMBO_T = 4;        // seconds to land the next near miss
 const SHOT_T = 1.8;       // seconds one nitro bottle lasts; once opened it cannot be shut
@@ -353,6 +353,8 @@ function announce() {
 
 /* ---------- flow ---------- */
 export function toMenu() {
+  // walking out of a race is losing it: the podiums in a row are over, and money on the table stays there
+  if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && G.race.mode !== 'daily') { save.streak = 0; store(); }
   G.state = ST.MENU;
   undress();                                           // only looked at in the garage
   if (!owns(CARS[G.car]) || G.race.mode === 'daily') setCar(myCar());
@@ -403,6 +405,7 @@ export function newGame(race = raceOf(G.level)) {
   G.stats = statsOf(CARS[G.car], daily ? lent : undefined); G.stat = newStat();
   G.diff = difficulty(race.level, 0); G.wet = slippery(G);
   G.koT = KO_FIRST; G.cp = 1; G.clock = clock ? legTime(G.diff.speed) + 4 : 0; G.stake = race.mode === 'duel' ? stakeOf(race.level, save.wallet) : 0;
+  if (G.stake) { save.wallet -= G.stake; store(); }
   G.trace = newTrace(); G.trace.was[2] = G.playerX; G.ghost = race.mode === 'knockout' ? null : loadGhost(race.id);
   G.calmT = 0; G.draft = 0; G.rampT = 9;
   G.coinCount = 0; G.nearMisses = 0; G.nmScore = 0;
@@ -499,7 +502,7 @@ function result() {
     newStars = addStars(G.level, stars);
   }
   const extra = streak + newStars * STAR_PAY;
-  save.wallet += purse + stake + style + coins + extra;
+  save.wallet += purse + (stake > 0 ? 2 * stake : 0) + style + coins + extra;      // ours was already on the table
   const old = daily ? (fresh ? undefined : save.daily.time) : save.best[id], timed = !G.failed && mode !== 'knockout', isBest = timed && (!old || G.finishT < old);
   if (daily) save.daily = { day, time: isBest ? +G.finishT.toFixed(2) : old };
   else if (isBest) save.best[id] = +G.finishT.toFixed(2);
@@ -513,7 +516,11 @@ function result() {
   const table = G.rivals.map((r) => ({ name: r.name, car: r.car, out: r.out, dist: r.dist, time: r.time || G.raceT + (G.raceLen * UNITS_PER_M - r.dist) / Math.max(r.v, G.diff.speed * 0.6) }));
   table.push({ me: true, car: CARS[G.car], time: G.finishT, out: G.place > 1 && G.raceT, dist: G.distM * UNITS_PER_M });
   table.sort(ko ? (a, b) => (b.out || Infinity) - (a.out || Infinity) || b.dist - a.dist : (a, b) => a.time - b.time);
+  const at = table.findIndex((row) => row.me), other = table[at ? at - 1 : 1];
+  table.forEach((row, i) => { if (!row.me) meet(row.name, i > at); });
+  store();
   UI.showResult({
+    talk: talkAfter({ race: G.race, beat: G.beat, won, failed: G.failed, first: !at, next: other?.name, gap: other ? Math.abs(other.time - table[at].time) : 0, stake: G.stake }),
     level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay: newStars * STAR_PAY,
     total: purse + stake + extra + (won?.pay ?? 0) + style + coins + jobs.reduce((n, j) => n + j.pay, 0), wallet: save.wallet, topKmh: G.topKmh, nearMisses: G.nearMisses, maxCombo: G.maxCombo,
   });
@@ -699,7 +706,7 @@ export function update(dt) {
     driftTipAt = Infinity; localStorage.setItem('vr_drifted', '1');
   }
   if (G.distM > driftTipAt + 150) {
-    driftTipAt += 900;
+    driftTipAt = driftTipAt ? Infinity : 900;
     if (!localStorage.getItem('vr_drifted')) FX.pop(t('driftTip'), 0.36, '#8ffcff', 1.5);
   }
 

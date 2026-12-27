@@ -95,6 +95,7 @@ export class Renderer {
     this.renderer.setRenderTarget(this.bloom.enabled ? this.composer.readBuffer : null);      // tone mapping is part of the shader
     const ready = this.renderer.compileAsync(this.scene, this.camera);
     this.renderer.setRenderTarget(before);
+    this.renderer.compile(this.glassScene, this.rearCam);      // the mirror: else its first look back stops the race for a moment
     try { await ready; } finally { this.waiting = false; }
   }
 
@@ -114,7 +115,7 @@ export class Renderer {
 
   /** Strength of the nitro smear, 0..1. */
   setWarp(k) {
-    this.warp.enabled = k > 0.02 && !this.calm;
+    this.warp.enabled = (k > 0.02 || !this.warm) && !this.calm;      // once at the start, so that the first nitro finds it built
     this.warp.uniforms.amount.value = k * 0.45;
   }
 
@@ -143,7 +144,7 @@ export class Renderer {
   render(world) {
     if (this.waiting) return;
     if (this.q.mirror && world.wet > 0.05) this.renderUnder(world.plane);
-    if (this.bloom.enabled) this.composer.render();
+    if (this.bloom.enabled) { this.composer.render(); this.warm = true; }
     else this.renderer.render(this.scene, this.camera);
     if (world.mirrorOn) this.renderRear(world);
   }

@@ -139,7 +139,7 @@ function loop(now) {
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
   R.setWarp(world.warp);
   R.render(world);
-  FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0 });
+  FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0, names: world.names() });
 
   // Auto-downgrade: a sustained stretch under ~38 fps while actually racing
   // steps the picture down (never up — flapping looks worse than low). Only in
