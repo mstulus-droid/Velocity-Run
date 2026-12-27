@@ -683,7 +683,7 @@ export function update(dt) {
   const gas = gasHeld();
   if (gas || G.speed > G.diff.speed * 0.1) G.idleT = 0;
   else if ((G.idleT += dt) > 0.8) { G.idleT = -1; FX.pop(t('gasTip'), 0.4, '#ffffff', 1.6); }      // it does not drive itself
-  const spdPct = drive(G, dt, { steer: steerAxis(), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
+  const spdPct = drive(G, dt, { steer: steerAxis(dt), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
   if (G.bumpT > 0) G.bumpT -= dt;
   if (G.air) {
     const a = G.air;

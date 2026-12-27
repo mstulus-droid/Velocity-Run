@@ -12,11 +12,16 @@ export const input = {
   touchId: null, touchStartX: 0, touchCurX: 0, boostTouch: false, brakeTouch: false,
 };
 
-/** -1..1 steering from whichever device is being used. */
-export function steerAxis() {
-  let s = 0;
-  if (input.left) s -= 1;
-  if (input.right) s += 1;
+/* A finger can steer a little or a lot, a key is only up or down: so how long it is
+   held says how much. A tap nudges the car, holding on winds up to full lock.
+   With the brake on it is full lock at once: that is a drift, or an emergency. */
+const TAP = 0.35, WIND = 0.25;       // where the wheel goes at first, and seconds from there to full lock
+let keyDir = 0, keyT = 0;
+/** -1..1 steering from whichever device is being used; call it once per step of dt seconds. */
+export function steerAxis(dt) {
+  const dir = +input.right - +input.left;
+  keyT = dir === keyDir ? keyT + dt : 0; keyDir = dir;
+  let s = brakeHeld() ? dir : dir * Math.min(1, TAP + (1 - TAP) * (keyT / WIND) ** 1.5);
   if (input.touchId !== null) s = clamp((input.touchCurX - input.touchStartX) / (innerWidth * 0.12), -1, 1);
   return clamp(s, -1, 1);
 }

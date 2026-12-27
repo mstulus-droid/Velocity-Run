@@ -56,7 +56,7 @@ npm run preview      # serves the build on http://localhost:8951
 
 | Input | Action |
 | --- | --- |
-| `←` `→` / `A` `D` | Steer |
+| `←` `→` / `A` `D` | Steer: a tap is a nudge, holding turns harder; full lock at once while braking |
 | `W` | Gas, held down; pressed right on the green light it is a perfect start |
 | `Space` | Nitro, one bottle per press |
 | Mouse | Look left and right; back to where it started = ahead |
