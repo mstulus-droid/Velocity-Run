@@ -6,7 +6,7 @@ import { $ } from './i18n.js';
 
 const SIZE = 100, PAD = 9;                 // the drawing's own units, see the viewBox in index.html
 const ASIDE = 3.4;                         // how far beside the road a car on a short cut is drawn, per lane unit
-let pts = [], drawn = null;
+let pts = [], drawn = null, from0 = 0;      // from0: the line, in game units from the grid
 
 /** Where the road goes. It bends enough for one full turn but need not end on the spot it began: that rest is spread over the lap. */
 function trace(segs) {
@@ -35,9 +35,11 @@ export function setMap(on, rivals, start) {
   if (!on) return;
   const n = track.segments.length;
   pts = trace(track.segments);
-  for (const id of ['mapEdge', 'mapRoad', 'mapDone']) $(id).setAttribute('d', line(0, n) + 'Z');
+  for (const id of ['mapEdge', 'mapRoad']) $(id).setAttribute('d', line(0, n) + 'Z');
+  from0 = start * UNITS_PER_M;
+  $('mapDone').setAttribute('d', line(from0 / SEGLEN, from0 / SEGLEN + n));
   $('mapCut').setAttribute('d', track.cuts.map((c) => line(c.from, c.to, c.side * 2)).join(''));
-  const z = start * UNITS_PER_M, [x, y] = place(z), turn = (pts[Math.floor(z / SEGLEN)][2] * 180) / Math.PI;
+  const [x, y] = place(from0), turn = (pts[Math.floor(from0 / SEGLEN)][2] * 180) / Math.PI;
   $('mapLine').setAttribute('transform', `translate(${x} ${y}) rotate(${turn})`);
   const dots = $('mapCars').children;
   rivals.forEach((r, i) => { dots[i].style.fill = '#' + r.color.toString(16).padStart(6, '0'); });
@@ -48,6 +50,7 @@ export function updateMap(G) {
   const dots = $('mapCars').children;
   G.rivals.forEach((r, i) => { put(dots[i], G.pos + r.dz, r.x); dots[i].classList.toggle('hit', !!r.spin); });
   put($('mapMe'), G.pos, G.playerX);
-  const done = Math.round((G.pos / track.length) * 200) / 200;      // the part of this lap already driven
+  const gone = G.distM * UNITS_PER_M < from0 ? 0 : (((G.pos - from0) / track.length) % 1 + 1) % 1;
+  const done = Math.round(gone * 200) / 200;      // the part of this lap already driven
   if (done !== drawn) { drawn = done; $('mapDone').style.strokeDashoffset = 1 - done; }
 }
