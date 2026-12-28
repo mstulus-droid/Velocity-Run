@@ -80,7 +80,7 @@ const results = await page.evaluate(() => {
   const line = (ahead) => { G.distM = G.raceLen - 5; G.rivals.forEach((r) => { r.dist = (G.raceLen + (ahead ? -300 : 100)) * 110; }); };
   save.wallet = 1000; begin(7); ladder(7); is('duel: one opponent and a stake', G.rivals.length === 1 && G.stake === 400, G.stake); line(true); untilEnd();
   const won = save.wallet; save.wallet = 1000; begin(7); ladder(7); line(false); untilEnd();
-  is('duel: the stake is won or lost', won >= 1000 + 400 + 900 && save.wallet < 1000 - 400 + 200 && G.bestLevel === 7, won + ' / ' + save.wallet);
+  is('duel: the stake is won or lost', won >= 1000 + 400 + 900 && save.wallet < 1000 - 400 + 300 && G.bestLevel === 7, won + ' / ' + save.wallet);
   save.wallet = 0; begin(7); is('duel: broke means no stake', G.stake === 0);
 
   save.cars = ['i4']; save.bosses = [];
@@ -88,6 +88,11 @@ const results = await page.evaluate(() => {
   is('boss: lost, no car', save.cars.join() === 'i4');
   begin(2); line(true); untilEnd(); is('boss: beaten, the car is yours', save.cars.join() === 'i4,big');
   save.wallet = 0; begin(2); line(true); untilEnd(); is('boss: only once', save.cars.length === 2 && save.bosses.length === 1);
+
+  /* mercy */
+  save.stuck = [0, 0]; begin(3); const hard = G.rivals[0].pace; for (let i = 0; i < 2; i++) { begin(3); G.koT = 0.05; run(0.3, () => G.rivals.forEach((r) => { r.dist = G.distM * 110 + 5000; })); untilEnd(); }
+  begin(3); is('two failures in a row: the others ease off a little', Math.abs(hard - G.rivals[0].pace - 0.0125) < 1e-9, (hard - G.rivals[0].pace).toFixed(4));
+  begin(4); is('only on that level', save.stuck[0] === 3 && G.rivals[1].pace > hard - 0.025); save.stuck = [0, 0];
 
   /* the people */
   save.bosses = []; save.vs = {}; let twins = 0, dark = 0, crews = [];
@@ -100,7 +105,7 @@ const results = await page.evaluate(() => {
   begin(1); is('the same people every time', G.rivals.map((r) => r.name).join() === crews[0], crews[0]);
   begin(1); line(false); untilEnd(); is('they remember', Object.values(save.vs).every(([w, l]) => w === 0 && l === 1) && Object.keys(save.vs).length === 5, JSON.stringify(save.vs));
   save.vs = { Jati: [1, 4] }; begin(7); is('duel: against whoever beats you most', G.rivals[0].name === 'Jati'); begin(1); is('and that one turns up elsewhere', G.rivals[1].name === 'Jati');
-  save.bosses = ['ojak', 'surya']; begin(2); const again = G.rivals[0].car.id; begin(16); is('a beaten champion has another car', again === 'ev' && G.rivals[0].car.id === 'v8s', again + ' ' + G.rivals[0].car.id);
+  save.bosses = ['ojak', 'surya']; begin(2); const again = G.rivals[0].car.id; begin(16); is('a beaten champion has another car', again === 'ev' && G.rivals[0].car.id === 'v12', again + ' ' + G.rivals[0].car.id);
   save.wallet = 1000; save.streak = 3; begin(7); toMenu(); is('walking out of a duel costs the stake and the streak', save.wallet === 600 && save.streak === 0, save.wallet);
   save.vs = {}; save.bosses = [];
 

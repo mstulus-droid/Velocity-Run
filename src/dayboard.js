@@ -6,7 +6,7 @@ import { $, t, num, LANG } from './i18n.js';
 import { CARS, carLabel } from './cars.js';
 import { save } from './save.js';
 import { today, NAME_MAX, NAME_OK } from './daily.js';
-import { dailyRace, DAILY_PAY } from './races.js';
+import { dailyRace, dailyPay } from './races.js';
 import { el, coins, fmtDist, fmtTime, cityName } from './ui.js';
 
 const API = '/api/daily';
@@ -45,7 +45,7 @@ export function openDay(G, result, onDay) {
   $('dayInfo').replaceChildren(...[cityName(race.zone), carLabel(CARS.find((c) => c.id === race.car), LANG), fmtDist(race.len)].map((x) => el('span', '', x)));
   $('dayTime').textContent = result ? fmtTime(result.time) : '';
   $('dayTime').hidden = !result;
-  const best = save.daily.day === day ? t('bestTime').replace('{t}', fmtTime(save.daily.time)) : t('dayPay').replace('{n}', num(DAILY_PAY));
+  const best = save.daily.day === day ? t('bestTime').replace('{t}', fmtTime(save.daily.time)) : t('dayPay').replace('{n}', num(dailyPay(G.bestLevel)));
   $('dayBest').textContent = result ? '+' + coins(result.purse + result.style + result.coins) + (result.isBest ? ' · ' + t('dayNew') : ' · ' + best) : best;
   $('dayStart').textContent = '▶ ' + t(result ? 'again' : 'play');
   $('dayAgain').hidden = true;

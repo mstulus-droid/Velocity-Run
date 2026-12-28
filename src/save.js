@@ -5,7 +5,7 @@
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, vs: {} });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, stuck: [0, 0], vs: {} });
 
 function read() {
   try {
@@ -39,7 +39,7 @@ export function buyCar(car) {
   return true;
 }
 export const PART_MAX = 5;
-const PRICES = [60, 160, 380, 800, 1500], TANKS = [600, 900, 1400, 2200, 3500];      // the first tank costs about a car
+const PRICES = [120, 400, 1200, 3200, 8000], TANKS = [600, 1400, 3200, 7000, 15000];      // each stage is a few races' worth when its time comes; the first tank costs about a car
 export const PARTS = ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'tank', 'damper', 'magnet'];
 export const partLevel = (id) => save.parts[id] || 0;
 const fitted = partLevel;
@@ -94,17 +94,26 @@ export function winBoss(boss) {
 }
 
 /* ---------- reasons to go again ---------- */
-export const STAR_PAY = 60, STREAK_MAX = 5;           // money for a star won for the first time; the streak stops paying more here
+export const STAR_SHARE = 0.25, STREAK_MAX = 5;       // a star won for the first time, as a share of the first prize; the streak stops paying more here
 /** Races in a row that opened the next level: each adds a tenth to the prize. */
 export const streakShare = () => 0.1 * Math.min(save.streak, STREAK_MAX);
+/** `save.stuck` = [level, failures there in a row]. From the second one on the others ease off a little, up to 10%, until the level is passed. */
+export function noteTry(level, passed) { save.stuck = [level, passed ? 0 : save.stuck[0] === level ? save.stuck[1] + 1 : 1]; }
+export const mercy = (level) => (save.stuck[0] === level ? 0.0125 * Math.min(Math.max(save.stuck[1] - 1, 0), 8) : 0);
 /** Book `n` stars for this level; returns how many of them are new. */
 export function addStars(level, n) {
   const gained = Math.max(0, n - (save.stars[level] || 0));
   if (gained) save.stars[level] = n;
   return gained;
 }
-/** The cheapest car that is dearer than anything in the garage: what the money is for. */
-export const nextCar = () => CARS.slice(CARS.findLastIndex(owns) + 1)[0] ?? CARS.find((c) => !owns(c));
+/** The cheapest car that is dearer than anything in the garage. */
+const nextCar = () => CARS.slice(CARS.findLastIndex(owns) + 1)[0] ?? CARS.find((c) => !owns(c));
+/** What the money is for: that car, or the workshop stage that does most for its price, whichever costs less. */
+export function nextGoal(car) {
+  const now = ratingOf(car), worth = (id) => (ratingOf(car, withPart(id)) - now) / partPrice(id);
+  const part = PARTS.filter(partPrice).sort((a, b) => worth(b) - worth(a))[0], next = nextCar();
+  return part && !(next?.price < partPrice(part)) ? { part, price: partPrice(part) } : next && { car: next, price: next.price };
+}
 
 /* ---------- the others remember: name -> [times the player finished ahead, times behind] ---------- */
 export const record = (name) => save.vs[name] ?? [0, 0];
@@ -138,7 +147,7 @@ const JOBS = {
   sling: [2, 4, 6, 9], over: [5, 7, 10, 14], down: [1, 2, 3, 4], fever: [1, 2, 3, 4], clean: [800, 1500, 2500, 3500], first: [1, 1, 1, 1],
 };
 for (const [i, id] of save.jobs.entries()) if (!JOBS[id]) save.jobs[i] = Object.keys(JOBS).find((k) => !save.jobs.includes(k));      // jobs of older versions are gone
-const PAY = [60, 120, 220, 380];
+const PAY = [100, 250, 600, 1200];
 const tier = (id) => Math.min(save.tiers[id] || 0, 3);
 export const jobGoal = (id) => JOBS[id][tier(id)];
 export const jobPay = (id) => PAY[tier(id)];

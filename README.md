@@ -8,6 +8,7 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Not every level is the same race**: in some the last car drops out every 20 seconds,
   some are against the clock from checkpoint to checkpoint, some are a duel for money.
 - **Every city has a boss**, met in its second level. Beat them and their car is yours.
+  The five best cars belong to nobody and have to be saved for.
 - **The same people come back**: ten regulars with their own colours remember who beat whom. The one who beats
   you most follows you around and is the one waiting in a duel. Beaten bosses return in another car.
 - **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
@@ -129,6 +130,7 @@ npm run serve                 # in one terminal
 node tests/cars.mjs           # every car against the figures of the real one (no server needed)
 npm run test:e2e              # wreck, takedown, winning, garage, losing, pause, phone framing
 node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
+node tests/e2e/career.mjs regular 40 1   # the economy: a bot starts with nothing and spends what it wins over 40 races
 node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
 node tests/e2e/solid.mjs      # nobody inside anybody, no accident closes the road
 npm run perf                  # frame time and draw calls per quality setting

@@ -115,7 +115,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.screenshot({ path: join(SHOTS, '08-result.png') });
 
   // the garage sells a car and a part, and only what the money covers
-  await page.evaluate(() => { window.__vr.save.wallet = 440; });
+  await page.evaluate(() => { window.__vr.save.wallet = 650; });
   await page.click('#btnOverShop');
   await page.click('#cars button:nth-child(3)');
   if (!(await page.evaluate(() => document.getElementById('btnBuyCar').disabled))) fail('a car too dear can be bought');

@@ -10,13 +10,13 @@ import { input, steerAxis, gasHeld, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive, slippery } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, talkAfter, BUMP } from './rivals.js';
 import { settle, spanOf, wreckCar, driftOff } from './solid.js';
-import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, chooseCar, undress, addStars, streakShare, STAR_PAY, meet } from './save.js';
+import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, chooseCar, undress, addStars, streakShare, STAR_SHARE, noteTry, meet } from './save.js';
 import * as UI from './ui.js';
 import { openDay } from './dayboard.js';
 import * as FX from './fx.js';
 import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
-import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, DAILY_PAY } from './races.js';
+import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
 
@@ -491,17 +491,18 @@ function result() {
   G.stat.near = G.nearMisses; G.stat.coins = G.coinCount; G.stat.first = G.place === 1 ? 1 : 0;
   G.stat.clean = Math.max(G.stat.clean, G.distM - G.stat.cleanM);
   const { mode, boss, id, day } = G.race, daily = mode === 'daily', fresh = daily && save.daily.day !== day;
-  const purse = daily ? (fresh ? DAILY_PAY : 0) : prize(G.level, G.rank), style = Math.floor(G.nmScore / 100), coins = G.coinCount * COIN;
+  const purse = daily ? (fresh ? dailyPay(G.bestLevel) : 0) : prize(G.level, G.rank), style = Math.floor(G.nmScore / 100), coins = G.coinCount * COIN;
   const stake = G.place === 1 ? G.stake : -G.stake;
   const passed = mode === 'clock' ? !G.failed : mode === 'duel' ? G.place === 1 : G.place <= PODIUM;
-  let streak = 0, stars = 0, newStars = 0;
+  let streak = 0, stars = 0, starPay = 0;
   if (!daily) {
     save.streak = passed ? save.streak + 1 : 0;
+    noteTry(G.level, passed);
     streak = save.streak > 1 ? Math.round(purse * streakShare()) : 0;
     stars = !passed ? 0 : G.rank > 1 ? 1 : G.stat.wrecks ? 2 : 3;      // through; won; won without a wreck
-    newStars = addStars(G.level, stars);
+    starPay = Math.round(addStars(G.level, stars) * STAR_SHARE * prize(G.level, 1));
   }
-  const extra = streak + newStars * STAR_PAY;
+  const extra = streak + starPay;
   save.wallet += purse + (stake > 0 ? 2 * stake : 0) + style + coins + extra;      // ours was already on the table
   const old = daily ? (fresh ? undefined : save.daily.time) : save.best[id], timed = !G.failed && mode !== 'knockout', isBest = timed && (!old || G.finishT < old);
   if (daily) save.daily = { day, time: isBest ? +G.finishT.toFixed(2) : old };
@@ -521,7 +522,7 @@ function result() {
   store();
   UI.showResult({
     talk: talkAfter({ race: G.race, beat: G.beat, won, failed: G.failed, first: !at, next: other?.name, gap: other ? Math.abs(other.time - table[at].time) : 0, stake: G.stake }),
-    level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay: newStars * STAR_PAY,
+    car: CARS[G.car], level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay,
     total: purse + stake + extra + (won?.pay ?? 0) + style + coins + jobs.reduce((n, j) => n + j.pay, 0), wallet: save.wallet, topKmh: G.topKmh, nearMisses: G.nearMisses, maxCombo: G.maxCombo,
   });
 }

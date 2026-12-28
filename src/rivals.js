@@ -8,11 +8,12 @@
 import { SEGLEN, UNITS_PER_M, clamp, rnd } from './config.js';
 import { CARS } from './cars.js';
 import { rivalPace } from './levels.js';
-import { save, record } from './save.js';
+import { save, record, mercy } from './save.js';
 import { track } from './track.js';
 import { spanOf, wreckCar } from './solid.js';
 
 export const BUMP = 870;
+const DUEL = 0.05;           // a duel only counts when it is won: that one drives this much slower, and more from the second duel on
 const SIDE = 0.53;            // lane units between two cars touching door to door
 const SIGHT = SEGLEN * 185;   // further ahead than this nobody sees them: no traffic, just a slower pace
 /** The regulars. Everybody has their own paint, and a dearer car in every city. */
@@ -65,7 +66,7 @@ export function newRivals(race) {
   let next = Math.min(2 + level + (level % 2), CARS.length - 1);       // later cities bring dearer cars, no two of a kind
   const pickCar = () => { while (taken.includes(CARS[next])) next--; return CARS[Math.max(0, next--)]; };
   const grid = crewOf(race).map((who, i) => ({
-    name: who.name, color: who.color, car: boss && !i ? taken[0] : pickCar(), pace: rivalPace(level, i),
+    name: who.name, color: who.color, car: boss && !i ? taken[0] : pickCar(), pace: rivalPace(level, i) - (race.mode === 'duel' ? DUEL + 0.03 * Math.min((level - 7) / 8, 1) : 0) - mercy(level),
     dist: (rivals - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
     boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i, boss: null, out: false,
   }));

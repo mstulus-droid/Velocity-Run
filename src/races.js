@@ -2,9 +2,9 @@
 //
 // Every city has two levels: the first is a race of some kind, the second is
 // against the city's own champion. Finish ahead of the champion and the car is
-// yours.
+// yours. The five best cars are nobody's: those have to be saved for.
 
-import { ZONES, zoneOf, raceLen, zoneIndex } from './levels.js';
+import { ZONES, zoneOf, raceLen, zoneIndex, prize } from './levels.js';
 import { DAILY_LEN } from './daily.js';
 import { UNITS_PER_M } from './config.js';
 
@@ -30,10 +30,10 @@ export const BOSSES = [
   { id: 'kirana', name: 'Kirana', car: 'rot', pace: 0.01, block: true, trait: 'bossBlock' },
   { id: 'karang', name: 'Karang', car: 'ev', pace: 0.005, shove: true, nitro: true, trait: 'bossShoveNitro' },
   { id: 'rintik', name: 'Rintik', car: 'v8f', pace: 0.02, nitro: true, trait: 'bossNitro' },
-  { id: 'kabut', name: 'Kabut', car: 'dsl', pace: 0.015, block: true, nitro: true, trait: 'bossBlockNitro' },
-  { id: 'bara', name: 'Bara', car: 'v6t', pace: 0.015, shove: true, block: true, trait: 'bossShoveBlock' },
-  { id: 'salju', name: 'Salju', car: 'v12', pace: 0.025, block: true, nitro: true, trait: 'bossBlockNitro' },
-  { id: 'surya', name: 'Surya', car: 'f1', pace: 0.03, shove: true, block: true, nitro: true, trait: 'bossAll' },
+  { id: 'kabut', name: 'Kabut', car: 'i6t', pace: 0.015, block: true, nitro: true, trait: 'bossBlockNitro' },
+  { id: 'bara', name: 'Bara', car: 'dsl', pace: 0, shove: true, block: true, trait: 'bossShoveBlock' },
+  { id: 'salju', name: 'Salju', car: 'w12', pace: 0.025, block: true, nitro: true, trait: 'bossBlockNitro' },
+  { id: 'surya', name: 'Surya', car: 'v6t', pace: 0.03, shove: true, block: true, nitro: true, trait: 'bossAll' },
 ];
 
 const DRY = ['none', 'petal', 'firefly'];           // skies that may open halfway through a race
@@ -44,14 +44,16 @@ export function raceOf(level) {
     id: 'L' + level, mode, level, zone, boss, seed: level * 7919 + 13,
     len: mode === 'knockout' ? Infinity : raceLen(level),
     rivals: mode === 'clock' ? 0 : mode === 'duel' ? 1 : 5,
-    stormAt: level % 3 === 0 && DRY.includes(zone.weather) ? 0.4 : 0,
+    stormAt: level > 3 && level % 3 === 0 && DRY.includes(zone.weather) ? 0.4 : 0,
     works: level >= 3, cuts: level >= 2,
   };
 }
 
 /* ---------- the race of the day ---------- */
 const DAILY_LEVEL = 6, DAILY_CARS = ['i6t', 'rot', 'v8', 'big', 'v8f', 'v6t', 'v10', 'ev'];
-export const DAILY_TANK = 2, DAILY_PAY = 200;       // bottles on board; money for the first finish of the day
+export const DAILY_TANK = 2;         // bottles on board
+/** Money for the first finish of the day: a win at the highest level open. */
+export const dailyPay = (level) => prize(level, 1);
 export function dailyRace(day) {
   const n = Math.round(Date.parse(day + 'T00:00:00Z') / 86400e3), zone = ZONES[(n * 3) % ZONES.length];
   return {

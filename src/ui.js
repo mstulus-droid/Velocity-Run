@@ -6,7 +6,7 @@ import { CARS, LOOKS, carLabel, engineOf } from './cars.js';
 import { clamp, UNITS_PER_M } from './config.js';
 import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
-import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextCar, record } from './save.js';
+import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
 import { icon } from './icons.js';
 
@@ -264,12 +264,12 @@ export function showResult(s) {
   $('resStars').textContent = starText(s.stars);
   $('resStars').setAttribute('aria-label', s.stars + '/3');
   $('starHow').textContent = s.stars < 3 ? t('starHow') : '';
-  // what the money is for: the next car, and how far off it is
-  const goal = nextCar();
+  // what the money is for: the next part or car, and how far off it is
+  const goal = nextGoal(s.car);
   $('goal').hidden = !goal;
   if (goal) {
     const left = goal.price - s.wallet;
-    $('goalText').textContent = t(left > 0 ? 'goalLeft' : 'goalNow').replace('{car}', goal.name).replace('{n}', num(left)).replace('⬤ ', '⬤\u00a0');
+    $('goalText').textContent = t(left > 0 ? 'goalLeft' : 'goalNow').replace('{car}', goal.car?.name ?? t('pt_' + goal.part) + ': ' + t('st_' + goal.part)[partLevel(goal.part)]).replace('{n}', num(left)).replace('⬤ ', '⬤\u00a0');
     $('goal').style.setProperty('--p', clamp(s.wallet / goal.price, 0, 1));
   }
   // against the clock there is nobody to list: the medals instead, and which one it was
