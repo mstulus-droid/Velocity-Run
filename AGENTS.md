@@ -11,6 +11,7 @@ Balapan jalanan malam dalam 3D sungguhan (Three.js): lawan 5 pembalap sampai gar
 ## Cara jalan & deploy
 - Lokal: **wajib lewat server** (modul ES tidak jalan dari `file://`): `npm run serve`, buka `http://localhost:8950/`.
 - Deploy: repo `mstulus-droid/Velocity-Run`, Cloudflare Pages git-connected ke velocity-run.rhadzor.id. **Cloudflare menyajikan folder repo apa adanya, bukan `dist/`** (commit 65ea183), jadi `index.html`, `src/`, `vendor/`, dan `og.jpg` di akar harus tetap utuh dan konsisten. `functions/` ikut terbit sebagai server papan harian; setelannya hanya di `wrangler.toml` (dasbor diabaikan), database D1 `velocity-run`. Tabel baru: berkas baru di `migrations/`, lalu `npx wrangler d1 migrations apply velocity-run --remote` **sebelum** push.
+- Ruang coba pemilik: `http://127.0.0.1:8950/tests/coba.html` (semua kota, mobil, dan suku cadang; menolak jalan selain di komputer sendiri). Memakai `127.0.0.1`, bukan `localhost`, supaya simpanan main asli tidak tersentuh.
 - Uji: `npm run test:e2e` (butuh Chrome, server di 8950) memakai hook `window.__vr` (`G`, `ST`, `newGame`, `world`, `renderer`, `track`, `save`, `cars`). Aturan tiap jenis balapan: `node tests/e2e/races.mjs`. Papan harian hanya diuji di server lokal (`daily-api.mjs`, `daily-race.mjs`, cara di README), jangan ke yang tayang.
 
 ## Struktur

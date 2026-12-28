@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- Ruang coba: semua kota, mobil, dan suku cadang terbuka. Hanya di laptop sendiri:
+     npm run serve, lalu http://127.0.0.1:8950/tests/coba.html
+     Memakai 127.0.0.1, bukan localhost, supaya simpanannya terpisah dari simpanan main yang asli. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ruang coba Velocity Run</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; background: #0c0d13; color: #eceef4; font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #panel { width: 300px; flex: none; overflow-y: auto; padding: 16px; border-right: 1px solid #2a2d3a; }
+  body.tutup #panel { display: none; }
+  iframe { flex: 1; min-width: 0; border: 0; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 14px; margin: 22px 0 8px; color: #ffc24a; }
+  p { margin: 6px 0 0; color: #a9afc0; font-size: 13px; }
+  button, select { font: inherit; color: inherit; background: #1b1e2a; border: 1px solid #353a4c; border-radius: 6px; padding: 7px 8px; cursor: pointer; }
+  button:hover, select:hover { border-color: #ff3d7f; } button.on { background: #ff3d7f; border-color: #ff3d7f; color: #fff; }
+  select { width: 100%; }
+  .kota { display: grid; grid-template-columns: 1fr 84px 84px; gap: 6px; align-items: center; margin-bottom: 6px; } .kota button { font-size: 13px; padding: 6px 2px; }
+  .baris { display: flex; gap: 6px; } .baris button { flex: 1; }
+  .suku { display: grid; grid-template-columns: 1fr 110px; gap: 6px; align-items: center; margin-top: 6px; }
+  #buka { position: fixed; left: 8px; top: 50%; display: none; } body.tutup #buka { display: block; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>Ruang coba</h1>
+  <p>Simpanan main yang asli tidak tersentuh.</p>
+  <h2>Kota: klik untuk langsung main</h2>
+  <div id="kota"></div>
+  <select id="putaran" aria-label="Putaran"><option value="0">Putaran 1 (level 1-16)</option><option value="1">Putaran 2 (level 17-32), lebih sulit</option><option value="2">Putaran 3 (level 33-48), paling sulit</option></select>
+  <h2>Mobil</h2>
+  <select id="mobil" aria-label="Mobil"></select>
+  <h2>Suku cadang</h2>
+  <div class="baris"><button data-semua="0">Standar</button><button data-semua="3">Tahap 3</button><button data-semua="5">Penuh</button></div>
+  <div id="suku"></div>
+  <p>Ganti mobil atau suku cadang mengulang balapan. Cat, velg, dan sayap dicoba di GARASI, semuanya sudah terbuka.</p>
+  <h2>Lainnya</h2>
+  <div class="baris"><button id="menu">Layar judul</button><button id="tutup">Sembunyikan panel</button></div>
+</div>
+<button id="buka">Panel</button>
+<iframe id="gim" title="Velocity Run" allow="autoplay; fullscreen"></iframe>
+<script type="module">
+if (location.hostname === 'localhost') location.replace(location.href.replace('//localhost', '//127.0.0.1'));
+else if (location.hostname !== '127.0.0.1') document.body.textContent = 'Ruang coba hanya jalan di komputer sendiri.';
+else await start();
+
+async function start() {
+  const { CARS, LOOKS } = await import('../src/cars.js'), { PARTS, PART_MAX } = await import('../src/save.js');
+  const { ZONES } = await import('../src/levels.js'), { raceOf } = await import('../src/races.js'), { I18N } = await import('../src/i18n.js');
+  const $ = (id) => document.getElementById(id), T = I18N.id, gim = $('gim');
+  const pilih = { level: 1, mobil: CARS[0].id, suku: {}, ...JSON.parse(localStorage.getItem('coba') || '{}') };
+
+  // everything open, before the game reads its save
+  const old = JSON.parse(localStorage.getItem('vr_save') || '{}');
+  const save = { ...old, wallet: 999999, cars: CARS.map((c) => c.id), parts: pilih.suku, got: Object.entries(LOOKS).flatMap(([k, list]) => list.map((_, i) => k + i)) };
+  localStorage.setItem('vr_save', JSON.stringify(save));
+  localStorage.setItem('vr_bestlevel', 49);
+  localStorage.setItem('vr_car', pilih.mobil);
+
+  const vr = () => gim.contentWindow.__vr;
+  const draw = () => {
+    for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', +b.dataset.level === (pilih.level - 1) % 16 + 1);
+    for (const b of document.querySelectorAll('[data-semua]')) b.classList.toggle('on', PARTS.every((id) => (pilih.suku[id] || 0) === +b.dataset.semua));
+    for (const s of document.querySelectorAll('[data-suku]')) s.value = pilih.suku[s.dataset.suku] || 0;
+    $('mobil').value = pilih.mobil; $('putaran').value = Math.floor((pilih.level - 1) / 16);
+  };
+  const pasang = () => {
+    const v = vr(); if (!v) return false;              // still loading: onload does it
+    v.toMenu(); v.save.wallet = 999999; v.save.parts = { ...pilih.suku };
+    v.setCar(CARS.findIndex((c) => c.id === pilih.mobil)); v.setLevel(pilih.level);
+    return true;
+  };
+  const main = () => {
+    localStorage.setItem('coba', JSON.stringify(pilih)); draw();
+    if (!pasang()) return;
+    vr().Snd.ensure(); vr().newGame(); gim.contentWindow.focus();
+  };
+
+  ZONES.forEach((z, i) => {
+    const row = document.createElement('div'); row.className = 'kota'; row.append(z.id);
+    for (const l of [i * 2 + 1, i * 2 + 2]) { const b = document.createElement('button'); b.dataset.level = l; b.textContent = `${l} ${T['md_' + raceOf(l).mode]}`; b.onclick = () => { pilih.level = l + 16 * $('putaran').value; main(); }; row.append(b); }
+    $('kota').append(row);
+  });
+  $('putaran').onchange = () => { pilih.level = (pilih.level - 1) % 16 + 1 + 16 * $('putaran').value; main(); };
+  for (const c of CARS) $('mobil').add(new Option(c.name, c.id));
+  $('mobil').onchange = (e) => { pilih.mobil = e.target.value; main(); };
+  for (const id of PARTS) {
+    const row = document.createElement('label'), s = document.createElement('select'); row.className = 'suku'; row.append(T['pt_' + id], s); s.dataset.suku = id;
+    for (let n = 0; n <= PART_MAX; n++) s.add(new Option(n ? 'Tahap ' + n : 'Standar', n));
+    s.onchange = () => { pilih.suku[id] = +s.value; main(); };
+    $('suku').append(row);
+  }
+  for (const b of document.querySelectorAll('[data-semua]')) b.onclick = () => { for (const id of PARTS) pilih.suku[id] = +b.dataset.semua; main(); };
+  $('menu').onclick = () => { vr()?.toMenu(); gim.contentWindow.focus(); };
+  $('tutup').onclick = $('buka').onclick = () => { document.body.classList.toggle('tutup'); gim.contentWindow.focus(); };
+  draw();
+  gim.onload = pasang; gim.src = '../index.html';
+}
+</script>
+</body>
+</html>

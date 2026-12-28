@@ -162,4 +162,4 @@ world.update(0, 0); R.prepare();         // also what is out of sight, or the fi
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, setLevel, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { G, ST, newGame, setLevel, setCar, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
