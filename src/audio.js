@@ -19,7 +19,7 @@ const load = (name) => (files[name] ??= fetch(new URL(`../assets/audio/${name}.m
   return r.arrayBuffer();
 }));
 
-const BANKS = ['sfx', 'sfx2', 'sfx3', 'crash', 'loops', 'loops2'];
+const BANKS = ['sfx', 'sfx2', 'sfx3', 'crash', 'rumble', 'loops', 'loops2'];
 const LOUD = 0.62;           // master level, measured to land near -14 LUFS in a race
 const AHEAD = 0.1;           // seconds of slices kept scheduled
 const HANN = Float32Array.from({ length: 33 }, (_, i) => 0.5 - 0.5 * Math.cos((i / 32) * Math.PI * 2));
@@ -346,6 +346,11 @@ export const Snd = {
   bottle() { this.play('pickup', 0.4, 1.25); },
   empty() { this.play('tick', 0.5, 0.6); },
   shield() { this.play('pickup', 0.5); },
+  /* the rumble; `near` 0-1 */
+  thunder(near, side) { this.take('thunder', 0.25 + 0.75 * near ** 2, side); },
+  anvil(near, side) { this.take('anvil', 0.9 * near ** 2, side, 0.72); this.take('bump', 0.9 * near ** 2, side, 0.7); },
+  oil() { this.play('oil', 0.7); },
+  block() { this.take('anvil', 0.5, 0, 1.25); },
   jump() { this.take('land', 0.4, 0, 1.3); },
   land() { this.take('land', 0.9); },
   blow() { this.take('blow', 0.4); },

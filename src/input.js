@@ -7,10 +7,10 @@ import { $ } from './i18n.js';
 
 export const input = {
   arrows: localStorage.getItem('vr_steer') === 'panah',           // touch: steer with two buttons instead of dragging the screen
-  left: false, right: false, gas: false, boost: false, brake: false,
+  left: false, right: false, gas: false, boost: false, brake: false, power: false,
   touch: false,                                                   // played with the fingers: the pedals are on the screen, see byTouch
   mouseX: null, aheadX: null,                                     // where the mouse is, and where it was when the race began
-  touchId: null, touchStartX: 0, touchCurX: 0, gasTouch: false, boostTouch: false, brakeTouch: false,
+  touchId: null, touchStartX: 0, touchCurX: 0, gasTouch: false, boostTouch: false, brakeTouch: false, powerTouch: false,
 };
 function byTouch(on) { input.touch = on; document.body.classList.toggle('touch', on); }
 
@@ -41,6 +41,9 @@ export function lookAxis() {
 
 export function boostHeld() { return input.boost || input.boostTouch; }
 
+/** The button that uses what came out of a box (rumble.js). */
+export function powerHeld() { return input.power || input.powerTouch; }
+
 export function brakeHeld() { return input.brake || input.brakeTouch; }
 
 export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
@@ -53,6 +56,7 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     if (e.code === 'KeyW') { input.gas = true; byTouch(false); }
     if (e.code === 'KeyS') input.brake = true;
     if (e.code === 'Space') input.boost = true;
+    if (e.code === 'KeyE') input.power = true;
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { Snd.ensure(); onStart(); }
     if (e.key === 'p' || e.key === 'P' || e.code === 'Escape') onTogglePause();
     if (e.key === 'm' || e.key === 'M') onToggleMute();
@@ -62,10 +66,11 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
     if (e.code === 'KeyW') input.gas = false;
     if (e.code === 'KeyS') input.brake = false;
+    if (e.code === 'KeyE') input.power = false;
     if (e.code === 'Space') { input.boost = false; e.preventDefault(); }      // or it clicks the button that was used last
   });
   // the release of a key goes to whichever window has the focus by then
-  addEventListener('blur', () => { input.left = input.right = input.gas = input.boost = input.brake = false; });
+  addEventListener('blur', () => { input.left = input.right = input.gas = input.boost = input.brake = input.power = false; });
 
   canvas.addEventListener('pointerdown', (e) => {
     Snd.ensure();
@@ -100,15 +105,15 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   addEventListener('pointercancel', lift);
 
   // gas, brake and nitro: every finger works the one nearest to it and may slide to another.
-  // The nitro keeps the gas down, or reaching for it would mean lifting off.
-  const pedals = $('pedals'), feet = new Map(), KEYS = { btnGas: 'gasTouch', btnBrake: 'brakeTouch', btnNitro: 'boostTouch' };
+  // The nitro and the power keep the gas down, or reaching for it would mean lifting off.
+  const pedals = $('pedals'), feet = new Map(), KEYS = { btnGas: 'gasTouch', btnBrake: 'brakeTouch', btnNitro: 'boostTouch', btnPower: 'powerTouch' };
   const nearest = (e) => {
     const far = (b) => { const r = b.getBoundingClientRect(); return r.width ? Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)) : Infinity; };
     return [...pedals.children].reduce((a, b) => (far(b) < far(a) ? b : a)).id;
   };
   const press = () => {
     const down = new Set(feet.values());
-    if (down.has('btnNitro')) down.add('btnGas');
+    if (down.has('btnNitro') || down.has('btnPower')) down.add('btnGas');
     for (const [id, key] of Object.entries(KEYS)) { input[key] = down.has(id); $(id).classList.toggle('held', down.has(id)); }
   };
   const step = (e) => { const id = nearest(e); if (feet.get(e.pointerId) !== id) { feet.set(e.pointerId, id); press(); } };

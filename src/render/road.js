@@ -103,14 +103,14 @@ export class Road {
       ...shared,
       uAsphalt: { value: pal.asphalt }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uGround: { value: pal.ground }, uWin: { value: pal.win },
       uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uCity: { value: 0 },
-      uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 },
+      uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 }, uKerb: { value: 0 },
       uMirror: { value: null }, uMirrorOn: { value: 0 }, uPlane: { value: ROAD_TOP },
     };
     const make = (fragmentShader) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: HEAD + LIGHT + fragmentShader });
 
     this.surface = new Ribbon([[-WALL, ROAD_TOP], [0, ROAD_TOP], [WALL, ROAD_TOP]], make(`
       varying vec3 vRoad, vW; varying vec4 vMir;
-      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn; uniform sampler2D uMirror;
+      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn, uKerb; uniform sampler2D uMirror;
       float line(float x, float at, float half_){ float w = fwidth(x); return smoothstep(half_ + w, max(half_ - w, 0.), abs(x - at)) * min(1., half_ / w * 1.6); }
       void main(){
         vec2 at = vRoad.xy; float x = abs(at.x);
@@ -135,6 +135,9 @@ export class Road {
         // rumble strip on the shoulder
         float ribs = smoothstep(.055, .045, abs(x - 1.11)) * near;
         c *= 1. - ribs * .45 * step(.5, fract(at.y * 4.));
+        // a circuit has red and white kerbs there instead
+        float kerb = uKerb * smoothstep(1.055, 1.07, x) * smoothstep(1.23, 1.215, x);
+        c = mix(c, mix(vec3(.62, .05, .04), vec3(.72, .72, .68), step(.5, fract(at.y / 5.))) * (.8 + .3 * fine.g), kerb);
         // grit, snow and sand gather along the walls
         float drift = smoothstep(1.12, 1.56, x + (broad.b - .5) * .5);
         c = mix(c, vec3(.55, .62, .68), uSnow * max(drift, smoothstep(.62, .3, track + .35 * broad.g) * .06));

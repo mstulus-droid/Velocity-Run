@@ -68,7 +68,7 @@ export function newRivals(race) {
   const grid = crewOf(race).map((who, i) => ({
     name: who.name, color: who.color, car: boss && !i ? taken[0] : pickCar(), pace: rivalPace(level, i) - (race.mode === 'duel' ? DUEL + 0.03 * Math.min((level - 7) / 8, 1) : 0) - mercy(level),
     dist: (rivals - i) * 1500, dz: 0, x: i % 2 ? -0.42 : 0.42, vx: 0, v: 0, aim: 0, thinkT: 0, yaw: 0,
-    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i, boss: null, out: false,
+    boostT: 0, boostIn: rnd(5, 14), bottles: Math.min(level - 1, 5), spin: null, beside: false, braking: false, time: 0, voice: i, boss: null, out: false, power: null, powerIn: 0, tries: 0, shieldT: 0,
   }));
   if (boss) {
     const r = grid[0];
@@ -120,6 +120,10 @@ function inFront(r, G, traffic) {
     const a = wrap(w.from * SEGLEN - G.pos) - r.dz, b = a + (w.to - w.from) * SEGLEN;
     if (a < 9000 && b > 0) list.push({ gap: Math.max(a, 300), x: w.lane, v: 2600, halfW: 0.3 });
   }
+  for (const o of G.rum?.oils ?? []) {                      // some see the oil in time, some do not
+    const gap = wrap(o.z - G.pos) - r.dz;
+    if (o.wary[r.voice] && gap > 0 && gap < 9000) list.push({ gap, x: o.x, v: 0, halfW: 0.14, oil: true });
+  }
   if (r.dz < 900 && r.dz > -5000) list.push({ gap: -r.dz, x: G.playerX, v: G.speed, halfW: 0.27, me: true });
   return list;
 }
@@ -153,7 +157,7 @@ export function updateRivals(G, traffic, dt) {
       const near = r.boss && ((r.boss.shove && Math.abs(r.dz) < 1500) || (r.boss.block && r.dz > 900 && r.dz < 4500));
       if (near && ahead.every((c) => c.me || c.gap > 3500 || Math.abs(c.x - G.playerX) > c.halfW + 0.36)) r.aim = clamp(G.playerX, -0.95, 0.95);
       for (const c of ahead) {
-        if (c.gap <= -100 || c.gap > 1300 + Math.max(r.v - c.v, 0) * 0.2 || Math.abs(c.x - r.x) > c.halfW + 0.27) continue;
+        if (c.oil || c.gap <= -100 || c.gap > 1300 + Math.max(r.v - c.v, 0) * 0.2 || Math.abs(c.x - r.x) > c.halfW + 0.27) continue;
         if (c.car && c.gap < 280) {                        // too late to brake
           if (r.v - c.v > 2200) {
             wreckCar(c.car, rnd(-4, 4), rnd(-0.5, 0.5));

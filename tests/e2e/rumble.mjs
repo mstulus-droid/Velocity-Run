@@ -1,0 +1,146 @@
+// The rumble: the circuit, every power and the way out of it, and that it leaves the levels alone.
+// Usage: node tests/e2e/rumble.mjs [races per kind of driver] [level] [car 0-15] [parts 0-5]   (server on BASE_URL)
+
+import { chromium } from 'playwright';
+import { BOTS } from './bot.mjs';
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=' + (process.env.ANGLE ?? 'd3d11'), '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+let bad = 0;
+const is = (what, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', what, more); };
+page.on('pageerror', (e) => is('page error ' + e, false));
+await page.goto(process.env.BASE_URL ?? 'http://localhost:8950', { waitUntil: 'networkidle' });
+await page.waitForFunction(() => window.__vr);
+
+const results = await page.evaluate(() => {
+  const { G, ST, newGame, rumbleRace, update, track, save, input, toMenu } = window.__vr, out = [], DT = 1 / 60;
+  const is = (what, ok, more) => out.push([what, !!ok, String(more ?? '')]);
+  const begin = () => { toMenu(); newGame(rumbleRace(3)); G.countT = 0.001; update(DT); input.gas = true; G.rum.boxes = []; };
+  const run = (s, each) => { for (let i = 0; i < s * 60; i++) { each?.(); update(DT); } };
+  const press = () => { input.power = true; update(DT); input.power = false; update(DT); };
+  const far = (from = 0) => G.rivals.slice(from).forEach((r, i) => { r.dist = G.distM * 110 - 60000 - i * 3000; });
+  const others = () => far(1);
+  /** The first rival `gap` ahead of us at our speed, everybody else far back. */
+  const pair = (gap) => { begin(); run(4, () => far()); G.speed = 7000; G.playerX = 0; G.graceT = 0; Object.assign(G.rivals[0], { dist: G.distM * 110 + gap, v: 7000, x: 0.6, vx: 0, spin: null }); };
+  const spins = (s, each) => { let spun = false; run(s, () => { others(); each?.(); spun ||= !!G.rivals[0].spin; }); return spun; };
+  /** That rival attacks; `each` sees the strike. Were we wrecked? */
+  const attack = (kind, each) => {
+    pair(-4000); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: kind, powerIn: 0, tries: 0 });
+    let crashed = false;
+    run(1.8, () => { others(); each?.(G.rum.strikes[0]); crashed ||= G.state === ST.CRASH; });
+    input.left = input.right = input.brake = false;
+    return crashed;
+  };
+  localStorage.clear(); save.streak = 2; save.stuck = [0, 0]; G.bestLevel = G.level = 3;
+
+  begin();
+  const S = track.segments, turn = S.reduce((n, s) => n + s.curve, 0) * 0.003;
+  is('once round is one full turn', Math.abs(turn - 2 * Math.PI) < 0.06, turn.toFixed(3));
+  is('and ends at the height it began', Math.abs(S.at(-1).y) < 5 && S.length % 24 === 0, `${S.at(-1).y.toFixed(2)}, ${S.length} segments`);
+  is('the race is whole laps', Math.abs((G.raceLen - 80) * 110 - 3 * track.length) < 1);
+  let cars = 0;
+  run(20, () => { cars += G.cars.length; });
+  is('nobody but the six racers', cars === 0 && G.rivals.length === 5);
+  is('a short cut, clear of the tunnel', track.cuts.length === 1 && S.every((s) => !(s.cut && s.tunnel)));
+
+  begin(); G.rum.boxes = [{ z: G.pos + 3000, x: G.playerX, gone: 0 }];
+  run(3, () => { far(); if (!G.rum.mine) G.rum.boxes[0].x = G.playerX; });
+  const kept = G.rum.mine;
+  is('a box gives a power', ['bolt', 'oil', 'hammer', 'shield'].includes(kept), kept);
+  G.rum.boxes = [{ z: G.pos + 2000, x: G.playerX, gone: 0 }]; run(1, () => { far(); G.rum.boxes[0].x = G.playerX; });
+  is('and only one at a time', G.rum.mine === kept && G.rum.boxes[0].gone === 0);
+
+  pair(8000); G.rum.mine = 'bolt'; press();
+  is('our bolt spins the car ahead', spins(1.6) && !G.rum.mine && G.rum.hits === 1);
+  pair(8000); G.rum.mine = 'bolt'; G.rivals[0].shieldT = 9; press();
+  is('but not through a shield', !spins(1.6) && G.rivals[0].shieldT <= 0);
+  pair(7000); G.rum.mine = 'hammer'; press(); is('our hammer lands on the car ahead', spins(1.6));
+  begin(); run(3, () => far()); G.rum.mine = 'hammer'; press(); is('nobody in range: it is kept', G.rum.mine === 'hammer');
+  pair(-6000); G.rum.mine = 'oil'; press(); G.rum.oils[0].wary.fill(false); G.rivals[0].v = 8000;
+  is('our oil catches the one behind', spins(2, () => { if (G.rum.oils[0]) Object.assign(G.rivals[0], { x: G.rum.oils[0].x, vx: 0 }); }));
+
+  is('a bolt hits who drives straight on', attack('bolt'));
+  is('swerving once it stops following gets away', !attack('bolt', (s) => { input.right = !!s && s.t > 0.75; }));
+  is('a hammer hits who drives straight on', attack('hammer'));
+  is('braking gets away', !attack('hammer', (s) => { input.brake = !!s && s.t > 0.45; }));
+  is('a shield takes it', !attack('bolt', (s) => { if (s && !s.done) { G.shield = true; G.rum.shieldT = 5; } }) && !G.shield);
+  begin(); run(3, () => far()); G.rum.mine = 'shield'; press(); is('the shield comes on', G.shield); run(10.5, () => far()); is('and wears off', !G.shield);
+  const slip = (brake) => {
+    begin(); run(4, () => far()); G.rum.oils.push({ z: G.pos + 1500, x: G.playerX, by: G.rivals[0], t: 9, wary: [] });
+    let n = 0;
+    run(3, () => { far(); if (G.rum.oils[0]) G.playerX = G.rum.oils[0].x; if (G.rum.slideT > 0) { n++; input.brake = brake; } else input.brake = false; });
+    return n;
+  };
+  const loose = slip(false), held = slip(true);
+  is('oil under us: a slide, and the brake shortens it', loose > 60 && held > 0 && held < loose / 2, `${loose} / ${held} frames`);
+
+  begin();
+  const attacks = [], met = new Set();
+  run(60, () => {
+    G.rivals.forEach((r, i) => { r.power = 'bolt'; r.powerIn = Math.min(r.powerIn, 0.1); r.dist = G.distM * 110 - 3000 - 2500 * i; r.spin = null; });
+    for (const s of G.rum.strikes) if (!s.target && !met.has(s)) { met.add(s); attacks.push(G.raceT); }
+  });
+  is('the player is left alone between attacks', attacks.length > 2 && attacks[0] >= 13.9 && attacks.every((a, i) => !i || a - attacks[i - 1] >= 7.9), attacks.map((a) => a.toFixed(0)).join());
+
+  /* a whole race */
+  const ladder = () => JSON.stringify([G.bestLevel, save.streak, save.stuck, save.stars, save.vs]), before = ladder(), money = save.wallet, laps = new Set();
+  begin();
+  for (let i = 0; i < 60 * 300 && G.state !== ST.OVER; i++) { laps.add(document.getElementById('hLeft').textContent); update(DT); }
+  is('three laps to the finish', G.state === ST.OVER && laps.size === 3, [...laps].join());
+  is('it pays, and the levels stay as they were', save.wallet > money && ladder() === before);
+  is('no next level on the card', document.getElementById('btnNext').style.display === 'none' && save.best.R1 > 0, save.best.R1);
+  document.getElementById('btnRetry').click(); is('again = another rumble', G.race.mode === 'rumble' && G.state === ST.COUNT);
+  G.countT = 0.001; update(DT); toMenu(); is('driving off costs no streak', save.streak === 2 && G.race.mode !== 'rumble' && !G.rum);
+  input.gas = false;
+  return out;
+});
+for (const [what, ok, more] of results) is(what, ok, more);
+
+/* how it goes for the three kinds of driver */
+function drive({ bot, level, car, parts }) {
+  const { G, ST, newGame, rumbleRace, update, input, track, save, cars, toMenu } = window.__vr, DT = 1 / 60, n = { attacked: 0, wrecked: 0, slid: 0 };
+  toMenu(); G.bestLevel = G.level = level; G.car = car; save.cars = [cars[car].id]; localStorage.setItem('vr_car', cars[car].id);
+  for (const id of ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'damper']) save.parts[id] = parts;
+  newGame(rumbleRace(level)); G.countT = 0.001; update(DT);
+  let think = 0, aim = 0, hold = 0, seen = null, sliding = false, state = G.state;
+  const dzOf = (z) => { const L = track.length, d = (((z - G.pos) % L) + L) % L; return d; };
+  while (G.state !== ST.OVER && G.raceT < 300) {
+    const s = G.rum.strikes.find((o) => !o.target && !o.done);
+    if (s && s !== seen) { seen = s; n.attacked++; }
+    if ((think -= DT) <= 0) {
+      think = bot.react * (0.7 + Math.random() * 0.6);
+      let best = Infinity;
+      for (let x = -0.9; x <= 0.91; x += 0.1) {
+        let cost = Math.abs(x - G.playerX) * 0.5 + Math.abs(x) * 0.1;
+        for (const r of G.rivals) if (r.dz > 0 && r.dz < 5000 && Math.abs(r.x - x) < 0.55) cost += 4;
+        for (const o of G.rum.oils) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.45) cost += 5;
+        if (!G.rum.mine) for (const b of G.rum.boxes) if (dzOf(b.z) < 9000 && b.gone <= 0 && Math.abs(b.x - x) < 0.15) cost -= 1.5;
+        if (s?.kind === 'bolt' && s.t > 0.7 && Math.abs(s.x - x) < 0.5) cost += 9;
+        if (cost < best) { best = cost; aim = x; }
+      }
+      aim += (Math.random() - 0.5) * 2 * bot.slop;
+      input.brake = (s?.kind === 'hammer' && s.t > 0.2) || G.rum.slideT > 0;
+      input.power = !input.power && !!G.rum.mine && (hold += bot.react) > 1;
+      if (input.power) hold = 0;
+    }
+    const bend = track.segments[Math.floor(G.pos / 200) % track.segments.length].curve * G.diff.pull, err = aim - G.playerX - (G.vx - bend) * 0.14;
+    input.left = err < -0.03; input.right = err > 0.03; input.gas = true;
+    update(DT);
+    if (G.state === ST.CRASH && state === ST.PLAY) n.wrecked++;
+    state = G.state;
+    if (G.rum.slideT > 0 && !sliding) n.slid++;
+    sliding = G.rum.slideT > 0;
+  }
+  input.left = input.right = input.gas = input.brake = input.power = false;
+  return { ...n, place: G.place, time: G.finishT, hits: G.rum.hits, over: G.stat.over };
+}
+const [races, level, car, parts] = [6, 3, 1, 1].map((d, i) => +(process.argv[2 + i] ?? d));
+for (const [name, bot] of races ? Object.entries(BOTS) : []) {
+  const rows = [];
+  for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts }));
+  const mean = (k) => (rows.reduce((a, r) => a + r[k], 0) / races).toFixed(1);
+  console.log(name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
+}
+console.log(bad ? bad + ' failure(s)' : 'rumble OK');
+await browser.close();
+process.exit(bad ? 1 : 0);

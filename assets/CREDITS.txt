@@ -256,6 +256,17 @@ pass1
      https://freesound.org/s/415483/
 
 
+RUMBLE (assets/audio/rumble.mp3)
+Cut, levelled and faded for the game.
+thunder0, thunder1, thunder2 (the bolt)
+     "rbh thunder storm", by RHumphries. CC BY 3.0
+     https://commons.wikimedia.org/wiki/File:Rhumphries_-_rbh-thunder-storm.ogg
+anvil0, anvil1, anvil2 (the hammer)
+     "WWS Blacksmith's anvil", by Work With Sounds / La Fonderie. CC BY 4.0
+     https://commons.wikimedia.org/wiki/File:WWS_Blacksmith8217sanvil.ogg
+oil  "Liquid Pouring: Glug Glug Sound", by Utility Sounds. CC BY 3.0
+     https://www.youtube.com/watch?v=u_a82qiZI0A
+
 LOOPS (assets/audio/loops.mp3)
 
 squeal

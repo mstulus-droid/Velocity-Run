@@ -8,6 +8,7 @@ import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
+import { POWERS, LAPS } from './rumble.js';
 import { icon } from './icons.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
@@ -199,13 +200,32 @@ export function setFever(on) {
 /** Before the start: which race this is, and its rules or what is new on the road. */
 export function levelBanner(race, stake) {
   const b = $('lvlBanner');
-  b.querySelector('b').textContent = race.mode === 'daily' ? t('dayTitle') : t('level') + ' ' + race.level;
-  b.querySelector('i').textContent = race.boss ? bossLine(race.boss) : cityName(race.zone) + (race.mode === 'daily' ? '' : ' · ' + t('md_' + race.mode));
+  b.querySelector('b').textContent = race.mode === 'daily' ? t('dayTitle') : race.mode === 'rumble' ? 'RUMBLE' : t('level') + ' ' + race.level;
+  b.querySelector('i').textContent = race.boss ? bossLine(race.boss) : cityName(race.zone) + (race.mode === 'daily' ? '' : ' · ' + (race.mode === 'rumble' ? t('laps').replace('{n}', LAPS) : t('md_' + race.mode)));
   const note = LEVEL_NOTE[race.level];
   b.querySelector('span').textContent = race.mode === 'race' || race.boss ? (note ? t(note) : '') : race.mode === 'daily' ? '' : ruleOf(race, stake);
   replay(b);
 }
 export const coin = () => replay($('hCoins'));
+
+/** What came out of the box, on its button; `on` shows or hides the button itself. */
+export function setPower(kind, on) {
+  const b = $('btnPower');
+  if (on !== undefined) b.hidden = !on;
+  b.classList.toggle('full', !!kind);
+  b.setAttribute('aria-label', kind ? t('pw_' + kind) : t('pw_none'));
+  b.firstElementChild.replaceChildren(...(kind ? [icon(kind)] : []));
+  if (kind) replay(b);
+}
+
+/** The panel before a rumble: the circuit, and what each power does and how to get away from it. */
+export function showRumble(G) {
+  const race = G.race, best = save.best[race.id];
+  $('rumInfo').replaceChildren(...[cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), CARS[G.car].name].map((x) => el('span', '', x)));
+  $('rumList').replaceChildren(...POWERS.map((kind) => { const li = el('li'), words = el('div'); words.append(el('b', '', t('pw_' + kind)), el('span', '', t('px_' + kind))); li.append(icon(kind), words); return li; }));
+  $('rumBest').textContent = [t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join(' · ');
+  show('menu', false); show('rumOv', true);
+}
 
 export function setShield(on) { $('shieldIco').classList.toggle('on', on); }
 
@@ -217,7 +237,7 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coins: money, kmh, nitro, tank, needGas, boosting, left, gear, comboP, draft, dots, me, danger }) {
+export function updateHud({ big, small, good, near, ghost, lap, urgent, ko, time, coins: money, kmh, nitro, tank, needGas, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
   put('place', big, (v) => { $('hPlace').firstChild.textContent = v; if (typeof v === 'string') replay($('hPlace')); });
   put('podium', good, (v) => $('hPlace').classList.toggle('podium', v));
@@ -226,7 +246,7 @@ export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coi
   text('hCoins', coins(money));
   text('hTime', fmtTime(time));
   text('hNear', near ? (near.dz > 0 ? '▲ ' : '▼ ') + near.name + ' ' + Math.round(Math.abs(near.dz) / UNITS_PER_M) + ' m' : ghost === null ? '' : t('ghost') + ' ' + (ghost > 0 ? '+' : '−') + comma(Math.abs(ghost).toFixed(1)));
-  text('hLeft', ko ? t('koIn').replace('{n}', ko) : t('toFinish').replace('{m}', fmtDist(left)));
+  text('hLeft', ko ? t('koIn').replace('{n}', ko) : lap ? t('lap').replace('{n}', lap) : t('toFinish').replace('{m}', fmtDist(left)));
   put('kmh', Math.round(kmh), (v) => { $('speedVal').firstChild.textContent = v; });
   text('hGear', gear);
   put('nitro', tank + ':' + nitro.toFixed(2), () => [...$('bottles').children].forEach((b, i) => { b.hidden = i >= tank; b.style.setProperty('--f', clamp(nitro - i, 0, 1)); }));
@@ -251,19 +271,20 @@ export function flash(strength = 0.35) {
 
 /* ---------- the result ---------- */
 export function showResult(s) {
-  const failed = { clock: 'clockFail', duel: 'duelFail' }[s.mode] ?? 'notYet', podium = s.mode !== 'clock' && s.mode !== 'duel';
+  const failed = { clock: 'clockFail', duel: 'duelFail' }[s.mode] ?? 'notYet', rumble = s.mode === 'rumble', podium = s.mode !== 'clock' && s.mode !== 'duel' && !rumble;
+  $('overOv').classList.toggle('rumble', rumble);
   $('resPlace').textContent = s.title;
   $('resPlace').classList.toggle('podium', s.passed);
   $('resNote').textContent = [
     s.won && t(s.won.had ? 'bossPaid' : 'carWon').replace('{name}', s.boss.name).replace('{car}', s.won.car.name),
     s.boss && !s.beat && !save.bosses.includes(s.boss.id) && t('bossAhead').replace('{name}', s.boss.name),
-    s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed ? t(failed) : podium && !s.won ? t('stillOpen') : '',
+    s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed && !rumble ? t(failed) : podium && !s.won ? t('stillOpen') : '',
   ].filter(Boolean).join(' ');
   $('resNote').classList.toggle('good', s.passed);
   say($('resTalk'), s.talk);
   $('resStars').textContent = starText(s.stars);
   $('resStars').setAttribute('aria-label', s.stars + '/3');
-  $('starHow').textContent = s.stars < 3 ? t('starHow') : '';
+  $('starHow').textContent = s.stars < 3 && !rumble ? t('starHow') : '';
   // what the money is for: the next part or car, and how far off it is
   const goal = nextGoal(s.car);
   $('goal').hidden = !goal;
@@ -291,9 +312,9 @@ export function showResult(s) {
   $('resWallet').textContent = coins(s.wallet);
   $('finalNM').textContent = s.nearMisses; $('finalCombo').textContent = '×' + s.maxCombo; $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
   // moving on is the main button once the next level is open
-  $('btnNext').style.display = s.passed ? '' : 'none';
+  $('btnNext').style.display = s.passed && !rumble ? '' : 'none';
   $('btnNext').textContent = t('nextRace').replace('{n}', s.level + 1) + ' ▶';
-  $('btnRetry').className = 'btn ' + (s.passed ? 'btn-ghost' : 'btn-primary');
+  $('btnRetry').className = 'btn ' + (s.passed && !rumble ? 'btn-ghost' : 'btn-primary');
   show('overOv', true);
 }
 

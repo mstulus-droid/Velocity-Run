@@ -14,6 +14,7 @@ import { openDay, beginRun, sendAgain, currentDaily } from './dayboard.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 import { dailyRace } from './races.js';
+import { rumbleRace } from './rumble.js';
 
 /* ---------- quality: pick once from the device, drop if the frame rate says so ---------- */
 function detectQuality() {
@@ -54,11 +55,12 @@ function goFull() {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pauseGame(); });      // the back gesture leaves it
 
-const start = () => { goFull(); Snd.ensure(); newGame(); };
-const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv');
+const again = () => newGame(G.state === ST.OVER && G.race.mode === 'rumble' ? rumbleRace(G.bestLevel) : undefined);
+const start = () => { goFull(); Snd.ensure(); again(); };
+const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv') || isOn('rumOv');
 initInput({
   canvas: fxCanvas,
-  onStart: () => { if ((G.state === ST.MENU || G.state === ST.OVER) && !busy()) newGame(); },
+  onStart: () => { if ((G.state === ST.MENU || G.state === ST.OVER) && !busy()) again(); },
   onTogglePause: () => { if (busy()) toMenu(); else G.state === ST.PAUSE ? resumeGame() : pauseGame(); },
   onToggleMute: toggleMute,
 });
@@ -85,7 +87,7 @@ function openShop() {
   UI.show('menu', false); UI.show('shopOv', true);
 }
 $('btnShop').onclick = $('btnOverShop').onclick = openShop;
-$('btnShopClose').onclick = $('btnDayClose').onclick = toMenu;
+$('btnShopClose').onclick = $('btnDayClose').onclick = $('btnRumClose').onclick = toMenu;
 
 // dragging beside the panels turns the car round
 let finger = null, from = null;
@@ -104,6 +106,10 @@ function daily() {
 $('btnDaily').onclick = () => { Snd.ensure(); daily(); };
 $('dayStart').onclick = () => { if (beginRun()) { goFull(); Snd.ensure(); newGame(currentDaily()); } };
 $('dayAgain').onclick = sendAgain;
+
+/* ---------- the rumble ---------- */
+$('btnRumble').onclick = () => { Snd.ensure(); G.race = rumbleRace(G.bestLevel); UI.showRumble(G); };
+$('rumStart').onclick = () => { goFull(); Snd.ensure(); newGame(rumbleRace(G.bestLevel)); };
 
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
@@ -158,7 +164,7 @@ function loop(now) {
   if (dt > 0.05) dt = 0.05;
   if (G.state !== ST.PAUSE) update(dt);
   if (G.state === ST.MENU) G.pos = (G.pos + dt * 2400) % track.length;      // attract mode: drift down the road behind the menu
-  world.showroom = isOn('dayOv') && G.state === ST.MENU;
+  world.showroom = (isOn('dayOv') || isOn('rumOv')) && G.state === ST.MENU;
   world.park(isOn('shopOv'));
   world.update(G.state === ST.PAUSE ? 0 : dt, G.t, world.inGarage ? UI.shopView() : null);
   R.setWarp(world.warp);
@@ -186,4 +192,4 @@ world.update(0, 0); R.prepare();         // also what is out of sight, or the fi
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { goFull, G, ST, newGame, setLevel, setCar, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { goFull, G, ST, newGame, setLevel, setCar, dailyRace, rumbleRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };

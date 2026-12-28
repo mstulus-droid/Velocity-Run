@@ -6,7 +6,7 @@
 import { SEGLEN, ROADW, LANE_X, UNITS_PER_M, CAR_COLORS, KINDS, rnd, clamp } from './config.js';
 import { track, buildTrack, findSegment, sideLimits, closedLane } from './track.js';
 import { Snd } from './audio.js';
-import { input, steerAxis, gasHeld, boostHeld, brakeHeld } from './input.js';
+import { input, steerAxis, gasHeld, boostHeld, brakeHeld, powerHeld } from './input.js';
 import { drive, newDrive, slippery } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, talkAfter, BUMP } from './rivals.js';
 import { settle, spanOf, wreckCar, driftOff } from './solid.js';
@@ -17,6 +17,7 @@ import * as FX from './fx.js';
 import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
+import { newRumble, updateRumble, usePower, slide, lapNow, LAPS } from './rumble.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
 
@@ -42,6 +43,7 @@ export const G = {
   cars: [], coins: [], pickups: [],
   stat: {}, stats: null,
   level: 1, diff: difficulty(1, 0),
+  rum: null, wiggle: 0, powerKey: false,   // the rumble (rumble.js), the car's yaw on oil, and whether its button was down
   fever: 0, graceT: 0, oncomingT: 0, coinRun: 0, coinRunT: 0,
   bestLevel: +localStorage.getItem('vr_bestlevel') || 1,      // the highest level open
   car: 0,
@@ -68,6 +70,9 @@ function addNitro(bottles) {
   G.nitro = Math.min(G.tank, G.nitro + bottles);
   if (Math.floor(G.nitro) > before) Snd.bottle();
 }
+
+/** The road at progress p of this race; on a circuit it belongs to the racers alone. */
+const road = (race, p) => ({ ...difficulty(race.level, p), ...(race.mode === 'rumble' && { cars: 0, oncomingEvery: 0, rampEvery: 0 }) });
 
 export function maxSpeed() { return G.diff.speed * G.stats.top * (G.boosting ? 1.45 : 1); }
 
@@ -311,7 +316,7 @@ function spawnPickup() {
   const z = (G.pos + rnd(SEGLEN * 90, SEGLEN * 170)) % track.length;
   const lx = LANE_X[(Math.random() * 3) | 0];
   if (laneBusy(z, lx)) return;
-  const kind = Math.random() < 0.6 ? 'nitro' : 'shield';
+  const kind = G.rum || Math.random() < 0.6 ? 'nitro' : 'shield';
   if (kind === 'nitro' && !G.tank) return;       // nowhere to put it
   G.pickups.push({ z, x: lx, kind, taken: false });
 }
@@ -354,13 +359,13 @@ function announce() {
 /* ---------- flow ---------- */
 export function toMenu() {
   // walking out of a race is losing it: the podiums in a row are over, and money on the table stays there
-  if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && G.race.mode !== 'daily') { save.streak = 0; store(); }
+  if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && !['daily', 'rumble'].includes(G.race.mode)) { save.streak = 0; store(); }
   G.state = ST.MENU;
   undress();                                           // only looked at in the garage
   if (!owns(CARS[G.car]) || G.race.mode === 'daily') setCar(myCar());
   G.race = raceOf(G.level); G.storm = false; G.ghost = null;
-  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null;
-  for (const id of ['overOv', 'pauseOv', 'shopOv', 'dayOv']) UI.show(id, false);
+  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null; G.rum = null; G.wiggle = 0;
+  for (const id of ['overOv', 'pauseOv', 'shopOv', 'dayOv', 'rumOv']) UI.show(id, false);
   UI.show('menu', true);
   UI.hudOn(false);
   UI.showMenu(G);
@@ -393,7 +398,7 @@ export function setLevel(level) {
 const newStat = () => ({ near: 0, tight: 0, coins: 0, drift: 0, jumps: 0, sling: 0, over: 0, down: 0, fever: 0, clean: 0, first: 0, cleanM: 0, wrecks: 0 });
 
 export function newGame(race = raceOf(G.level)) {
-  const daily = race.mode === 'daily', clock = race.mode === 'clock';
+  const daily = race.mode === 'daily', clock = race.mode === 'clock', rumble = race.mode === 'rumble';
   if (daily) showDaily(race); else if (!owns(CARS[G.car])) setCar(myCar());
   G.race = race; G.storm = false;
   buildTrack(race);
@@ -403,10 +408,11 @@ export function newGame(race = raceOf(G.level)) {
   G.distM = 0; G.raceLen = race.len; G.raceT = 0;
   G.rivals = newRivals(race); G.place = race.rivals + 1; G.failed = false; G.rank = 1;
   G.stats = statsOf(CARS[G.car], daily ? lent : undefined); G.stat = newStat();
-  G.diff = difficulty(race.level, 0); G.wet = slippery(G);
+  G.rum = rumble ? newRumble(G) : null; G.wiggle = 0; G.powerKey = true; if (rumble) driftTipAt = Infinity; UI.setPower(null, rumble);
+  G.diff = road(race, 0); G.wet = slippery(G);
   G.koT = KO_FIRST; G.cp = 1; G.clock = clock ? legTime(G.diff.speed) + 4 : 0; G.stake = race.mode === 'duel' ? stakeOf(race.level, save.wallet) : 0;
   if (G.stake) { save.wallet -= G.stake; store(); }
-  G.trace = newTrace(); G.trace.was[2] = G.playerX; G.ghost = race.mode === 'knockout' ? null : loadGhost(race.id);
+  G.trace = newTrace(); G.trace.was[2] = G.playerX; G.ghost = race.mode === 'knockout' || rumble ? null : loadGhost(race.id);
   G.calmT = 0; G.draft = 0; G.rampT = 9;
   G.coinCount = 0; G.nearMisses = 0; G.nmScore = 0;
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
@@ -418,7 +424,7 @@ export function newGame(race = raceOf(G.level)) {
   lastPlaced = null;
   for (let i = 0; i < G.diff.cars; i++) G.cars.push(placeCar({}, SEGLEN * 110, SEGLEN * 400));
   for (let i = 0; i < 4; i++) spawnCoinRow();
-  for (const id of ['menu', 'overOv', 'pauseOv', 'shopOv', 'dayOv']) UI.show(id, false);
+  for (const id of ['menu', 'overOv', 'pauseOv', 'shopOv', 'dayOv', 'rumOv']) UI.show(id, false);
   UI.hudOn(true);
   UI.setCombo(0); UI.setShield(false); UI.setFever(false);
   UI.levelBanner(race, G.stake);
@@ -433,11 +439,18 @@ export function newGame(race = raceOf(G.level)) {
 const raceProgress = () => clamp(G.race.mode === 'knockout' ? G.raceT / (KO_FIRST + KO_EVERY * (G.rivals.length - 1)) : G.distM / G.raceLen, 0, 1);
 const running = () => G.rivals.filter((r) => !r.out);
 
-/** The part of the rules only some races have. True when that ended the race. */
+/** The part of the rules only some races have. True when the race, or this drive, ended there. */
 function rules(dt) {
   const R = G.race;
   trace(G.trace, G.raceT, G.distM, G.playerX);
   if (R.stormAt && !G.storm && raceProgress() >= R.stormAt) { G.storm = true; FX.pop(t('storm'), 0.34, '#8fd0ff', 2); }
+  if (R.mode === 'rumble') {
+    const was = G.state, press = powerHeld();
+    if (press && !G.powerKey && was === ST.PLAY) usePower(G);
+    G.powerKey = press;
+    updateRumble(G, dt, struck);
+    return G.state !== was;
+  }
   if (R.mode === 'knockout') {
     const before = Math.ceil(G.koT);
     G.koT -= dt;
@@ -469,10 +482,11 @@ function finish() {
   // the clock race pays by the seconds left; whoever loses a duel gets no more than the last on a grid
   G.rank = mode === 'clock' ? (G.failed ? 6 : 1 + MEDAL.filter((s) => G.clock < s).length) : mode === 'duel' && G.place > 1 ? 4 : G.place;
   G.beat = !!boss && !G.rivals.find((r) => r.boss).time;
-  if (!G.failed && mode !== 'knockout' && !(G.ghost?.time <= G.finishT)) saveGhost(G.race.id, CARS[G.car].id, G.finishT, G.trace);
+  if (!G.failed && mode !== 'knockout' && mode !== 'rumble' && !(G.ghost?.time <= G.finishT)) saveGhost(G.race.id, CARS[G.car].id, G.finishT, G.trace);
   G.title = G.failed ? t('timeUp') : mode === 'clock' ? t(['gold', 'silver', 'bronze'][G.rank - 1]) : mode === 'daily' ? t('dayDone')
     : G.place === 1 ? t('won') : mode === 'duel' ? t('duelLost') : t(mode === 'knockout' ? 'knockedOut' : 'placed').replace('{n}', G.place);
-  G.air = null; G.boosting = false; G.shotT = 0; G.fever = 0; G.drift = 0;
+  G.air = null; G.boosting = false; G.shotT = 0; G.fever = 0; G.drift = 0; G.wiggle = 0;
+  if (G.rum) Object.assign(G.rum, { strikes: [], flash: 0 });
   G.cars = G.cars.filter((c) => wrapDz(c.z) < 0);
   G.coins = []; G.pickups = [];
   UI.setFever(false); UI.setCombo(0); UI.hudOn(false);
@@ -490,12 +504,12 @@ function result() {
   Snd.stopEngine();
   G.stat.near = G.nearMisses; G.stat.coins = G.coinCount; G.stat.first = G.place === 1 ? 1 : 0;
   G.stat.clean = Math.max(G.stat.clean, G.distM - G.stat.cleanM);
-  const { mode, boss, id, day } = G.race, daily = mode === 'daily', fresh = daily && save.daily.day !== day;
-  const purse = daily ? (fresh ? dailyPay(G.bestLevel) : 0) : prize(G.level, G.rank), style = Math.floor(G.nmScore / 100), coins = G.coinCount * COIN;
+  const { mode, boss, id, day } = G.race, daily = mode === 'daily', ladder = !daily && mode !== 'rumble', fresh = daily && save.daily.day !== day;
+  const purse = daily ? (fresh ? dailyPay(G.bestLevel) : 0) : prize(G.race.level, G.rank), style = Math.floor(G.nmScore / 100), coins = G.coinCount * COIN;
   const stake = G.place === 1 ? G.stake : -G.stake;
   const passed = mode === 'clock' ? !G.failed : mode === 'duel' ? G.place === 1 : G.place <= PODIUM;
   let streak = 0, stars = 0, starPay = 0;
-  if (!daily) {
+  if (ladder) {
     save.streak = passed ? save.streak + 1 : 0;
     noteTry(G.level, passed);
     streak = save.streak > 1 ? Math.round(purse * streakShare()) : 0;
@@ -510,7 +524,7 @@ function result() {
   const won = G.beat ? winBoss(boss) : null;
   if (daily) { store(); openDay(G, { time: G.finishT, isBest, purse, style, coins, trace: G.trace }); return; }
   const jobs = settleJobs(G.stat);                     // also stores the save
-  const opened = passed && G.level === G.bestLevel;
+  const opened = ladder && passed && G.level === G.bestLevel;
   if (opened) { G.bestLevel++; localStorage.setItem('vr_bestlevel', G.bestLevel); }
   // whoever is still on the road is timed by the pace they were going at; a knockout lists when each one dropped out
   const ko = mode === 'knockout';
@@ -518,10 +532,10 @@ function result() {
   table.push({ me: true, car: CARS[G.car], time: G.finishT, out: G.place > 1 && G.raceT, dist: G.distM * UNITS_PER_M });
   table.sort(ko ? (a, b) => (b.out || Infinity) - (a.out || Infinity) || b.dist - a.dist : (a, b) => a.time - b.time);
   const at = table.findIndex((row) => row.me), other = table[at ? at - 1 : 1];
-  table.forEach((row, i) => { if (!row.me) meet(row.name, i > at); });
+  if (ladder) table.forEach((row, i) => { if (!row.me) meet(row.name, i > at); });
   store();
   UI.showResult({
-    talk: talkAfter({ race: G.race, beat: G.beat, won, failed: G.failed, first: !at, next: other?.name, gap: other ? Math.abs(other.time - table[at].time) : 0, stake: G.stake }),
+    talk: ladder && talkAfter({ race: G.race, beat: G.beat, won, failed: G.failed, first: !at, next: other?.name, gap: other ? Math.abs(other.time - table[at].time) : 0, stake: G.stake }),
     car: CARS[G.car], level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay,
     total: purse + stake + extra + (won?.pay ?? 0) + style + coins + jobs.reduce((n, j) => n + j.pay, 0), wallet: save.wallet, topKmh: G.topKmh, nearMisses: G.nearMisses, maxCombo: G.maxCombo,
   });
@@ -570,18 +584,23 @@ function crash(c) {
   // both cars keep the momentum they had: ours loses most of its speed to the
   // other one and spins away from the point of impact
   const side = Math.sign(G.playerX - c.x) || (Math.random() < 0.5 ? -1 : 1);
-  G.wreck = { yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
   wreckCar(c, side * rnd(3, 5), -side * rnd(0.3, 0.6));
-  G.stat.cleanM = G.distM; G.stat.wrecks++;
   c.speed = c.oncoming ? G.speed * 0.15 : G.speed * 0.72;
   const tough = 1 - G.stats.hurt * 0.62;               // a stiffer frame keeps more speed and recovers sooner
-  G.speed *= c.oncoming ? 0.2 : tough;
-  G.boosting = false; G.shotT = 0; G.drift = 0;
-  G.state = ST.CRASH; G.crashT = G.crashFor = 0.75 + 0.55 * G.stats.hurt; G.draft = 0; G.shake = 22; G.combo = 0; G.comboT = 0;
-  UI.setCombo(0);
+  struck(side, c.oncoming ? 0.2 : tough);
   FX.ring('#ff5a3c');
   Snd.smash(1);
   UI.flash();
+}
+
+/** Our side of it: the car spins off to `side`, keeps this share of its speed, and `time` scales how long it takes to catch it. */
+function struck(side, keep, time = 1) {
+  G.wreck = { yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
+  G.stat.cleanM = G.distM; G.stat.wrecks++;
+  G.speed *= keep;
+  G.boosting = false; G.shotT = 0; G.drift = 0;
+  G.state = ST.CRASH; G.crashT = G.crashFor = (0.75 + 0.55 * G.stats.hurt) * time; G.draft = 0; G.shake = 22; G.combo = 0; G.comboT = 0;
+  UI.setCombo(0);
   for (let i = 0; i < 46; i++) {
     FX.spark(0.5 + rnd(-0.03, 0.03), 0.72 + rnd(-0.03, 0.03), {
       vx: rnd(-0.6, 0.6), vy: rnd(-1.1, 0.1), life: rnd(0.5, 1.2), r: rnd(2, 7),
@@ -667,7 +686,7 @@ export function update(dt) {
     G.fever -= dt;
     if (G.fever <= 0) { G.fever = 0; G.graceT = 1; G.combo = 0; G.comboT = 0; UI.setCombo(0); UI.setFever(false); }
   }
-  G.diff = difficulty(G.race.level, raceProgress());
+  G.diff = road(G.race, raceProgress());
   G.raceT += dt;
 
   const press = boostHeld();
@@ -684,7 +703,8 @@ export function update(dt) {
   const gas = gasHeld();
   if (gas || G.speed > G.diff.speed * 0.1) G.idleT = 0;
   else if ((G.idleT += dt) > 0.8) { G.idleT = -1; FX.pop(t(input.touch ? 'gasTipTouch' : 'gasTip'), 0.4, '#ffffff', 1.6); }      // it does not drive itself
-  const spdPct = drive(G, dt, { steer: steerAxis(dt), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
+  const spdPct = drive(G, dt, { steer: slide(G, dt, steerAxis(dt), brakeHeld()), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
+  if (G.wiggle) G.skid = Math.max(G.skid, 0.7);
   if (G.bumpT > 0) G.bumpT -= dt;
   if (G.air) {
     const a = G.air;
@@ -933,6 +953,7 @@ function hud() {
   UI.updateHud({
     ...(clock ? { big: Math.ceil(G.clock), small: ' ' + t('sec'), good: G.clock > MEDAL[1] } : { big: G.rivals.length ? 'P' + G.place : '', small: G.rivals.length ? '/' + (running().length + 1) : '', good: G.place <= Math.min(PODIUM, G.rivals.length) }),
     near, ghost: G.ghost && !near && G.distM > 30 ? G.raceT - ghostTime(G.ghost, G.distM) : null,
+    lap: G.rum ? lapNow(G) + '/' + LAPS : '',
     urgent: clock ? G.clock < 6 : ko && G.place > running().length, ko: ko ? Math.ceil(G.koT) : 0,
     time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: G.tank, needGas: G.state === ST.COUNT || G.idleT !== 0, boosting: G.boosting, left: G.raceLen - G.distM,
     gear: G.stats.electric ? 'D' : G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,

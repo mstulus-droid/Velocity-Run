@@ -19,6 +19,7 @@ import { Gates } from './gates.js';
 import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
+import { Rumble } from './rumble.js';
 import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
@@ -114,6 +115,7 @@ export class World {
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
     this.works = new Works(scene);
+    this.rumble = new Rumble(scene);
     this.around = new Surroundings(R.renderer, scene);
     this.trail = quality.particles ? new Trail(scene, 300) : null;
     this.sparks = new Trail(scene, 700, 620); this.shellT = 0;      // fireworks over the finish
@@ -201,6 +203,8 @@ export class World {
     this.items.update(racing ? G : EMPTY, t, this.glows);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);
+    this.rumble.update(t, this.glows, racing);
+    this.road.uniforms.uKerb.value = racing && G.rum ? 1 : 0;
     this.poseTraffic(dt, t, racing);
     const pp = this.posePlayer(dt, t, racing);
     this.poseRivals(dt, t, racing);
@@ -260,7 +264,7 @@ export class World {
     const air = racing && G.air ? G.air : null;
     this.player.position.set(pp.x, pp.y + (air ? air.y : 0), pp.z);
     // positive slip = tail out to the left while turning right
-    const yaw = racing ? -(G.steerS * 0.08 + G.vx * 0.045 + G.slip) : 0, [px, pz] = tiltOf(pp.slope, yaw);
+    const yaw = racing ? -(G.steerS * 0.08 + G.vx * 0.045 + G.slip + G.wiggle) : 0, [px, pz] = tiltOf(pp.slope, yaw);
     this.player.rotation.set(air ? clamp(-air.vy / 26000, -0.2, 0.2) : px, pp.heading + yaw, air ? 0 : pz, 'YXZ');
     if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
     this.wasCrashed = G.state === ST.CRASH;
@@ -456,6 +460,7 @@ export class World {
     const h = sample(path.playerRow).heading;
     this.atmos.update(dt, this.camera, h, this.zone, speed, rush, this.inside);
     this.sky.update(this.camera.position, dt, t, this.zone.weather === 'rain' && this.inside < 0.5);
+    if (G.rum?.flash) shared.uFlash.value = G.rum.flash;
     const d = shared.uSunDir.value;
     this.sun.target.position.set(pp.x, pp.y, pp.z);
     this.sun.shadow.camera.up.set(Math.sin(h), 0, Math.cos(h));      // the long side of the shadow map lies up the road, wherever the sun is

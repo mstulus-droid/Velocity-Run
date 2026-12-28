@@ -9,6 +9,8 @@ import { t as tr } from '../i18n.js';
 import { pal } from './atmos.js';
 import { ROAD_TOP } from './road.js';
 import { CHECKPOINT } from '../races.js';
+import { LINE, LAPS } from '../rumble.js';
+import { track } from '../track.js';
 
 const U = ROADW, HALF = 1.85, TOP = 3500, WIDE = 5200, TALL = 1300;
 const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -74,12 +76,18 @@ class Gantry {
   }
 }
 
-const START = 80;      // metres from the player's grid slot to the start line: just past the front row
+const START = LINE;
 
 export class Gates {
   constructor(scene) { this.start = new Gantry(scene); this.finish = new Gantry(scene); }
   update(G, racing) {
     if (!racing) { this.start.group.visible = this.finish.group.visible = false; return; }
+    if (G.race.mode === 'rumble') {        // one gantry for the start, every lap and the finish: it is the same line
+      const lap = track.length / UNITS_PER_M, k = Math.min(Math.max(0, Math.floor((G.distM - START - 20) / lap) + 1), LAPS);
+      this.start.pose(START + k * lap - G.distM, k === 0 ? tr('startLine') : k === LAPS ? tr('finishLine') : tr('lap').replace('{n}', k + 1 + '/' + LAPS), pal.edge);
+      this.finish.group.visible = false;
+      return;
+    }
     // once the start is behind, its gantry moves up to the next checkpoint
     const all = Math.ceil(G.raceLen / CHECKPOINT) - 1, at = Math.floor((G.distM - 20) / CHECKPOINT) + 1;
     if (G.race.mode === 'clock' && G.distM > START + 60) this.start.pose(at > all ? Infinity : at * CHECKPOINT - G.distM, tr('post').replace('{n}', at + '/' + all), pal.edge);

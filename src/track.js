@@ -58,12 +58,13 @@ function addRoad(enter, hold, leave, curve, dy) {
   for (let i = 0; i < leave; i++) addSegment(easeInOut(curve, 0, i / leave), easeInOut(startY, endY, (enter + hold + i) / total));
 }
 
-/** `len`: metres to the finish, so that nothing is built across the line. */
-export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, works = false, cuts = false } = {}) {
+/** `len`: metres to the finish, so that nothing is built across the line. `circuit`: a road laid out by hand (rumble.js) instead of one from the seed. */
+export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, works = false, cuts = false, circuit = null } = {}) {
   const random = seeded(seed), rnd = (a, b) => a + random() * (b - a);
   track.segments = [];
-  addRoad(40, 40, 40, 0, 0);                       // opening straight
-  const CHUNKS = 26;
+  if (circuit) for (const piece of circuit.road) addRoad(...piece);
+  else addRoad(40, 40, 40, 0, 0);                  // opening straight
+  const CHUNKS = circuit ? 0 : 26;
   for (let i = 0; i < CHUNKS; i++) {
     const r = random();
     if (r < 0.22) addRoad(35, 55, 35, 0, rnd(-40, 40));                                  // gentle hill
@@ -74,14 +75,15 @@ export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, work
       addRoad(30, 40, 30, rnd(-3, -1), rnd(-70, -30));
     } else addRoad(50, 30, 50, 0, rnd(60, 110));                                          // big climb
   }
-  addRoad(40, 40, 40, 0, -lastY() / SEGLEN);       // level back out for the loop
+  if (!circuit) addRoad(40, 40, 40, 0, -lastY() / SEGLEN);       // level back out for the loop
   while (track.segments.length % 24) addSegment(0, lastY());   // lamps repeat every 24 segments, see road.js
 
   track.length = track.segments.length * SEGLEN;
 
   // Tunnels: a few long stretches, away from the start.
   const n = track.segments.length;
-  for (let i = 520; i < n - 300; i += 700 + ((random() * 500) | 0)) {
+  if (circuit) for (let k = circuit.tunnel[0]; k < circuit.tunnel[1]; k++) track.segments[k].tunnel = true;
+  for (let i = 520; !circuit && i < n - 300; i += 700 + ((random() * 500) | 0)) {
     const len = 90 + ((random() * 70) | 0);
     for (let k = i; k < Math.min(i + len, n - 200); k++) track.segments[k].tunnel = true;
   }
@@ -95,6 +97,7 @@ export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, work
     s.props = props;
   });
   furnish(random, len, works, cuts);
+  if (circuit) for (const c of circuit.cuts) layCut(random, { ...c });
   // the line and the run-out are under the open sky; done last, so the road itself stays the one it always was
   if (len && Number.isFinite(len)) {
     const S = track.segments, line = Math.floor((len * UNITS_PER_M) / SEGLEN), at = (i) => S[(i + n) % n];
@@ -104,6 +107,15 @@ export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, work
     for (let i = a; i <= b; i++) at(i).tunnel = false;
   }
   return track;
+}
+
+const put = (seg, x, halfW, what) => track.things.push({ z: seg * SEGLEN, x, halfW, kind: what, fly: null, told: false });
+function layCut(random, c) {
+  const { from, to, side } = c;
+  track.cuts.push(c);
+  for (let i = from; i <= to; i++) track.segments[i].cut = c;
+  // something left standing in the way, now on this side, now on that
+  for (let i = from + MOUTH + 24, k = random() < 0.5; i < to - MOUTH - 12; i += 38 + Math.floor(random() * 14), k = !k) put(i, side * (k ? 1.87 : 2.61), 0.12, 'crate');
 }
 
 /** Short cuts and road works, one or the other every kilometre or so. */
@@ -119,14 +131,8 @@ function furnish(random, len, works, cuts) {
       const from = slot + Math.floor(random() * 150), side = random() < 0.5 ? -1 : 1;
       const to = from + (kind === 'cut' ? 230 + Math.floor(random() * 50) : 70 + Math.floor(random() * 40));
       if (!clear(from, to, kind === 'cut' ? 4.2 : 3)) continue;
-      const put = (seg, x, halfW, what) => track.things.push({ z: seg * SEGLEN, x, halfW, kind: what, fly: null, told: false });
-      if (kind === 'cut') {
-        const c = { from, to, side };
-        track.cuts.push(c);
-        for (let i = from; i <= to; i++) S[i].cut = c;
-        // something left standing in the way, now on this side, now on that
-        for (let i = from + MOUTH + 24, k = random() < 0.5; i < to - MOUTH - 12; i += 38 + Math.floor(random() * 14), k = !k) put(i, side * (k ? 1.87 : 2.61), 0.12, 'crate');
-      } else {
+      if (kind === 'cut') layCut(random, { from, to, side });
+      else {
         track.works.push({ from, to, lane: LANE_X[side < 0 ? 0 : 2] });
         for (let i = from; i < to; i += 22) put(i, side * 0.7, 0.29, 'board');
         for (let i = from - 6; i < to; i += 3) put(i, side * (i < from ? 0.37 + 0.1 * (from - i) : 0.37), 0.03, 'cone');

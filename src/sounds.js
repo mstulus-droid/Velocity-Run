@@ -111,6 +111,13 @@ export const SFX = {
   bump3: [12.040,0.75,'crash'],
   bump4: [12.910,0.75,'crash'],
   bump5: [13.780,0.75,'crash'],
+  thunder0: [0.06,3.3,'rumble'],
+  thunder1: [3.55,3.3,'rumble'],
+  thunder2: [7.07,3.3,'rumble'],
+  anvil0: [10.565,0.88,'rumble'],
+  anvil1: [11.59,0.68,'rumble'],
+  anvil2: [12.61,0.88,'rumble'],
+  oil: [13.65,1.9,'rumble'],
 };
 
 export const LOOPS = {
