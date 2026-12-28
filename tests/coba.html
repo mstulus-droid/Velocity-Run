@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- Ruang coba: semua kota, mobil, dan suku cadang terbuka. Hanya di laptop sendiri:
      npm run serve, lalu http://127.0.0.1:8950/tests/coba.html
-     Memakai 127.0.0.1, bukan localhost, supaya simpanannya terpisah dari simpanan main yang asli. -->
+     Memakai 127.0.0.1, bukan localhost, supaya simpanannya terpisah dari simpanan main yang asli.
+     Dari HP: alamat laptop di jaringan rumah atau Tailscale, mis. http://192.168.0.54:8950/tests/coba.html -->
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -23,6 +24,7 @@
   .baris { display: flex; gap: 6px; } .baris button { flex: 1; }
   .suku { display: grid; grid-template-columns: 1fr 110px; gap: 6px; align-items: center; margin-top: 6px; }
   #buka { position: fixed; left: 8px; top: 50%; display: none; } body.tutup #buka { display: block; }
+  @media (max-width: 700px), (max-height: 500px) { body { height: 100dvh; } #panel { width: 100%; } }
 </style>
 </head>
 <body>
@@ -45,7 +47,7 @@
 <iframe id="gim" title="Velocity Run" allow="autoplay; fullscreen"></iframe>
 <script type="module">
 if (location.hostname === 'localhost') location.replace(location.href.replace('//localhost', '//127.0.0.1'));
-else if (location.hostname !== '127.0.0.1') document.body.textContent = 'Ruang coba hanya jalan di komputer sendiri.';
+else if (!/^(127\.0\.0\.1|192\.168\.\d+\.\d+|100\.\d+\.\d+\.\d+)$/.test(location.hostname)) document.body.textContent = 'Ruang coba hanya jalan di komputer dan jaringan sendiri.';
 else await start();
 
 async function start() {
@@ -77,6 +79,7 @@ async function start() {
   const main = () => {
     localStorage.setItem('coba', JSON.stringify(pilih)); draw();
     if (!pasang()) return;
+    if ($('panel').offsetWidth === innerWidth) document.body.classList.add('tutup');      // a phone: the panel covers the game
     vr().Snd.ensure(); vr().newGame(); gim.contentWindow.focus();
   };
 
