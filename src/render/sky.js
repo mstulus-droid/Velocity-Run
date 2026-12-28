@@ -1,12 +1,13 @@
 // Backdrop: one sky dome (gradient, sun or moon, drifting clouds, aurora,
 // lightning), stars, two mountain ridges and a far skyline. The whole group
-// rides along with the camera and each layer follows its heading with its own
-// lag, so sun and ridges slide across the screen as you turn and settle again.
+// rides along with the camera but never turns with it: in a bend sun, ridges and
+// skyline sweep past exactly as fast as the road turns (`path.north`).
 // Nothing here is fogged; the ridges melt into the fog colour at their foot.
 
 import * as THREE from 'three';
 import { SKY_R } from '../config.js';
 import { pal } from './atmos.js';
+import { path } from './path.js';
 import { shared, softDot } from './geo.js';
 
 const R = SKY_R;   // dome radius, inside the camera's far plane
@@ -38,7 +39,7 @@ export const SKY_GLSL = `
     c += halo * glow * (uSun.x > .001 ? 1. : .35);
     if (uSun.w > .01) {
       float a = atan(d.x, d.z);
-      c += uSun.w * (vec3(.05, .85, .45) * curtain(a, h, .16, 1.) + vec3(.35, .15, .8) * curtain(a + 1.7, h, .26, .8)) * .6;
+      c += uSun.w * (vec3(.05, .85, .45) * curtain(a, h, .16, 1.) + vec3(.35, .15, .8) * curtain(a + 1.7, h, .26, 1.)) * .6;
     }
     // the disc: softened at the rim, redder towards its foot; the moon keeps its seas
     float disc = 1. - smoothstep(uSun.x * .985, uSun.x * 1.015, ang);
@@ -99,20 +100,15 @@ export class Sky {
     this.skyline = makeSkyline();
     this.skyline.renderOrder = -95;
     for (const m of [this.dome, this.stars, this.ridgeFar, this.ridgeNear, this.skyline]) { m.frustumCulled = false; this.group.add(m); }
-    this.sunYaw = this.farYaw = this.nearYaw = 0;
     this.nextFlash = 4;
   }
 
-  /** @param camPos camera world position; @param camYaw the camera's heading (radians) */
-  update(camPos, camYaw, dt, t, storm) {
+  /** @param camPos camera world position */
+  update(camPos, dt, t, storm) {
     this.group.position.copy(camPos);
-    this.farYaw += (camYaw - this.farYaw) * Math.min(1, dt * 6);
-    this.nearYaw += (camYaw - this.nearYaw) * Math.min(1, dt * 2.2);
-    this.sunYaw += (camYaw - this.sunYaw) * Math.min(1, dt * 3.4);
-    this.dome.rotation.y = this.sunYaw;
-    this.ridgeFar.rotation.y = this.farYaw;
-    this.ridgeNear.rotation.y = this.skyline.rotation.y = this.nearYaw;
-    this.stars.rotation.y = this.farYaw + t * 0.004;
+    this.dome.rotation.y = path.north + path.sun;
+    this.ridgeFar.rotation.y = this.ridgeNear.rotation.y = this.skyline.rotation.y = path.north;
+    this.stars.rotation.y = path.north + t * 0.004;
     this.stars.material.opacity = pal.stars;
     this.stars.visible = pal.stars > 0.02;
     setSky(this.dome.material.uniforms);

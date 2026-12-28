@@ -108,7 +108,7 @@ export class World {
     this.sky = new Sky(scene, quality);
     this.items = new Items(scene);
     this.props = new Props(scene, quality);
-    this.city = new City(scene, quality);
+    this.city = new City(scene);
     this.neon = new Neon(scene);
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
@@ -161,13 +161,13 @@ export class World {
     shared.uAmb.value.copy(pal.hemi).lerp(GREY, 0.35).multiplyScalar(0.34);
     shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5);
     shared.uSunCol.value.copy(pal.sunB).lerp(pal.sunA, 0.4).multiplyScalar(pal.sunK * 0.5);
-    const yaw = this.sky.sunYaw;
+    const yaw = path.north + path.sun;
     shared.uSunDir.value.set(Math.sin(yaw), Math.max(pal.sunY, 0.05) + 0.02, Math.cos(yaw)).normalize();
     this.hemi.color.copy(pal.hemi); this.hemi.intensity = 0.8 * (0.35 + 0.65 * out) + shared.uFlash.value * 3;
     this.sun.color.copy(pal.sunB).lerp(pal.sunA, 0.5); this.sun.intensity = pal.sunK * 1.7 * out;
     this.fill.color.copy(pal.lamp); this.fill.intensity = 0.7 + this.inside * 0.7;
     this.scene.environmentIntensity = 1.25 * (0.4 + 0.6 * out);
-    this.scene.environmentRotation.y = yaw;
+    this.scene.environmentRotation.y = sample(path.playerRow).heading;         // its facades stand along the road
     this.road.shade.material.opacity = clamp(0.2 + pal.sunK * 0.16, 0, 0.6) * out;
     this.wet = pal.wet;
   }
@@ -441,9 +441,10 @@ export class World {
   finishCamera(dt, t, pp, speed, rush) {
     const h = sample(path.playerRow).heading;
     this.atmos.update(dt, this.camera, h, this.zone, speed, rush, this.inside);
-    this.sky.update(this.camera.position, h, dt, t, this.zone.weather === 'rain' && this.inside < 0.5);
+    this.sky.update(this.camera.position, dt, t, this.zone.weather === 'rain' && this.inside < 0.5);
     const d = shared.uSunDir.value;
     this.sun.target.position.set(pp.x, pp.y, pp.z);
+    this.sun.shadow.camera.up.set(Math.sin(h), 0, Math.cos(h));      // the long side of the shadow map lies up the road, wherever the sun is
     // shadows from a sun on the horizon would run for ever: light it from a little higher
     this.sun.position.set(pp.x + d.x * 40000, pp.y + Math.max(d.y, 0.42) * 40000, pp.z + d.z * 40000);
     this.fill.target.position.copy(this.sun.target.position);

@@ -23,11 +23,26 @@ export const path = {
   baseIndex: -1,
   basePct: 0,
   playerRow: 0,                     // fractional row the player sits on
+  north: 0,                         // where the start line's straight ahead points now: the backdrop hangs on it
+  sun: 0,                           // the sun's place, seen from the start line
 };
+
+/* How far the road has turned since the start line, so that mountains stay where they are while it bends. */
+let turned = null, sum = null, lap = 0, last = 0;
+function measure(segs) {
+  turned = segs; lap = 0; sum = new Float64Array(segs.length + 1);
+  let c = 0, s = 0;
+  segs.forEach((g, i) => { sum[i + 1] = sum[i] + g.curve * CURVE_RAD; c += Math.cos(sum[i + 1]); s -= Math.sin(sum[i + 1]); });
+  // ahead at the start, on the side the road mostly turns to
+  path.sun = Math.max(-0.2, Math.min(0.2, Math.atan2(s, c)));
+}
 
 export function rebuildPath(pos) {
   const segs = track.segments;
   const n = segs.length;
+  if (turned !== segs) measure(segs);
+  else if (pos < last - track.length / 2) lap++;
+  last = pos;
   const baseIndex = Math.floor(pos / SEGLEN) % n;
   const basePct = (pos % SEGLEN) / SEGLEN;
   path.baseIndex = baseIndex;
@@ -40,6 +55,8 @@ export function rebuildPath(pos) {
   // heading 0 is the road ten rows behind the player: the backdrop reads its
   // sway from the player's heading, so that must not depend on BACK_ROWS.
   // Exactly ten, fractions of a row included, or the view jerks round at every row.
+  const ten = baseIndex - 10, k = (ten + n) % n;
+  path.north = sum[k] + (lap - (ten < 0 ? 1 : 0)) * sum[n] + segs[k].curve * CURVE_RAD * basePct;
   let px = 0, pz = 0, heading = 0;
   for (let i = 0; i < BACK_ROWS - 10; i++) heading += segs[(startIndex + i) % n].curve * CURVE_RAD;
   heading += segs[(startIndex + BACK_ROWS - 10) % n].curve * CURVE_RAD * basePct;
