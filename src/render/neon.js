@@ -8,9 +8,10 @@ import { sample } from './path.js';
 import { hash, shared, HEAD, FINISH } from './geo.js';
 import { pal } from './atmos.js';
 
-const INKS = ['#ff4d6d', '#38e8ff', '#ffc24a', '#ff6ad5', '#5dffb0', '#ff8a3c', '#b18cff', '#ffe27a'];
-const BLADES = ['KOPI', 'HOTEL', 'SATE', 'KARAOKE', 'APOTEK', 'BIOSKOP', 'JAMU', 'KASET'];                 // upright, letter under letter
-const SHOPS = ['KOPI RADEN', 'BAN SAGARA', 'OLI KILAT', 'HOTEL SENJA', 'BENGKEL PAKDE', 'WARUNG MALAM', 'TOKO KASET', 'SOTO MBAK YU'];
+// what a smart city centre has: the first four belong on towers, the rest on low buildings
+const BLADES = [['HOTEL', '#ffd9a0'], ['PLAZA', '#7fdcff'], ['BANK', '#e8f0ff'], ['BIOSKOP', '#ff6a7e'], ['KAFE', '#ffc987'], ['GALERI', '#e8f0ff'], ['APOTEK', '#6fe8a8'], ['BISTRO', '#ff9a8a']];
+const SHOPS = [['KOPI RADEN', '#ffd9a0'], ['BUTIK LARAS', '#f4e6ff'], ['GALERI ARUNA', '#e8f0ff'], ['TOKO BUKU', '#ffe9c4'], ['BISTRO SENJA', '#ffb49a'], ['ARLOJI KOTA', '#ffe2a8'], ['APOTEK KOTA', '#8ff0bc'], ['OPTIK KOTA', '#a4e4ff']];
+const TOWER = 7500;       // height from which a building counts as one
 const N = 8, S = 1024;
 
 /** Upper half: the upright signs, 8 side by side. Lower half: the shop names, 2 x 4. */
@@ -26,14 +27,14 @@ function signTexture() {
       x.strokeRect(l + 11, t + 11, w - 22, h - 22);
       letters(); x.restore();
     };
-    BLADES.forEach((word, i) => panel(i * 128, 0, 128, 512, INKS[i], () => {
+    BLADES.forEach(([word, ink], i) => panel(i * 128, 0, 128, 512, ink, () => {
       const step = 460 / word.length;
       x.font = `900 ${Math.min(92, step * 1.12)}px Outfit, sans-serif`;
       [...word].forEach((ch, k) => x.fillText(ch, i * 128 + 64, 30 + step * (k + 0.5)));
     }));
-    SHOPS.forEach((word, i) => {
+    SHOPS.forEach(([word, ink], i) => {
       const l = (i % 2) * 512, t = 512 + (i >> 1) * 128;
-      panel(l, t, 512, 128, INKS[(i * 3 + 1) % N], () => {
+      panel(l, t, 512, 128, ink, () => {
         let s = 84; do { x.font = `900 ${s}px Outfit, sans-serif`; s -= 3; } while (x.measureText(word).width > 440);
         x.fillText(word, l + 256, t + 68);
       });
@@ -51,7 +52,7 @@ const LAMPS = 24, CONE = 3500;
 export class Neon {
   constructor(scene) {
     this.o = new THREE.Object3D();
-    this.ink = INKS.map((h) => new THREE.Color(h));
+    this.ink = BLADES.map(([, ink]) => new THREE.Color(ink));
 
     const face = new THREE.PlaneGeometry(W, H);
     this.cell = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
@@ -62,7 +63,7 @@ export class Neon {
         void main(){ vUv = vec2((aCell + uv.x) / ${N}., .5 + uv.y * .5); vec4 mv = viewMatrix * instanceMatrix * vec4(position, 1.); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: HEAD + `uniform sampler2D uSigns; uniform float uNeon; varying vec2 vUv;
         void main(){
-          gl_FragColor = vec4(texture2D(uSigns, vUv).rgb * mix(.3, 1.9, uNeon), 1.);
+          gl_FragColor = vec4(texture2D(uSigns, vUv).rgb * mix(.3, 1.45, uNeon), 1.);
           ${FINISH}
         }`,
     }), MAX);
@@ -98,15 +99,15 @@ export class Neon {
 
   /** A sign on the near corner of a building: `k` its number, `edge` its street front (lane units), `d` its depth, `h` its height. */
   hang(k, row, side, edge, d, h, glows) {
-    const size = Math.min(0.72 + hash(k + 37) * 0.4, (h - 2100) / H);
-    if (pal.neon < 0.05 || size < 0.4 || hash(k + 31) > 0.85) return;
+    const size = Math.min(0.6 + hash(k + 37) * 0.3, (h - 2100) / H);
+    if (pal.neon < 0.05 || size < 0.4 || hash(k + 31) > 0.4) return;       // most buildings have none
     const at = row - (d / SEG_R) * (0.1 + hash(k + 41) * 0.35);
     if (at < 0) return;
-    const p = sample(at, side * (edge - (W * size) / 2 / ROADW - 0.03), 1900 + (H * size) / 2, ROADW), cell = Math.floor(hash(k + 43) * N);
+    const p = sample(at, side * (edge - (W * size) / 2 / ROADW - 0.03), 1900 + (H * size) / 2, ROADW), cell = ((k / 24 | 0) + side + 1) % 4 + (h > TOWER ? 0 : 4);       // never the same word twice in a row
     const n = this.put(this.blades, MAX, p, p.heading + Math.PI, size);
     if (n < 0) return;
     this.cell.setX(n, cell);
-    const c = this.ink[cell], g = 0.16 * pal.neon;
+    const c = this.ink[cell], g = 0.1 * pal.neon;
     glows.add(p.x, p.y, p.z, 2300 * size, c.r * g, c.g * g, c.b * g);
   }
 

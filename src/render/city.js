@@ -69,11 +69,11 @@ export class City {
               vec3 tint = .55 + .45 * cos(6.2832 * (h2(vec2(shop, 5.)) + vec3(0., .33, .67)));
               vec3 name = tint;
               if (uNeon > .01) {                                          // a name in lights instead of a blank board
-                float face = abs(vN.x) > .5 ? -vN.x : vN.z, id = floor(h2(vec2(shop, 31.)) * 8.);
+                float face = abs(vN.x) > .5 ? -vN.x : vN.z, id = mod(shop + floor(s * 8.) + (abs(vN.x) > .5 ? 0. : 3.), 8.);
                 vec2 u = vec2((sx - .12) / .76, (vP.y - 1290.) / 300.), k = vec2(.5, .125);
                 if (face < 0.) u.x = 1. - u.x;
                 vec2 at = vec2(mod(id, 2.), 3. - floor(id / 2.)) + clamp(u, .01, .99), flow = vec2(along / (sw * .76), vP.y / 300.);
-                name = mix(tint, textureGrad(uSigns, at * k, dFdx(flow) * k, dFdy(flow) * k).rgb * 1.5, uNeon);
+                name = mix(tint, textureGrad(uSigns, at * k, dFdx(flow) * k, dFdy(flow) * k).rgb * mix(.22, 1.25, step(.5, h2(vec2(shop, 31.)))), uNeon);      // half of them are switched off
               }
               c = stone * l * .8 + open * (warm * pane_ * (.16 + .5 * h2(floor(vec2(along / 240., vP.y / 300.)))) + name * sign * 1.2);
             }
