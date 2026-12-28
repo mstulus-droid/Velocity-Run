@@ -6,6 +6,7 @@ import { Snd } from './audio.js';
 import { $ } from './i18n.js';
 
 export const input = {
+  arrows: localStorage.getItem('vr_steer') === 'panah',           // touch: steer with two buttons instead of dragging the screen
   left: false, right: false, gas: false, boost: false, brake: false,
   auto: matchMedia('(hover:none),(pointer:coarse)').matches,      // touch: no finger left for the throttle, so it stays down
   mouseX: null, aheadX: null,                                     // where the mouse is, and where it was when the race began
@@ -71,7 +72,7 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     Snd.ensure();
     if (e.pointerType === 'mouse') return;                 // the mouse looks around, see lookAxis
     input.auto = true;
-    if (input.touchId === null) {
+    if (input.touchId === null && !input.arrows) {
       input.touchId = e.pointerId;
       input.touchStartX = e.clientX;
       input.touchCurX = e.clientX;
@@ -99,6 +100,17 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
     addEventListener('pointerup', release);
     addEventListener('pointercancel', release);
   };
+  // the two arrows are one pad: the thumb may slide from one to the other
+  const pad = $('arrows'), [left, right] = pad.children;
+  let thumb = null;
+  const lean = (dir) => { input.left = dir < 0; input.right = dir > 0; left.classList.toggle('held', dir < 0); right.classList.toggle('held', dir > 0); };
+  const aim = (e) => { const b = pad.getBoundingClientRect(); lean(e.clientX - (b.left + b.width / 2)); };
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); thumb = e.pointerId; input.auto = true; aim(e); });
+  addEventListener('pointermove', (e) => { if (e.pointerId === thumb) aim(e); });
+  const lift = (e) => { if (e.pointerId === thumb) { thumb = null; lean(0); } };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+
   hold('btnNitro', 'boostTouch');
   hold('btnBrake', 'brakeTouch');
 }

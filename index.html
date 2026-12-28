@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Velocity Run — RHADZOR ARCADE</title>
 <meta name="theme-color" content="#07060d">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on sixteen cars, their parts and their paint.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -104,7 +105,17 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #btnBrake{display:none;position:absolute;bottom:calc(100px + env(safe-area-inset-bottom,0px));left:14px;width:74px;height:74px;border-radius:50%;
   border:2px solid rgba(255,90,70,.6);background:rgba(50,8,8,.5);color:#ff9a88;font-size:12px;font-weight:700;pointer-events:auto;touch-action:none}
 #btnBrake.held{background:#ff4a38;color:#2a0300;box-shadow:0 0 30px rgba(255,74,56,.7)}
-@media (hover:none),(pointer:coarse){#btnBrake{display:block}#shieldIco{bottom:calc(184px + env(safe-area-inset-bottom,0px))}}
+/* pilihan TOMBOL PANAH: kedua panah untuk jempol kiri, rem pindah ke kanan di atas nitro supaya rem + belok tetap bisa bersamaan */
+#arrows{display:none;position:absolute;bottom:calc(98px + env(safe-area-inset-bottom,0px));left:10px;gap:8px;pointer-events:auto;touch-action:none}
+#arrows b{width:88px;height:88px;border-radius:20px;border:2px solid rgba(255,255,255,.45);background:rgba(10,9,18,.5);display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1}
+#arrows b.held{background:#fff;color:#07060d}
+.btnSteer{display:none}
+@media (hover:none),(pointer:coarse){#btnBrake{display:block}#shieldIco{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
+  .btnSteer{display:inline-flex}
+  .arrows #touchHint{display:none}
+  .arrows #arrows{display:flex}
+  .arrows #btnBrake{left:auto;right:12px;bottom:calc(156px + env(safe-area-inset-bottom,0px))}
+  .arrows #shieldIco{bottom:calc(196px + env(safe-area-inset-bottom,0px))}}
 #touchHint{position:absolute;bottom:36%;left:0;right:0;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000;display:none;animation:hintPulse 1.6s infinite}
 #touchHint.on{display:block}
 @keyframes hintPulse{0%,100%{opacity:.45}50%{opacity:1}}
@@ -183,8 +194,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #menuCar{font-family:'Exo 2',sans-serif;font-weight:600;font-size:16px}
 .keys{grid-column:1/-1;display:flex;justify-content:center;flex-wrap:wrap;gap:6px 20px;font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.82)}
 .keys b{display:inline-block;margin-right:7px;padding:3px 8px;border-radius:4px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.4);font:700 12px 'JetBrains Mono',monospace}
-.keys .touch{display:none}
-@media (hover:none),(pointer:coarse){.keys span{display:none}.keys .touch{display:inline}}
+@media (hover:none),(pointer:coarse){.keys span{display:none}}
 
 @media (max-width:760px){
   .subtitle br{display:none}
@@ -426,6 +436,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   </div>
   <button id="btnNitro"><span>NITRO</span><b></b></button>
   <button id="btnBrake" data-key="brake">REM</button>
+  <div id="arrows"><b>◄</b><b>►</b></div>
   <div class="hudbtns">
     <button class="iconbtn" id="btnMute" title="Mute">♪</button>
     <button class="iconbtn" id="btnPause" title="Pause">❚❚</button>
@@ -457,7 +468,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     </div>
     <div class="keys">
       <span><b>W</b><i data-key="gas">GAS</i></span><span><b>S</b><i data-key="brake">REM</i></span><span><b>A D</b><i data-key="steer">BELOK</i></span><span><b>SPACE</b><i data-key="nitroK">NITRO</i></span><span><b>MOUSE</b><i data-key="lookK">TENGOK</i></span>
-      <em class="touch" data-key="steer2">HP: GESER</em>
+      <button class="btn btn-ghost btnSteer"></button>
     </div>
   </div>
 </div>
@@ -511,6 +522,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div class="row">
     <button class="btn btn-ghost" id="btnQuality">GRAFIS: TINGGI</button>
     <button class="btn btn-ghost btnMusic"></button>
+    <button class="btn btn-ghost btnSteer"></button>
   </div>
 </div>
 

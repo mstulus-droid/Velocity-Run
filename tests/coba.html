@@ -79,7 +79,8 @@ async function start() {
   const main = () => {
     localStorage.setItem('coba', JSON.stringify(pilih)); draw();
     if (!pasang()) return;
-    if ($('panel').offsetWidth === innerWidth) document.body.classList.add('tutup');      // a phone: the panel covers the game
+    if ($('panel').offsetWidth >= innerWidth - 1) document.body.classList.add('tutup');      // a phone: the panel covers the game
+    vr().goFull();
     vr().Snd.ensure(); vr().newGame(); gim.contentWindow.focus();
   };
 

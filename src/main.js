@@ -45,7 +45,16 @@ function toggleMute() {
 }
 $('btnMute').textContent = Snd.muted ? '✕' : '♪';
 
-const start = () => { Snd.ensure(); newGame(); };
+/* On a phone the race fills the screen, without the address bar. Browsers allow it only from a tap. */
+const touch = matchMedia('(hover:none),(pointer:coarse)').matches;
+function goFull() {
+  const page = document.documentElement;
+  if (!touch || document.fullscreenElement || !page.requestFullscreen) return;
+  page.requestFullscreen({ navigationUI: 'hide' }).catch((e) => console.warn('fullscreen', e.message));
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pauseGame(); });      // the back gesture leaves it
+
+const start = () => { goFull(); Snd.ensure(); newGame(); };
 const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv');
 initInput({
   canvas: fxCanvas,
@@ -59,7 +68,7 @@ $('btnNext').onclick = () => { setLevel(G.level + 1); start(); };
 for (const id of ['btnMenu', 'btnQuit']) $(id).onclick = toMenu;
 $('btnPrev').onclick = () => setLevel(G.level - 1);
 $('btnUp').onclick = () => setLevel(G.level + 1);
-$('btnResume').onclick = resumeGame;
+$('btnResume').onclick = () => { goFull(); resumeGame(); };
 $('btnPause').onclick = pauseGame;
 $('btnMute').onclick = toggleMute;
 $('credits').href = new URL('../assets/CREDITS.txt', import.meta.url);      // asked for by the CC BY recordings and models
@@ -86,7 +95,7 @@ function daily() {
   openDay(G, null, daily);
 }
 $('btnDaily').onclick = () => { Snd.ensure(); daily(); };
-$('dayStart').onclick = () => { if (beginRun()) { Snd.ensure(); newGame(currentDaily()); } };
+$('dayStart').onclick = () => { if (beginRun()) { goFull(); Snd.ensure(); newGame(currentDaily()); } };
 $('dayAgain').onclick = sendAgain;
 
 UI.buildShop({
@@ -101,12 +110,18 @@ $('btnBuyCar').onclick = () => { if (buyCar(CARS[G.car])) { Snd.cash(); setCar(G
 const quality = { tinggi: 'gfxHigh', sedang: 'gfxMid', rendah: 'gfxLow' };
 function refreshLabels() {
   $('btnQuality').textContent = t('graphics') + ': ' + t(quality[qualityKey]);
+  document.querySelectorAll('.btnSteer').forEach((b) => { b.textContent = t('steering') + ': ' + t(input.arrows ? 'arrows' : 'drag'); });
+  document.body.classList.toggle('arrows', input.arrows);
   document.querySelectorAll('.btnMusic').forEach((b) => { b.textContent = t('music') + ': ' + t(Snd.musicOff ? 'off' : 'on'); });
 }
 const switchLang = (l) => { setLang(l); refreshLabels(); UI.showMenu(G); };
 $('langId').onclick = () => switchLang('id');
 $('langEn').onclick = () => switchLang('en');
 document.querySelectorAll('.btnMusic').forEach((b) => { b.onclick = () => { Snd.setMusicOff(!Snd.musicOff); Snd.ensure(); refreshLabels(); }; });
+
+document.querySelectorAll('.btnSteer').forEach((b) => {
+  b.onclick = () => { input.arrows = !input.arrows; localStorage.setItem('vr_steer', input.arrows ? 'panah' : 'geser'); refreshLabels(); };
+});
 
 function applyQuality(key, remember) {
   qualityKey = key;
@@ -162,4 +177,4 @@ world.update(0, 0); R.prepare();         // also what is out of sight, or the fi
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { G, ST, newGame, setLevel, setCar, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { goFull, G, ST, newGame, setLevel, setCar, dailyRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
