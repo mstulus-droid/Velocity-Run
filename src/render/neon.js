@@ -9,8 +9,8 @@ import { hash, shared, HEAD, FINISH } from './geo.js';
 import { pal } from './atmos.js';
 
 // what a smart city centre has: the first four belong on towers, the rest on low buildings
-const BLADES = [['HOTEL', '#ffd9a0'], ['PLAZA', '#7fdcff'], ['BANK', '#e8f0ff'], ['BIOSKOP', '#ff6a7e'], ['KAFE', '#ffc987'], ['GALERI', '#e8f0ff'], ['APOTEK', '#6fe8a8'], ['BISTRO', '#ff9a8a']];
-const SHOPS = [['KOPI RADEN', '#ffd9a0'], ['BUTIK LARAS', '#f4e6ff'], ['GALERI ARUNA', '#e8f0ff'], ['TOKO BUKU', '#ffe9c4'], ['BISTRO SENJA', '#ffb49a'], ['ARLOJI KOTA', '#ffe2a8'], ['APOTEK KOTA', '#8ff0bc'], ['OPTIK KOTA', '#a4e4ff']];
+const BLADES = [['HOTEL', '#ffd9a0'], ['PLAZA', '#7fdcff'], ['BANK', '#e8f0ff'], ['CINEMA', '#ff6a7e'], ['COFFEE', '#ffc987'], ['GALLERY', '#e8f0ff'], ['APOTEK', '#6fe8a8'], ['BISTRO', '#ff9a8a']];
+const SHOPS = [['KOPI RADEN', '#ffd9a0'], ['LARAS BOUTIQUE', '#f4e6ff'], ['ARUNA GALLERY', '#e8f0ff'], ['TOKO BUKU', '#ffe9c4'], ['SENJA BISTRO', '#ffb49a'], ['RADEN WATCHES', '#ffe2a8'], ['APOTEK KOTA', '#8ff0bc'], ['KOTA EYEWEAR', '#a4e4ff']];
 const TOWER = 7500;       // height from which a building counts as one
 const N = 8, S = 1024;
 
