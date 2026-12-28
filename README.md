@@ -14,7 +14,7 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
 - **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
 - **RUMBLE** (its own button): three laps of a closed circuit, no traffic, and boxes on the road with a power in
-  them: lightning, oil, a hammer, a shield. One is carried at a time; the rivals use them too, and each can be dodged.
+  them: lightning, oil, a hammer, a shield. One is carried at a time; the rivals use them too, and each can be dodged. A map shows where everybody is.
 - **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
@@ -90,6 +90,7 @@ src/
   drive.js            car physics: gearbox, brakes, tyre grip, drift, barriers
   solid.js            car against car: turned boxes, momentum by weight, wrecks clear the lanes
   races.js            which kind of race a level is, the bosses, stakes, checkpoints, the race of the day
+  minimap.js          the circuit from above, with a dot for everybody
   rumble.js           the rumble: the circuit, the boxes, the four powers and the way out of each
   ghost.js            your best run, recorded every 0.1 s, for the time gap
   daily.js            what page and server agree on for the race of the day
@@ -112,7 +113,7 @@ src/
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
     garage.js         the garage: a room of its own, and where its camera looks for each part
-    rumble.js         boxes, oil, marks, hammer and bolt of the rumble
+    rumble.js         boxes, oil, marks, hammer and bolt of the rumble; shards, waves and scars of every hit
     works.js          road works, crates and signs of the short cuts
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror

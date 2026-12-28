@@ -149,8 +149,8 @@ export function drawFx({ countdown, names }) {
     ctx.globalAlpha = Math.min(1, p.life * 2);
     // punch in from oversized, then settle; never wider than the screen
     const punch = 1 + 0.6 * Math.max(0, 1 - p.age / 0.14) ** 2;
-    const px = Math.min(H * 0.034 * p.size, (W * 0.92) / (p.txt.length * 0.62));
-    ctx.font = `italic 800 ${Math.round(px * punch)}px "Exo 2",sans-serif`;
+    const px = Math.min(H * 0.034 * p.size * punch, (W * 0.94) / (p.txt.length * 0.62));
+    ctx.font = `italic 800 ${Math.round(px)}px "Exo 2",sans-serif`;
     ctx.fillStyle = p.c;
     ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 10;
     ctx.fillText(p.txt, p.sx * W, p.sy * H);
@@ -162,10 +162,11 @@ export function drawFx({ countdown, names }) {
     const n = Math.ceil(countdown);
     if (n > 0 && n <= 3) {
       const frac = countdown - (n - 1);
-      const sc = 1 + (1 - frac) * 0.35;
+      const sc = 1 + 1.4 * Math.max(0, 1 - (1 - frac) / 0.2) ** 2;      // slams in large, then sits
       ctx.save();
       ctx.globalAlpha = Math.min(1, frac * 2 + 0.3);
-      ctx.translate(W / 2, H * 0.57);                       // under the name of the level ctx.scale(sc, sc);
+      ctx.translate(W / 2, H * 0.57);                       // under the name of the level
+      ctx.scale(sc, sc);
       ctx.textAlign = 'center';
       ctx.font = `900 ${Math.round(H * 0.16)}px Orbitron,sans-serif`;
       ctx.fillStyle = n === 1 ? '#06ffa5' : '#ffbe0b';

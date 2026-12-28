@@ -82,6 +82,18 @@ const results = await page.evaluate(() => {
   });
   is('the player is left alone between attacks', attacks.length > 2 && attacks[0] >= 13.9 && attacks.every((a, i) => !i || a - attacks[i - 1] >= 7.9), attacks.map((a) => a.toFixed(0)).join());
 
+  /* the map */
+  begin(); run(4, () => far());
+  const dot = (e) => { const [x, y] = e.getAttribute('transform').match(/-?[\d.]+/g).map(Number); return { x, y }; }, dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mine = document.getElementById('mapMe'), first = document.getElementById('mapCars').children[0], road = document.getElementById('mapRoad'), seen = [];
+  for (let k = 0; k < 24; k++) { G.rivals[0].dist += track.length / 24; update(DT); seen.push(dot(first)); }
+  const all = Array.from({ length: 400 }, (_, i) => road.getPointAtLength((road.getTotalLength() * i) / 400));
+  is('the map is there and every dot is on its road', seen.every((d) => Math.min(...all.map((p) => dist(p, d))) < 1.2) && Math.min(...all.map((p) => dist(p, dot(mine)))) < 1.2);
+  is('the circuit on it is closed, inside its frame', dist(all[0], all.at(-1)) < 3 && all.every((p) => p.x > 5 && p.x < 95 && p.y > 5 && p.y < 95));
+  Object.assign(G.rivals[0], { dist: G.distM * 110, spin: null }); update(DT); is('level with us = the same spot', dist(dot(first), dot(mine)) < 1);
+  G.rum.boxes = [{ z: G.pos + 1500, x: G.playerX, gone: 0 }]; G.rum.mine = null; for (let i = 0; i < 60 && !G.rum.mine; i++) { far(); G.rum.boxes[0].x = G.playerX; update(DT); }
+  const got = G.rum.mine; press(); is('a box draws first, no power before it stops', got && G.rum.mine === got && G.rum.rollT > 0);
+
   /* a whole race */
   const ladder = () => JSON.stringify([G.bestLevel, save.streak, save.stuck, save.stars, save.vs]), before = ladder(), money = save.wallet, laps = new Set();
   begin();
@@ -90,7 +102,7 @@ const results = await page.evaluate(() => {
   is('it pays, and the levels stay as they were', save.wallet > money && ladder() === before);
   is('no next level on the card', document.getElementById('btnNext').style.display === 'none' && save.best.R1 > 0, save.best.R1);
   document.getElementById('btnRetry').click(); is('again = another rumble', G.race.mode === 'rumble' && G.state === ST.COUNT);
-  G.countT = 0.001; update(DT); toMenu(); is('driving off costs no streak', save.streak === 2 && G.race.mode !== 'rumble' && !G.rum);
+  G.countT = 0.001; update(DT); toMenu(); newGame(); is('no map on an ordinary road', !document.getElementById('minimap').classList.contains('on')); toMenu(); is('driving off costs no streak', save.streak === 2 && G.race.mode !== 'rumble' && !G.rum);
   input.gas = false;
   return out;
 });

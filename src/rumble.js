@@ -16,6 +16,7 @@ import { spinOut } from './rivals.js';
 import { Snd } from './audio.js';
 import * as FX from './fx.js';
 import * as UI from './ui.js';
+import { setMap } from './minimap.js';
 import { t } from './i18n.js';
 
 /* ---------- the circuit ----------
@@ -54,6 +55,8 @@ const BOLT = 1.35, BOLT_W = 0.4;                                         // when
 const HAMMER = 1.25, HAMMER_R = 1350, HAMMER_FAR = 11000;                // when it lands, how far round it hits, how far it can be thrown
 const OIL_LIFE = 30, OIL_W = 0.2, SHIELD_T = 10;
 const EVEN = 1.03;                                                       // the fastest rival's pace, as a share of what the player's car can do
+const ROLL = 0.65;                                                        // seconds a box takes to say what is in it
+export const TOSS = 0.95;                                                // seconds a car is in the air after a hit
 const PEACE = 8;                                                         // seconds the player is left alone between two attacks
 
 /** Set up a rumble for the grid in G. The rivals' pace follows the car in the garage more than the level: with powers about, a close race is the fun of it. */
@@ -61,13 +64,21 @@ export function newRumble(G) {
   G.rivals.forEach((r, i) => { r.pace = 0.25 * r.pace + 0.75 * (EVEN * G.stats.top - 0.02 * i); });
   const boxes = BAY.boxes.flatMap((seg) => ROW.map((x) => ({ z: seg * SEGLEN, x, gone: 0 })));
   for (const c of BAY.cuts) boxes.push({ z: (c.from + 118) * SEGLEN, x: c.side * 2.24, gone: 0 });      // and one for taking the short cut
-  return { boxes, oils: [], strikes: [], mine: null, shieldT: 0, peaceAt: 14, lap: 1, flash: 0, slideT: 0, slideDir: 1, hits: 0 };
+  setMap(true, G.rivals, LINE);
+  return { boxes, oils: [], strikes: [], fx: [], mine: null, rollT: 0, zapT: 0, shieldT: 0, peaceAt: 14, lap: 1, flash: 0, slideT: 0, slideDir: 1, hits: 0 };
 }
 
 const me = (G) => G.distM * UNITS_PER_M;
 const distOf = (G, c) => (c ? c.dist : me(G)), xOf = (G, c) => (c ? c.x : G.playerX);      // a rival, or null for the player
 /** How far ahead of the player a place on the track is, the short way round. */
 const ahead = (G, z) => { const d = (((z - G.pos) % track.length) + track.length) % track.length; return d > track.length / 2 ? d - track.length : d; };
+
+/** Something to be seen: drawn by render/rumble.js in the next frame. Without a car it is a place, `dist` along the road. */
+function show(G, kind, c, dist = distOf(G, c), x = xOf(G, c)) {
+  const list = G.rum.fx;
+  list.push({ kind, z: G.pos + dist - me(G), x, v: c === undefined ? 0 : c ? c.v : G.speed });
+  if (list.length > 24) list.shift();                       // nobody is looking
+}
 
 /** Whoever is furthest back gets the weapons, the leader what keeps others off. */
 function draw(place, n) {
@@ -87,6 +98,7 @@ function victim(G, by, far) {
 function fire(G, by, kind) {
   const R = G.rum;
   if (kind === 'shield') {
+    show(G, 'shield', by);
     if (by) by.shieldT = SHIELD_T; else { G.shield = true; R.shieldT = SHIELD_T; UI.setShield(true); Snd.shield(); }
     return true;
   }
@@ -94,6 +106,7 @@ function fire(G, by, kind) {
     const gap = distOf(G, by) - 1300 - me(G);
     if (by && gap > -1000 && gap < 5000) return false;         // not right in front of the player's nose: it has to be seen first
     R.oils.push({ z: (((G.pos + gap) % track.length) + track.length) % track.length, x: xOf(G, by), by, t: 0, wary: G.rivals.map(() => Math.random() < 0.6) });
+    show(G, 'splash', undefined, me(G) + gap, xOf(G, by));
     if (!by) Snd.oil();
     return true;
   }
@@ -105,12 +118,14 @@ function fire(G, by, kind) {
     FX.pop(t(kind === 'bolt' ? 'boltComing' : 'hammerComing'), 0.34, '#ff6a4d', 1.7); Snd.warn();
   } else if (target.power === 'shield' && Math.random() < 0.6) { target.power = null; target.shieldT = 3; }
   const v = target ? target.v : G.speed;
+  show(G, 'throw', by);
   R.strikes.push({ kind, by, target, t: 0, land: kind === 'bolt' ? BOLT : HAMMER, x: clamp(xOf(G, target), -2.6, 2.6), dist: distOf(G, target) + (kind === 'hammer' ? v * HAMMER : 0), done: false });
   return true;
 }
 
 export function usePower(G) {
   const R = G.rum, kind = R.mine;
+  if (R.rollT > 0) return;                                   // the box has not made up its mind
   if (!kind) { Snd.empty(); return; }
   if (!fire(G, null, kind)) { FX.pop(t('noTarget'), 0.45, '#cfd6e6', 1.1); return; }
   R.mine = null; UI.setPower(null);
@@ -121,16 +136,21 @@ function hit(G, c, kind, by, hurt) {
   const R = G.rum, side = Math.random() < 0.5 ? -1 : 1;
   if (!c) {
     if (G.graceT > 0) return;
-    if (G.shield) { G.shield = false; UI.setShield(false); G.graceT = 0.6; Snd.block(); FX.pop(t('blocked'), 0.42, '#00f5ff', 1.3); return; }
+    if (G.shield) { G.shield = false; UI.setShield(false); G.graceT = 0.6; show(G, 'block', null); FX.ring('#7fe9ff'); Snd.block(); FX.pop(t('blocked'), 0.42, '#00f5ff', 1.3); return; }
     if (kind === 'oil') { R.slideT = 1.5; R.slideDir = side; G.stat.cleanM = G.distM; FX.pop(t('sliding'), 0.42, '#ffb020', 1.3); return; }
     FX.pop(t(kind === 'bolt' ? 'boltHit' : 'hammerHit').replace('{name}', by.name), 0.42, '#ff6a4d', 1.3);
-    hurt(side, kind === 'bolt' ? 0.55 : 0.45, kind === 'bolt' ? 0.75 : 1);
+    if (kind === 'bolt') R.zapT = 1.1;
+    hurt(side, kind === 'bolt' ? 0.55 : 0.45, kind === 'bolt' ? 0.75 : 1, kind === 'bolt' ? 500 : 1250);
+    UI.flash(0.25);
     return;
   }
-  if (c.shieldT > 0) { c.shieldT = 0; if (!by) { Snd.block(); FX.pop(t('blockedBy').replace('{name}', c.name), 0.42, '#9fe8ff', 1.2); } return; }
+  if (c.shieldT > 0) { c.shieldT = 0; show(G, 'block', c); if (!by) { Snd.block(); FX.pop(t('blockedBy').replace('{name}', c.name), 0.42, '#9fe8ff', 1.2); } return; }
   if (!c.spin) spinOut(c, side);
   c.v *= kind === 'oil' ? 0.75 : 0.55;
+  if (kind !== 'oil') c.toss = { t: 0, h: kind === 'bolt' ? 800 : 2100, roll: kind === 'bolt' ? 0 : side };
+  if (kind === 'bolt') c.zapT = 1.4;
   if (by) return;
+  if (Math.abs(c.dz) < 12000) G.hitstopT = 0.12;             // a blink of slow motion to enjoy it
   R.hits++; G.stat.down++; G.nmScore += 500;
   FX.pop(t('gotThem').replace('{name}', c.name) + ' +500', 0.42, '#ffd23f', 1.4);
 }
@@ -152,9 +172,14 @@ export function updateRumble(G, dt, hurt) {
   if (lap !== R.lap) {
     R.lap = lap;
     for (const c of track.cuts) c.told = false;
-    FX.pop(lap === LAPS ? t('lastLap') : t('lap').replace('{n}', lap + '/' + LAPS), 0.36, '#ffffff', 1.9); Snd.bottle();
+    FX.pop(lap === LAPS ? t('lastLap') : t('lap').replace('{n}', lap + '/' + LAPS), 0.36, lap === LAPS ? '#ffd23f' : '#ffffff', 1.9); FX.ring(lap === LAPS ? '#ffd23f' : '#ffffff'); Snd.bottle();
   }
-  R.flash = Math.max(0, R.flash - dt * 2.2);
+  R.flash = Math.max(0, R.flash - dt * 2.2); R.zapT = Math.max(0, R.zapT - dt);
+  if (R.rollT > 0) {                                         // the button runs through the powers and stops at ours
+    R.rollT -= dt;
+    if (R.rollT > 0) UI.rollPower(POWERS[Math.floor(R.rollT * 15) % POWERS.length]);
+    else if (R.mine) { UI.setPower(R.mine); Snd.shield(); FX.pop(t('pw_' + R.mine), 0.46, '#ffd23f', 1.3); }
+  }
   if (R.shieldT > 0 && (R.shieldT -= dt) <= 0 && G.shield) { G.shield = false; UI.setShield(false); }
 
   for (const b of R.boxes) {
@@ -163,11 +188,10 @@ export function updateRumble(G, dt, hurt) {
     for (const c of cars) {
       const d = at - distOf(G, c), v = c ? c.v : G.speed;
       if (d > 280 || d < -100 - v * dt || Math.abs(xOf(G, c) - b.x) > REACH || c?.time || (c ? c.power : R.mine)) continue;
-      b.gone = BACK_IN;
+      b.gone = BACK_IN; show(G, 'box', undefined, at, b.x);
       const kind = draw(1 + order.indexOf(distOf(G, c)), G.rivals.length);
       if (c) { c.power = kind; c.powerIn = rnd(1.5, 6); c.tries = 0; } else {
-        R.mine = kind; UI.setPower(kind); Snd.shield();
-        FX.pop(t('pw_' + kind), 0.46, '#ffd23f', 1.3); FX.burstAtTrack(b.z, b.x, 14, '255,190,11');
+        R.mine = kind; R.rollT = ROLL; Snd.bottle();
       }
       break;
     }
@@ -175,6 +199,8 @@ export function updateRumble(G, dt, hurt) {
 
   for (const r of G.rivals) {
     if (r.shieldT > 0) r.shieldT -= dt;
+    if (r.zapT > 0) r.zapT -= dt;
+    if (r.toss && (r.toss.t += dt) > TOSS) { r.toss = null; show(G, 'land', r); }
     if (!r.power || r.spin || r.time || (r.powerIn -= dt) > 0) continue;
     if (fire(G, r, r.power) || ++r.tries > 8) r.power = null; else r.powerIn = 1;
   }
@@ -185,7 +211,7 @@ export function updateRumble(G, dt, hurt) {
     for (const c of cars) {
       const d = at - distOf(G, c), v = c ? c.v : G.speed;
       if (o.t > OIL_LIFE || (c === o.by && o.t < 2) || d > 250 || d < -250 - v * dt || Math.abs(xOf(G, c) - o.x) > OIL_W + 0.18 || (!c && G.air)) continue;
-      hit(G, c, 'oil', o.by, hurt); o.t = Infinity;
+      show(G, 'splash', undefined, at, o.x); hit(G, c, 'oil', o.by, hurt); o.t = Infinity;
     }
   }
   R.oils = R.oils.filter((o) => o.t < OIL_LIFE);
@@ -194,7 +220,7 @@ export function updateRumble(G, dt, hurt) {
     s.t += dt;
     if (s.kind === 'bolt') { s.dist = distOf(G, s.target); if (s.t < LOCK) s.x = xOf(G, s.target); }
     if (s.done || s.t < s.land) continue;
-    s.done = true;
+    s.done = true; show(G, s.kind, undefined, s.dist, s.x);
     const near = clamp(1 - Math.abs(s.dist - here) / 40000, 0, 1), pan = clamp(s.x - G.playerX, -1, 1) * 0.5;
     let safe = !s.target;                                       // it was meant for the player, who is still out from under it
     if (s.kind === 'bolt') {
@@ -207,4 +233,6 @@ export function updateRumble(G, dt, hurt) {
     if (safe) FX.pop(t('dodged'), 0.42, '#06ffa5', 1.3);
   }
   R.strikes = R.strikes.filter((s) => s.t < s.land + 0.7);
+  const coming = R.strikes.find((s) => !s.target && !s.done);
+  UI.setAlert(!coming ? '' : coming.kind === 'bolt' && coming.t > LOCK ? 'locked' : coming.kind);
 }

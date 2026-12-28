@@ -212,11 +212,21 @@ export const coin = () => replay($('hCoins'));
 export function setPower(kind, on) {
   const b = $('btnPower');
   if (on !== undefined) b.hidden = !on;
-  b.classList.toggle('full', !!kind);
+  b.classList.remove('roll'); b.classList.toggle('full', !!kind);
   b.setAttribute('aria-label', kind ? t('pw_' + kind) : t('pw_none'));
   b.firstElementChild.replaceChildren(...(kind ? [icon(kind)] : []));
   if (kind) replay(b);
 }
+
+/** Still running through what it could be. */
+export function rollPower(kind) {
+  const b = $('btnPower');
+  if (b.dataset.at === kind && b.classList.contains('roll')) return;
+  b.dataset.at = kind; b.classList.add('roll');
+  b.firstElementChild.replaceChildren(icon(kind));
+}
+/** The edge of the screen while something is about to land on the player: 'bolt', 'locked', 'hammer' or ''. */
+export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== what) h.dataset.alert = what; }
 
 /** The panel before a rumble: the circuit, and what each power does and how to get away from it. */
 export function showRumble(G) {
@@ -239,7 +249,13 @@ function put(key, value, write) {
 
 export function updateHud({ big, small, good, near, ghost, lap, urgent, ko, time, coins: money, kmh, nitro, tank, needGas, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
-  put('place', big, (v) => { $('hPlace').firstChild.textContent = v; if (typeof v === 'string') replay($('hPlace')); });
+  put('place', big, (v) => {
+    const e = $('hPlace'), was = e.firstChild.textContent;
+    e.firstChild.textContent = v;
+    if (typeof v !== 'string') return;
+    e.classList.toggle('lost', was[0] === 'P' && v > was);      // a place lost drops in red, one gained jumps up in green
+    replay(e);
+  });
   put('podium', good, (v) => $('hPlace').classList.toggle('podium', v));
   put('urgent', urgent, (v) => $('hud').classList.toggle('urgent', v));
   text('hOf', small);
@@ -282,7 +298,7 @@ export function showResult(s) {
   ].filter(Boolean).join(' ');
   $('resNote').classList.toggle('good', s.passed);
   say($('resTalk'), s.talk);
-  $('resStars').textContent = starText(s.stars);
+  $('resStars').replaceChildren(...[...starText(s.stars)].map((c, i) => { const e = el('i', c === '★' ? 'got' : '', c); e.style.setProperty('--i', i); return e; }));
   $('resStars').setAttribute('aria-label', s.stars + '/3');
   $('starHow').textContent = s.stars < 3 && !rumble ? t('starHow') : '';
   // what the money is for: the next part or car, and how far off it is
@@ -302,6 +318,7 @@ export function showResult(s) {
   const gap = (row, i) => (s.mode === 'knockout' ? (row.out ? fmtTime(row.out) : '✓') : i ? '+' + comma((row.time - s.table[0].time).toFixed(1)) : fmtTime(row.time));
   $('resTable').replaceChildren(...s.mode === 'clock' ? medals : s.table.map((row, i) => {
     const li = el('li', row.me ? 'me' : '');
+    li.style.setProperty('--i', i);
     li.append(el('b', '', i + 1), el('span', '', row.me ? t('you') : row.name), el('small', '', row.car.name), el('i', '', gap(row, i)));
     return li;
   }));

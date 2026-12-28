@@ -14,6 +14,7 @@ import { save, store, statsOf, settleJobs, winBoss, owns, partLevel, chosenCar, 
 import * as UI from './ui.js';
 import { openDay } from './dayboard.js';
 import * as FX from './fx.js';
+import { setMap, updateMap } from './minimap.js';
 import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
@@ -408,7 +409,8 @@ export function newGame(race = raceOf(G.level)) {
   G.distM = 0; G.raceLen = race.len; G.raceT = 0;
   G.rivals = newRivals(race); G.place = race.rivals + 1; G.failed = false; G.rank = 1;
   G.stats = statsOf(CARS[G.car], daily ? lent : undefined); G.stat = newStat();
-  G.rum = rumble ? newRumble(G) : null; G.wiggle = 0; G.powerKey = true; if (rumble) driftTipAt = Infinity; UI.setPower(null, rumble);
+  G.rum = rumble ? newRumble(G) : null; G.wiggle = 0; G.powerKey = true; if (rumble) driftTipAt = Infinity; else setMap(false);
+  UI.setPower(null, rumble); UI.setAlert('');
   G.diff = road(race, 0); G.wet = slippery(G);
   G.koT = KO_FIRST; G.cp = 1; G.clock = clock ? legTime(G.diff.speed) + 4 : 0; G.stake = race.mode === 'duel' ? stakeOf(race.level, save.wallet) : 0;
   if (G.stake) { save.wallet -= G.stake; store(); }
@@ -594,8 +596,8 @@ function crash(c) {
 }
 
 /** Our side of it: the car spins off to `side`, keeps this share of its speed, and `time` scales how long it takes to catch it. */
-function struck(side, keep, time = 1) {
-  G.wreck = { yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
+function struck(side, keep, time = 1, toss = 0) {      // `toss`: how high it is thrown
+  G.wreck = { toss, side, yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
   G.stat.cleanM = G.distM; G.stat.wrecks++;
   G.speed *= keep;
   G.boosting = false; G.shotT = 0; G.drift = 0;
@@ -947,6 +949,7 @@ function takedown(r, dir) {
 }
 
 function hud() {
+  if (G.rum) updateMap(G);
   const clock = G.race.mode === 'clock', ko = G.race.mode === 'knockout';
   // who to chase: the one just in front, or for the leader the one just behind
   const near = G.rivals.filter((r) => !r.time && !r.out && (G.place === 1 ? r.dz <= 0 : r.dz > 0)).sort((a, b) => Math.abs(a.dz) - Math.abs(b.dz))[0];

@@ -20,6 +20,7 @@ import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
 import { Rumble } from './rumble.js';
+import { TOSS } from '../rumble.js';
 import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
@@ -115,7 +116,7 @@ export class World {
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
     this.works = new Works(scene);
-    this.rumble = new Rumble(scene);
+    this.rumble = new Rumble(scene, quality.particles ? 260 : 90);
     this.around = new Surroundings(R.renderer, scene);
     this.trail = quality.particles ? new Trail(scene, 300) : null;
     this.sparks = new Trail(scene, 700, 620); this.shellT = 0;      // fireworks over the finish
@@ -203,7 +204,7 @@ export class World {
     this.items.update(racing ? G : EMPTY, t, this.glows);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);
-    this.rumble.update(t, this.glows, racing);
+    this.rumble.update(dt, t, this, racing);
     this.road.uniforms.uKerb.value = racing && G.rum ? 1 : 0;
     this.poseTraffic(dt, t, racing);
     const pp = this.posePlayer(dt, t, racing);
@@ -266,9 +267,10 @@ export class World {
     // positive slip = tail out to the left while turning right
     const yaw = racing ? -(G.steerS * 0.08 + G.vx * 0.045 + G.slip + G.wiggle) : 0, [px, pz] = tiltOf(pp.slope, yaw);
     this.player.rotation.set(air ? clamp(-air.vy / 26000, -0.2, 0.2) : px, pp.heading + yaw, air ? 0 : pz, 'YXZ');
+    this.tossed = 0;
     if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
     this.wasCrashed = G.state === ST.CRASH;
-    u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = !air || air.y < 700;
+    u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = (!air || air.y < 700) && this.tossed < 60;
     u.glow.position.y = u.shadow.position.y + 3; this.underglow(t);
     u.sprung.position.y = clamp(this.heave.x, -45, 90) + (this.hop || 0); this.hop = 0;
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
@@ -288,7 +290,8 @@ export class World {
     const size = boost ? 0.75 + Math.random() * 0.35 : 0;
     const hot = u.flameMat.uniforms.uHot.value.set(fever ? 0xff8a10 : (this.look && LOOKS.flame[this.look.flame].v) ?? 0x1a7dff).multiplyScalar(1.8);
     for (const f of u.flames) { f.visible = boost; f.scale.set(1, size || 1, 1); if (boost) this.glows.on(o, f.position.x, 260, f.position.z - 260, 720, hot.r * 0.65 + 0.12, hot.g * 0.65 + 0.12, hot.b * 0.65 + 0.12); }
-    u.shell.visible = racing && (G.shield || fever) && G.state !== ST.OVER;
+    const running = G.rum && G.rum.shieldT < 2 && Math.sin(t * 26) < 0;      // the shield flickers before it runs out
+    u.shell.visible = racing && ((G.shield && !running) || fever) && G.state !== ST.OVER;
     u.shell.material.uniforms.uColor.value.set(fever ? 0xffa31a : 0x4fe3ff);
 
     this.tyres(dt, t, racing);
@@ -308,7 +311,13 @@ export class World {
     const since = G.crashFor - Math.max(G.crashT, 0), hop = since / 0.6;
     const [px, pz] = tiltOf(pp.slope, G.wreck.yaw);
     this.player.rotation.set(px, pp.heading + G.wreck.yaw, pz);
-    if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
+    const { toss, side } = G.wreck, up = Math.min(since / Math.min(0.8, G.crashFor * 0.9), 1);
+    if (toss) {                              // thrown by a power: the whole car leaves the road, and the hammer rolls it right over
+      this.tossed = 4 * up * (1 - up) * toss;
+      this.player.position.y += this.tossed;
+      if (toss > 1000) this.player.rotation.z += side * 6.2832 * up * up * (3 - 2 * up);
+      if (up === 1 && G.wreck.toss) { G.wreck.toss = 0; this.heave.v -= 1900; this.pitch.v += 1.6; G.shake = Math.max(G.shake, 12); for (let i = 0; i < 8; i++) this.smoke.puff(G.pos + rnd(-200, 200), G.playerX + rnd(-0.3, 0.3), G.speed * 0.6, 1); }
+    } else if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
     if (this.wasCrashed || G.state !== ST.CRASH) return;
     this.pitch.v += 3.2; this.lean.v += rnd(-3, 3);
     for (let i = 0; i < 16; i++) this.smoke.puff(G.pos + 300, G.playerX + rnd(-0.2, 0.2), G.speed * rnd(0.4, 1.1), 1);
@@ -380,7 +389,8 @@ export class World {
       if (row < 1 || row > ROAD_ROWS - 8) continue;
       const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
-      const o = F.add(kind, p.x, p.y + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1], r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
+      const up = r.toss ? Math.min(r.toss.t / TOSS, 1) : 0, high = up ? 4 * up * (1 - up) * r.toss.h : 0, roll = up ? r.toss.roll * 6.2832 * up * up * (3 - 2 * up) : 0;
+      const o = F.add(kind, p.x, p.y + high + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1] + roll, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
       const { tail, head } = F.lamps(kind), k = (brake ? 1.3 : 0.4) * r.see;
       for (const s of [-1, 1]) {
         L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03, -1);
@@ -389,7 +399,7 @@ export class World {
       }
       if (r.boss) for (const s of [-1, 1]) L.on(o, s * 540, 90, 0, 640, 1.1, 0.7, 0.1);          // the champion's gold underglow
       if (r.dz < 0 && (!this.chaserLight || row > this.chaserLight.row)) this.chaserLight = { lat: r.x, row, on: 0.8 };      // its beams on the road beside us
-      if (r.spin && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos + r.dz, r.x, r.v * 0.8, 1);
+      if (r.spin && !high && dt > 0 && Math.random() < dt * 40) this.smoke.puff(G.pos + r.dz, r.x, r.v * 0.8, 1);
       if (G.state === ST.COUNT && G.countT < 0.9 && Math.random() < dt * 25) this.smoke.puff(G.pos + r.dz - 300, r.x + (Math.random() < 0.5 ? 0.2 : -0.2), 0, 0.7);
     }
   }
@@ -416,7 +426,7 @@ export class World {
     const targetLat = racing ? G.playerX * 0.72 + beyond * 0.8 - G.slip * 0.22 : 0;      // swing out to show the car's flank in a drift
     this.camLat += (targetLat - this.camLat) * Math.min(1, dt * CAM.lag);
     // drop back when the nitro kicks in, close in on a wreck
-    const wantBack = CAM.back * (over ? 0.8 : arriving ? 1.3 : G.boosting && racing ? 1.12 : 1);
+    const wantBack = CAM.back * (this.tossed ? 1.25 : over ? 0.8 : arriving ? 1.3 : G.boosting && racing ? 1.12 : 1);
     this.camBack += (wantBack - this.camBack) * slow;
     this.lift = (this.lift || 0) + ((racing && G.air ? G.air.y * 0.55 : arriving ? 500 : 0) - (this.lift || 0)) * Math.min(1, dt * 7);
     if (dt > 0) this.surge.to(racing ? clamp(G.accel, -1.3, 1.1) : 0, step);
