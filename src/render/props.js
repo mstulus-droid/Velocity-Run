@@ -203,7 +203,7 @@ export class Props {
   }
 
   /** `clear`: the row around which nothing stands, so the garage camera sees the car */
-  update(track, glows, clear) {
+  update(track, glows, clear, neon) {
     this.lamp.color.copy(pal.lamp).multiplyScalar(4);
     const all = [this.posts, this.heads, this.signs, this.ads, this.tunnel, this.portals, ...Object.values(this.flora)];
     for (const m of all) m.mesh.count = 0;
@@ -225,6 +225,7 @@ export class Props {
         if (pr.kind === 'post') {
           const p = sample(i, pr.side * (WALL + 0.05), 0, ROADW), yaw = p.heading + (pr.side < 0 ? Math.PI : 0);      // the arm (local +x) reaches over the road
           this.posts.add(p, yaw); this.heads.add(p, yaw);
+          neon.lamp(p.x + Math.cos(yaw) * ARM, p.y + POST_H, p.z - Math.sin(yaw) * ARM);
           glows.add(p.x + Math.cos(yaw) * ARM, p.y + POST_H, p.z - Math.sin(yaw) * ARM, 620, L.r * 0.9, L.g * 0.9, L.b * 0.9);
         } else if (pr.kind === 'flora') {
           // one by the road, a couple further out where nobody built

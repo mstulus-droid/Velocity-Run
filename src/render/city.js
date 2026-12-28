@@ -11,6 +11,7 @@ import { G } from '../game.js';
 import { zoneNow } from '../races.js';
 import { track } from '../track.js';
 import { shared, hash, HEAD, FINISH } from './geo.js';
+import { signs } from './neon.js';
 
 const STEP = 6;           // segments per building plot
 
@@ -22,7 +23,7 @@ export class City {
     this.seed = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 2), 2);      // random, how lively
     geo.setAttribute('aSeed', this.seed);
     this.mesh = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
-      uniforms: { ...shared, uWin: { value: pal.win }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uMid: { value: pal.mid } },
+      uniforms: { ...shared, uWin: { value: pal.win }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uMid: { value: pal.mid }, uSigns: signs, uNeon: (this.neon = { value: 0 }) },
       vertexShader: `
         attribute vec2 aSeed; varying vec3 vP, vN, vW; flat varying vec3 vSize; flat varying vec2 vSeed; varying float vDepth;
         void main(){
@@ -33,7 +34,7 @@ export class City {
           vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: HEAD + `
-        varying vec3 vP, vN, vW; flat varying vec3 vSize; flat varying vec2 vSeed; uniform vec3 uWin, uEdge, uLow, uMid;
+        varying vec3 vP, vN, vW; flat varying vec3 vSize; flat varying vec2 vSeed; uniform vec3 uWin, uEdge, uLow, uMid; uniform sampler2D uSigns; uniform float uNeon;
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)) + vSeed.x * 91.7) * 43758.5453); }
         void main(){
           vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
@@ -61,11 +62,20 @@ export class City {
             vec3 avg = mix(stone * l, glass + warm * awake * .55, area);
             vec3 c = mix(avg, mix(stone * l, pane, win), fine);
             if (vP.y < 1700.) {                                            // shops at street level
-              float shop = floor(along / 1900.), sx = fract(along / 1900.), open = step(.15, h2(vec2(shop, 77.)));
+              float sw = uNeon > .01 ? width / max(1., floor(width / 1900.)) : 1900.;      // whole shops only, or the names get cut off
+              float shop = floor(along / sw), sx = fract(along / sw), open = step(.15, h2(vec2(shop, 77.)));
               float pane_ = smoothstep(.05, .07, sx) * smoothstep(.95, .93, sx) * smoothstep(80., 120., vP.y) * smoothstep(1230., 1200., vP.y);
               float sign = smoothstep(.12, .14, sx) * smoothstep(.88, .86, sx) * smoothstep(1290., 1310., vP.y) * smoothstep(1590., 1570., vP.y);
               vec3 tint = .55 + .45 * cos(6.2832 * (h2(vec2(shop, 5.)) + vec3(0., .33, .67)));
-              c = stone * l * .8 + open * (warm * pane_ * (.16 + .5 * h2(floor(vec2(along / 240., vP.y / 300.)))) + tint * sign * 1.2);
+              vec3 name = tint;
+              if (uNeon > .01) {                                          // a name in lights instead of a blank board
+                float face = abs(vN.x) > .5 ? -vN.x : vN.z, id = floor(h2(vec2(shop, 31.)) * 8.);
+                vec2 u = vec2((sx - .12) / .76, (vP.y - 1290.) / 300.), k = vec2(.5, .125);
+                if (face < 0.) u.x = 1. - u.x;
+                vec2 at = vec2(mod(id, 2.), 3. - floor(id / 2.)) + clamp(u, .01, .99), flow = vec2(along / (sw * .76), vP.y / 300.);
+                name = mix(tint, textureGrad(uSigns, at * k, dFdx(flow) * k, dFdy(flow) * k).rgb * 1.5, uNeon);
+              }
+              c = stone * l * .8 + open * (warm * pane_ * (.16 + .5 * h2(floor(vec2(along / 240., vP.y / 300.)))) + name * sign * 1.2);
             }
             // a few towers wear a strip of light up their edge, and red lamps on top
             float corner = min(along, width - along);
@@ -83,8 +93,9 @@ export class City {
     this.up = new THREE.Vector3(0, 1, 0);
   }
 
-  update() {
+  update(neon, glows) {
     let n = 0;
+    this.neon.value = pal.neon;
     const zone = zoneNow(G);
     if (!zone.city) { this.mesh.count = 0; return; }
     const from = Math.max(0, (path.playerRow | 0) - 34);
@@ -102,6 +113,7 @@ export class City {
         const p = sample(i, lat, -4, ROADW);
         this.m.compose(this.p.set(p.x, p.y, p.z), this.q.setFromAxisAngle(this.up, p.heading), this.s.set(w, h, d));
         this.mesh.setMatrixAt(n, this.m);
+        if (!back) neon.hang(k, i, side, Math.abs(lat) - w / ROADW / 2, d, h, glows);
         this.seed.setXY(n++, hash(k + 23), hash(k + 29));
       }
     }

@@ -11,6 +11,7 @@ import { Sky } from './sky.js';
 import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
+import { Neon } from './neon.js';
 import { makePlayerCar, wearCar, loadCar, Fleet, Glows, Surroundings, sweepBy, tailMat, brakeMat } from './vehicles.js';
 import { Smoke, SkidMarks } from './tyres.js';
 import { Atmos, glidePalette, pal } from './atmos.js';
@@ -108,6 +109,7 @@ export class World {
     this.items = new Items(scene);
     this.props = new Props(scene, quality);
     this.city = new City(scene, quality);
+    this.neon = new Neon(scene);
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
     this.works = new Works(scene);
@@ -174,8 +176,10 @@ export class World {
     const racing = G.state !== ST.MENU;
     this.light(dt, t);
     this.glows.begin();
-    this.props.update(track, this.glows, this.showroom ? path.playerRow : -99);
-    this.city.update();
+    this.neon.begin();
+    this.props.update(track, this.glows, this.showroom ? path.playerRow : -99, this.neon);
+    this.city.update(this.neon, this.glows);
+    this.neon.end();
     this.items.update(racing ? G : EMPTY, t, this.glows);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);

@@ -7,22 +7,23 @@ import { ZONES, zoneOf } from '../levels.js';
 import { path } from './path.js';
 import { G } from '../game.js';
 
-const COLOR_KEYS = ['top', 'mid', 'low', 'fog', 'sunA', 'sunB', 'halo', 'edge', 'lamp', 'ground', 'asphalt', 'far', 'near', 'hemi', 'win'];
-const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city'];
+const COLOR_KEYS = ['top', 'mid', 'low', 'fog', 'sunA', 'sunB', 'halo', 'edge', 'lamp', 'ground', 'asphalt', 'far', 'near', 'hemi', 'win', 'shade', 'shine'];
+const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city', 'neon', 'haze'];
+const PLAIN = { shade: 0xffffff, shine: 0xffffff, neon: 0, haze: 0 };          // for the cities that do not say
 const SIDES = ['sea', 'sand', 'snow'];          // the ground beside the road; none of them = paved
 
 /** The palette on screen right now; the render pieces read it every frame. */
 export const pal = {};
-for (const k of COLOR_KEYS) pal[k] = new THREE.Color(ZONES[0][k]);
-for (const k of NUMBERS) pal[k] = ZONES[0][k];
+for (const k of COLOR_KEYS) pal[k] = new THREE.Color(ZONES[0][k] ?? PLAIN[k]);
+for (const k of NUMBERS) pal[k] = ZONES[0][k] ?? PLAIN[k];
 for (const k of SIDES) pal[k] = 0;
 const goal = new THREE.Color();
 
 /** `snap` jumps straight there: a new run may start in another city. */
 export function glidePalette(zone, dt, snap) {
   const f = snap ? 1 : 1 - Math.exp(-dt * 1.3);
-  for (const k of COLOR_KEYS) pal[k].lerp(goal.set(zone[k]), f);
-  for (const k of NUMBERS) pal[k] += (zone[k] - pal[k]) * f;
+  for (const k of COLOR_KEYS) pal[k].lerp(goal.set(zone[k] ?? PLAIN[k]), f);
+  for (const k of NUMBERS) pal[k] += ((zone[k] ?? PLAIN[k]) - pal[k]) * f;
   for (const k of SIDES) pal[k] += ((zone.side === k ? 1 : 0) - pal[k]) * f;
 }
 

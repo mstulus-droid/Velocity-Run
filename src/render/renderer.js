@@ -9,6 +9,7 @@ import { ShaderPass } from '../../vendor/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from '../../vendor/addons/postprocessing/OutputPass.js';
 import { CAM, QUALITY, SKY_R } from '../config.js';
 import { ghosts } from './vehicles.js';
+import { pal } from './atmos.js';
 
 // Nitro rush: the edges of the frame smear outwards and split into red and blue.
 const WarpShader = {
@@ -52,7 +53,14 @@ export class Renderer {
     this.warp = new ShaderPass(WarpShader);
     this.warp.enabled = false;
     this.composer.addPass(this.warp);
-    this.composer.addPass(new OutputPass());
+    // the city's own tint, last of all: one colour for the dark parts, one for the bright
+    const out = new OutputPass(), m = out.material;
+    m.uniforms.uShade = { value: pal.shade }; m.uniforms.uShine = { value: pal.shine };
+    m.fragmentShader = m.fragmentShader.slice(0, m.fragmentShader.lastIndexOf('}')).replace('varying vec2 vUv;', 'varying vec2 vUv; uniform vec3 uShade, uShine;') + `
+      const vec3 EYE = vec3(.2126, .7152, .0722);
+      gl_FragColor.rgb *= mix(uShade / dot(uShade, EYE), uShine / dot(uShine, EYE), smoothstep(.05, .6, dot(gl_FragColor.rgb, EYE)));
+    }`;
+    this.composer.addPass(out);
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     /* reflection: the same scene from under the road */

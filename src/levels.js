@@ -46,7 +46,8 @@ export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvCon
 /* ---------- the eight cities, two levels each ----------
    city: how built up; flora: what grows by the road; side: what lies beyond it;
    sun: apparent size (0 = none), sunY: its height, sunK: the light it gives;
-   cloud, stars, wet: 0..1 */
+   cloud, stars, wet: 0..1; optional: neon (lit signs) and haze (light hanging under
+   the lamps), 0..1, and shade/shine, the tint of the picture's dark and bright parts */
 export const ZONES = [
   { id: 'Senja Neon', en: 'Neon Dusk', weather: 'none', city: 1, flora: 'palm', side: 'pave',
     aurora: 0, sun: 0.2, sunY: 0.045, sunK: 1.5, cloud: 0.55, stars: 0.35, wet: 0.35,
@@ -63,11 +64,11 @@ export const ZONES = [
     top: 0x040d20, mid: 0x123a56, low: 0xd9783c, fog: 0x2c3444, sunA: 0xffe2a8, sunB: 0xff7a30, halo: 0xff8a4a,
     edge: 0xffa62b, lamp: 0xffc890, ground: 0x0a1c26, asphalt: 0x272a30,
     far: 0x17303f, near: 0x0b1a24, hemi: 0x8aa0b8, win: 0xffd9a0 },
-  { id: 'Kota Hujan', en: 'Rain City', weather: 'rain', city: 1.25, flora: 'none', side: 'pave',
+  { id: 'Kota Hujan', en: 'Rain City', weather: 'rain', city: 1.25, flora: 'none', side: 'pave', neon: 1, haze: 1, shade: 0xd4e2ff, shine: 0xfff0dc,
     aurora: 0, sun: 0, sunY: 0.2, sunK: 0.35, cloud: 1, stars: 0, wet: 1,
     top: 0x04060c, mid: 0x0d1828, low: 0x24405c, fog: 0x15243a, sunA: 0xe8f6ff, sunB: 0x6a9ac8, halo: 0x2a5a8a,
-    edge: 0x00c8ff, lamp: 0xcfe4ff, ground: 0x0a0e14, asphalt: 0x1c2026,
-    far: 0x101c2c, near: 0x080e18, hemi: 0x5a7aa8, win: 0xbfdcff },
+    edge: 0x00c8ff, lamp: 0xffd2a4, ground: 0x0a0e14, asphalt: 0x1c2026,
+    far: 0x101c2c, near: 0x080e18, hemi: 0x5a7aa8, win: 0xffd6a0 },
   { id: 'Rimba Kabut', en: 'Misty Jungle', weather: 'firefly', city: 0, flora: 'bamboo', side: 'snow',
     aurora: 0, sun: 0, sunY: 0.25, sunK: 0.7, cloud: 0.8, stars: 0.2, wet: 0.6,
     top: 0x04120e, mid: 0x0c2a20, low: 0x3c7a58, fog: 0x1c4434, sunA: 0xe8ffe0, sunB: 0x9ae0a8, halo: 0x3a8a60,

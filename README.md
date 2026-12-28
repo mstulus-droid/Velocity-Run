@@ -99,6 +99,7 @@ src/
     road.js           asphalt (wet, reflecting), markings, barriers, ground, sea, tunnels
     sky.js            sky, sun, clouds, aurora, stars, mountains
     city.js props.js  buildings (one instanced box, facade in the shader); lamps, plants, billboards
+    neon.js           lit signs, shop names and the light under the lamps, for cities with `neon`/`haze`
     vehicles.js       model loader, paint, instanced traffic, lamp glows
     tyres.js items.js smoke and skid marks; coins and pickups
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers

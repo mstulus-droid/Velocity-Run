@@ -14,7 +14,7 @@ for (const quality of ['tinggi', 'sedang', 'rendah']) {
   await page.addInitScript((q) => localStorage.setItem('vr_quality', q), quality);
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__vr);
-  for (const city of [0, 2, 4]) {
+  for (const city of [0, 2, 3, 4]) {
     const info = await page.evaluate(async (from) => {
       const { G, newGame, renderer: { renderer: r } } = window.__vr;
       const frame = () => new Promise((res) => requestAnimationFrame(res));
