@@ -49,7 +49,7 @@ export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvCon
    cloud, stars, wet: 0..1; optional: neon (lit signs) and haze (light hanging under
    the lamps), 0..1, and shade/shine, the tint of the picture's dark and bright parts */
 export const ZONES = [
-  { id: 'Senja Neon', en: 'Neon Dusk', weather: 'none', city: 1, flora: 'palm', side: 'pave',
+  { id: 'Senja Neon', en: 'Neon Dusk', weather: 'none', city: 1, flora: 'palm', side: 'pave', neon: 1, haze: 0.35, shade: 0xf4e4ff, shine: 0xfff2e4,
     aurora: 0, sun: 0.2, sunY: 0.045, sunK: 1.5, cloud: 0.55, stars: 0.35, wet: 0.35,
     top: 0x070a1e, mid: 0x3a1746, low: 0xe8622e, fog: 0x3b1c3c, sunA: 0xffd9a0, sunB: 0xff5a2a, halo: 0xff6a3c,
     edge: 0xff2e7a, lamp: 0xffb066, ground: 0x15121a, asphalt: 0x2a2930,
