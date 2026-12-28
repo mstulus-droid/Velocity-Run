@@ -39,6 +39,7 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
   await page.waitForFunction(() => document.fullscreenElement && __vr.G.state === __vr.ST.PLAY);
 
   // arrows
+  assert.equal(await page.locator('#touchHint').isVisible(), false, 'no advice to drag');
   const l = await centre('#arrows b:first-child'), r = await centre('#arrows b:last-child'), brake = await centre('#btnBrake');
   await touch('touchStart', { x: width / 2, y: height / 2 });
   assert.equal((await wheel()).drag, false, 'dragging is off');
@@ -55,6 +56,17 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
   assert.deepEqual(await wheel(), { left: false, right: true, brake: true, drag: false });
   await touch('touchEnd');
   assert.deepEqual(await wheel(), { left: false, right: false, brake: false, drag: false });
+
+  // a thumb that lands beside the buttons still counts
+  const under = (x, y) => vr(([x, y]) => document.elementFromPoint(x, y)?.closest('button,#arrows')?.id ?? '', [x, y]), pad = await page.locator('#arrows').boundingBox();
+  for (const [x, y] of [[2, l.y], [l.x, height - 3], [r.x, height - 3], [l.x, pad.y - 70], [r.x, pad.y - 70], [pad.x + pad.width + 50, r.y]]) assert.equal(await under(x, y), 'arrows', `${x},${y}`);
+  await touch('touchStart', { x: pad.x + pad.width + 50, y: pad.y - 60 });
+  assert.deepEqual(await wheel(), { left: false, right: true, brake: false, drag: false });
+  await touch('touchEnd');
+  assert.equal(await under(brake.x - 60, brake.y - 40), 'btnBrake');
+  const nitro = await centre('#btnNitro');
+  assert.equal(await under(nitro.x - 60, nitro.y), 'btnNitro');
+  for (const id of ['btnMute', 'btnPause']) { const c = await centre('#' + id); assert.equal(await under(c.x, c.y - 20), id); }
 
   // nothing sits on top of anything else
   const boxes = await vr(() => ['#arrows', '#btnBrake', '#btnNitro', '.hudbtns', '#speedRow', '#bottles'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { s, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));

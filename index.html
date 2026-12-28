@@ -112,9 +112,14 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 .btnSteer{display:none}
 @media (hover:none),(pointer:coarse){#btnBrake{display:block}#shieldIco{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
   .btnSteer{display:inline-flex}
-  .arrows #touchHint{display:none}
+  .arrows #touchHint.on{display:none}
   .arrows #arrows{display:flex}
   .arrows #btnBrake{left:auto;right:12px;bottom:calc(156px + env(safe-area-inset-bottom,0px))}
+  /* jempol sering meleset: area sentuhnya lebih luas daripada gambarnya */
+  .arrows #arrows::before,.arrows #btnBrake::before,.arrows #btnNitro::before{content:'';position:absolute}
+  .arrows #arrows::before{inset:-80px -60px calc(-98px - env(safe-area-inset-bottom,0px)) -10px}
+  .arrows #btnBrake::before{inset:-34px -14px -8px -34px}
+  .arrows #btnNitro::before{inset:-8px -14px -6px -34px}
   .arrows #shieldIco{bottom:calc(196px + env(safe-area-inset-bottom,0px))}}
 #touchHint{position:absolute;bottom:36%;left:0;right:0;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000;display:none;animation:hintPulse 1.6s infinite}
 #touchHint.on{display:block}
