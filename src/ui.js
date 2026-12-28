@@ -8,6 +8,7 @@ import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextCar, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
+import { icon } from './icons.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -65,46 +66,45 @@ function jobLine(id) {
 }
 
 /* ---------- garage ---------- */
+let tab = 'cars', part = PARTS[0], kind = 'paint', onPick = () => {};
 /** Show one page of the garage: 'cars', 'parts' or 'looks'. */
 export function shopTab(name) {
+  tab = name;
   for (const b of $('tabs').children) { b.classList.toggle('on', b.dataset.tab === name); b.setAttribute('aria-selected', b.dataset.tab === name); }
-  for (const p of document.querySelectorAll('.page')) p.hidden = p.id !== 'tab-' + name;
-  document.querySelector('#shopOv .panel').scrollTop = 0;
+  $('shopOv').dataset.tab = name;
+  onPick(name === 'parts' ? part : name === 'looks' ? kind : 'cars');
+  $(name).querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $('shopInfo').scrollTop = 0;
+}
+/** The part of the screen the garage's panels leave to the car. */
+export function shopView() {
+  const top = $('shopTop').getBoundingClientRect().bottom, info = $('shopInfo').getBoundingClientRect(), beside = innerWidth > innerHeight;
+  const x = beside ? info.right : 0, bottom = beside ? $('strip').getBoundingClientRect().top : info.top;
+  return { x, y: top, w: Math.max(innerWidth - x, 60), h: Math.max(bottom - top, 60) };
 }
 
-export function buildShop({ onCar, onBuy, onLook }) {
+export function buildShop(on) {
+  onPick = on.onPick;
   for (const b of $('tabs').children) b.onclick = () => shopTab(b.dataset.tab);
-  for (const [kind, list] of Object.entries(LOOKS)) {
-    const row = el('div', 'look'), opts = el('div', 'opts');
-    row.dataset.look = kind;
-    row.append(el('div', 'lookName'), opts);
-    list.forEach(({ v }, i) => {
-      const b = el('button', typeof v === 'string' && v !== 'rainbow' ? 'word' : 'dot');
-      b.append(el('i'));
-      if (v === 'rainbow') b.classList.add('rainbow'); else if (typeof v === 'number') b.style.setProperty('--c', hex(v));
-      b.onclick = () => onLook(kind, i);
-      opts.append(b);
-    });
-    $('looks').append(row);
-  }
   CARS.forEach((c, i) => {
-    const b = el('button');
+    const b = el('button', 'tile');
     b.style.setProperty('--c', hex(c.color));
-    b.append(el('i'), el('span'));
-    b.onclick = () => onCar(i);
+    b.append(el('i'), el('b', '', c.name), el('small'));
+    b.onclick = () => on.onCar(i);
     $('cars').append(b);
   });
-  for (const id of PARTS) {
-    const row = el('div', 'part'), text = el('div');
-    text.append(el('b'), el('span'), el('small'));
-    const pips = el('div', 'pips');
-    for (let i = 0; i < PART_MAX; i++) pips.append(el('i'));
-    const buy = el('button', 'btn');
-    buy.onclick = () => onBuy(id);
-    row.append(text, pips, buy);
-    row.dataset.part = id;
-    $('parts').append(row);
-  }
+  const tile = (page, name, pick) => {
+    const b = el('button', 'tile');
+    b.append(icon(name), el('b'), el('small'));
+    b.onclick = () => { pick(name); onPick(name); };
+    $(page).append(b);
+    return b;
+  };
+  for (const id of PARTS) tile('parts', id, (name) => { part = name; }).dataset.part = id;
+  for (const id of Object.keys(LOOKS)) tile('looks', id, (name) => { kind = name; }).dataset.look = id;
+  $('btnBuyPart').onclick = () => on.onBuy(part);
+  $('strip').addEventListener('wheel', (e) => { $(tab).scrollLeft += e.deltaY + e.deltaX; }, { passive: true });      // a mouse has no other way along the tiles
+  $('opts').onclick = (e) => { const b = e.target.closest('button'); if (b) on.onLook(kind, [...$('opts').children].indexOf(b)); };
 }
 
 const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => 0.12 + Math.log2(s.accel * (1 + s.turbo) * (1 + 0.02 * s.gearbox)) / 2.6],
@@ -112,61 +112,70 @@ const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => 0
 
 /** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
-  const car = CARS[G.car], mine = owns(car), buy = $('btnBuyCar');
+  const car = CARS[G.car], mine = owns(car), buy = $('btnBuyCar'), dear = (price) => save.wallet < price;
   $('carName').textContent = $('menuCar').textContent = car.name;
   [...$('cars').children].forEach((b, i) => {
     const c = CARS[i], have = owns(c);
-    b.classList.toggle('on', i === G.car); b.classList.toggle('locked', !have);
+    mark(b, i === G.car); b.classList.toggle('locked', !have);
     b.setAttribute('aria-label', carLabel(c, LANG) + (have ? ' (' + t('mine') + ')' : ' (' + num(c.price) + ')'));
-    b.lastChild.textContent = have ? '✓' : c.price >= 1000 ? comma(String(c.price / 1000)) + (LANG === 'en' ? 'k' : 'rb') : c.price;
+    b.lastChild.textContent = have ? '✓ ' + t('mine') : coins(c.price);
   });
-  $('carState').textContent = mine ? t('mine') : save.wallet < car.price ? t('lacking').replace('{n}', num(car.price - save.wallet)) : '';
+  $('carState').textContent = mine ? t('mine') : dear(car.price) ? t('lacking').replace('{n}', num(car.price - save.wallet)) : '';
   buy.style.display = mine ? 'none' : '';
   buy.textContent = t('buyCar') + ' ' + coins(car.price);
-  buy.disabled = save.wallet < car.price;
-  const now = statsOf(car), rating = ratingOf(car), hp = powerOf(car);
+  buy.disabled = dear(car.price);
+
+  // the workshop: what the next stage of the chosen part does to this car
+  const n = partLevel(part), price = partPrice(part), next = tab === 'parts' && price !== undefined ? withPart(part) : undefined;
+  const rating = ratingOf(car), hp = powerOf(car), more = (value, after) => value + (after > value ? ' ▸ ' + after : '');
   $('carClass').textContent = classOf(rating); $('carClass').dataset.c = classOf(rating);
-  $('carFacts').textContent = [t('rating') + ' ' + rating, num(hp) + ' ' + t('hp'), engineOf(car, LANG), car.year].join(' · ');
+  $('carFacts').textContent = [t('rating') + ' ' + more(rating, next && ratingOf(car, next)), more(hp, next && powerOf(car, next)) + ' ' + t('hp'), ...(tab === 'cars' ? [engineOf(car, LANG), car.year] : [])].join(' · ');
   $('carReal').textContent = t('realCar').replace('{v}', car.vmax).replace('{t}', comma(String(car.t100))).replace('{m}', num(car.mass)).replace('{d}', t(car.drive));
+  const now = statsOf(car), then = next ? statsOf(car, next) : now;
   $('stats').replaceChildren(...STATS.map(([key, f]) => {
     const row = el('div', 'stat', t(key)), bar = el('i');
-    bar.style.setProperty('--v', clamp(f(now), 0.05, 1));
+    bar.style.setProperty('--v', clamp(f(now), 0.05, 1)); bar.style.setProperty('--w', clamp(f(then), 0.05, 1));
     row.append(bar);
     return row;
   }));
-  showLooks(car, mine);
   $('shopWallet').textContent = $('menuWallet').textContent = coins(save.wallet);
-  for (const row of $('parts').children) {
-    const id = row.dataset.part, n = partLevel(id), price = partPrice(id);
-    row.querySelector('b').textContent = t('pt_' + id);
-    row.querySelector('span').textContent = t('pd_' + id);
-    // the stage on offer and what it does to this car
-    const next = price === undefined ? null : withPart(id), more = next && [ratingOf(car, next) - rating, powerOf(car, next) - hp];
-    row.querySelector('small').textContent = (next ? t('stage') + ' ' + (n + 1) + ': ' : '') + t('st_' + id)[next ? n : n - 1]
-      + (next ? (more[1] ? ', +' + more[1] + ' ' + t('hp') : '') + (more[0] ? ', ' + t('rating').toLowerCase() + ' +' + more[0] : '') : '');
-    [...row.querySelector('.pips').children].forEach((p, i) => p.classList.toggle('on', i < n));
-    const b = row.querySelector('button');
-    b.textContent = price === undefined ? t('full') : coins(price);
-    b.setAttribute('aria-label', t('buy') + ' ' + t('pt_' + id));
-    b.disabled = price === undefined || price > save.wallet;
+  for (const b of $('parts').children) {
+    const id = b.dataset.part, have = partLevel(id), cost = partPrice(id);
+    mark(b, id === part);
+    b.children[1].textContent = t('pt_' + id);
+    b.lastChild.replaceChildren(...Array.from({ length: PART_MAX }, (_, i) => el('i', i < have ? 'on' : '')));
+    b.setAttribute('aria-label', t('pt_' + id) + ', ' + t('stage') + ' ' + have + '/' + PART_MAX + (cost === undefined ? '' : ' (' + num(cost) + ')'));
   }
+  $('partName').textContent = t('pt_' + part); $('partWhat').textContent = t('pd_' + part);
+  $('stages').replaceChildren(...t('st_' + part).map((name, i) => el('li', i < n ? 'on' : i === n ? 'next' : '', name)));
+  const fit = $('btnBuyPart');
+  fit.textContent = price === undefined ? t('full') : dear(price) ? t('lacking').replace('{n}', num(price - save.wallet)) : t('buy') + ' ' + coins(price);
+  fit.disabled = price === undefined || dear(price);
+  showLooks(car, mine);
 }
+const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 
 const COLOURED = ['paint', 'rim', 'glow', 'flame'];
 function showLooks(car, mine) {
   const look = lookOf(car);
-  for (const row of $('looks').children) {
-    const kind = row.dataset.look, list = LOOKS[kind], i = look[kind], had = gotLook(kind, i), coloured = COLOURED.includes(kind);
-    row.hidden = kind === 'wing' && !!car.wing;
-    const name = coloured ? '' : ': ' + t('lk_' + list[i].v);
-    row.firstChild.replaceChildren(el('b', '', t('lk_' + kind) + name), el('small', '', had ? '' : coins(list[i].price)));
-    [...row.lastChild.children].forEach((b, k) => {
-      b.classList.toggle('on', k === i); b.classList.toggle('got', gotLook(kind, k));
-      b.setAttribute('aria-label', t('lk_' + kind) + ' ' + (coloured ? k : t('lk_' + list[k].v)) + (gotLook(kind, k) ? '' : ' (' + num(list[k].price) + ')'));
-      if (!coloured) b.firstChild.textContent = t('lk_' + list[k].v);
-      else if (!k) { b.style.setProperty('--c', kind === 'paint' ? hex(car.color) : 'transparent'); b.firstChild.textContent = kind === 'paint' ? '' : '✕'; }
-    });
+  if (kind === 'wing' && car.wing) kind = 'paint';
+  for (const b of $('looks').children) {
+    const id = b.dataset.look;
+    mark(b, id === kind); b.hidden = id === 'wing' && !!car.wing;
+    b.children[1].textContent = t('lk_' + id);
+    b.lastChild.textContent = id in trial ? '⬤ ' + num(LOOKS[id][look[id]].price) : '';
   }
+  const list = LOOKS[kind], at = look[kind], coloured = COLOURED.includes(kind);
+  $('lookName').replaceChildren(el('b', '', t('lk_' + kind) + (coloured ? '' : ': ' + t('lk_' + list[at].v))), el('small', '', gotLook(kind, at) ? '' : coins(list[at].price)));
+  $('opts').replaceChildren(...list.map(({ v, price }, i) => {
+    const b = el('button', coloured ? 'dot' : 'word'), face = el('i', '', coloured ? '' : t('lk_' + v));
+    mark(b, i === at); b.classList.toggle('got', gotLook(kind, i)); b.classList.toggle('rainbow', v === 'rainbow');
+    if (coloured && !i && kind !== 'paint') face.textContent = '✕';
+    b.style.setProperty('--c', typeof v === 'number' ? hex(v) : kind === 'paint' ? hex(car.color) : 'transparent');
+    b.setAttribute('aria-label', t('lk_' + kind) + ' ' + (coloured ? i : t('lk_' + v)) + (gotLook(kind, i) ? '' : ' (' + num(price) + ')'));
+    b.append(face);
+    return b;
+  }));
   const price = trialPrice(), b = $('btnBuyLook');
   $('lookBar').hidden = !Object.keys(trial).length;
   $('lookNote').textContent = !mine ? t('buyFirst') : price > save.wallet ? t('lacking').replace('{n}', num(price - save.wallet)) : t('justTrying');

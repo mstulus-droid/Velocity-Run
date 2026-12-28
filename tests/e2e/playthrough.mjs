@@ -122,15 +122,19 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.click('#cars button:nth-child(2)');
   await page.click('#btnBuyCar');
   await page.click('#tabs [data-tab=parts]');
-  await page.click('#parts [data-part=turbo] button');
+  await page.click('#parts [data-part=turbo]');
+  await page.click('#btnBuyPart');
   // a colour is tried on first, and only stays once it is paid for
   await page.click('#tabs [data-tab=looks]');
-  await page.click('[data-look=glow] button:nth-child(2)');
+  await page.click('[data-look=glow]');
+  await page.click('#opts button:nth-child(2)');
   if (!(await page.evaluate(() => document.getElementById('btnBuyLook').disabled))) fail('a look too dear can be bought');
-  await page.click('[data-look=glow] button:nth-child(1)');
-  await page.click('[data-look=paint] button:nth-child(5)');
+  await page.click('#opts button:nth-child(1)');
+  await page.click('[data-look=paint]');
+  await page.click('#opts button:nth-child(5)');
   await page.click('#btnBuyLook');
-  await page.click('[data-look=rim] button:nth-child(3)');              // only tried on
+  await page.click('[data-look=rim]');
+  await page.click('#opts button:nth-child(3)');              // only tried on
   await page.click('#tabs [data-tab=cars]');
   const shop = await page.evaluate(() => ({ look: JSON.stringify(window.__vr.save.looks), wallet: window.__vr.save.wallet, turbo: window.__vr.save.parts.turbo, cars: window.__vr.save.cars.join() }));
   if (shop.wallet !== 0 || shop.turbo !== 1 || shop.cars !== 'i4,f4' || shop.look !== '{"f4":{"glow":0,"paint":4}}') fail('buying went wrong: ' + JSON.stringify(shop));

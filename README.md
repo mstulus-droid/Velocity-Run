@@ -94,6 +94,7 @@ src/
   input.js audio.js   keyboard/touch; sound played from recordings
   sounds.js           where each engine sweep (one per car, assets/audio/<id>.mp3), effect and song sits in assets/
   ui.js fx.js i18n.js DOM HUD and cards, 2D overlay effects, all copy
+  icons.js            line drawings on the garage tiles
   main.js             boot + loop + quality switching
   render/
     path.js           the visible window of track as a 3D curve; everything samples it
@@ -105,6 +106,7 @@ src/
     tyres.js items.js smoke and skid marks; coins and pickups
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
+    garage.js         the garage: a room of its own, and where its camera looks for each part
     works.js          road works, crates and signs of the short cuts
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror

@@ -19,6 +19,7 @@ import { Gates } from './gates.js';
 import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
+import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
 import { G, ST, wrapDz } from '../game.js';
@@ -91,7 +92,7 @@ class Spring {
 export class World {
   constructor(R, quality) {
     const { scene, camera } = R;
-    Object.assign(this, { R, scene, camera, quality, warp: 0, wet: 0, plane: ROAD_TOP, mirrorOn: false, showroom: false });
+    Object.assign(this, { R, scene, camera, quality, warp: 0, wet: 0, plane: ROAD_TOP, mirrorOn: false, showroom: false, inGarage: false });
     scene.fog = new THREE.Fog(0, shared.uFogRange.value.x, shared.uFogRange.value.y);
     shared.uFog.value = scene.fog.color;
 
@@ -131,11 +132,13 @@ export class World {
     this.inside = 0; this.zone = null; this.envT = 0;
     this._v = new THREE.Vector3(); this._target = new THREE.Vector3(); this._pos = new THREE.Vector3();
     for (const m of [this.neon.blades, this.city.mesh, this.glows.mesh, this.props.heads.mesh, this.props.ads.mesh]) m.layers.enable(LIT);
+    this.garage = new Garage(R.renderer); R.rooms.push(this.garage.scene);
     this.setQuality(quality);
   }
 
   setQuality(q) {
     this.quality = q;
+    this.garage.setQuality(q);
     this.sun.castShadow = q.shadow > 0;
     this.glows.strength.value = q.bloom ? 1 : 0.4;          // without the HDR frame overlapping glows clip to white
     this.road.shade.visible = q.shadow > 0;
@@ -172,7 +175,21 @@ export class World {
     this.wet = pal.wet;
   }
 
-  update(dt, t) {
+  /** Drive the player's car into the garage, or back out on the road. */
+  park(on) {
+    if (on === this.inGarage) return;
+    this.inGarage = on;
+    if (on) this.garage.enter(this.player); else this.garage.leave(this);
+  }
+
+  /** `free`: what the garage's panels leave open of the screen. */
+  update(dt, t, free) {
+    if (this.inGarage) {
+      this.pickCar(); this.underglow(t);
+      this.garage.update(dt, this, free);
+      this.warp = 0; this.mirrorOn = false;
+      return;
+    }
     rebuildPath(G.pos);
     const racing = G.state !== ST.MENU;
     this.light(dt, t);
@@ -219,8 +236,8 @@ export class World {
     const lat = racing ? G.playerX : this.showroom ? 0 : Math.sin(t * 0.7) * 0.18;
     const pp = { ...stand(row, lat), lat, row };
     pp.ground = pp.y;
-    const u = this.player.userData, car = CARS[G.car];
-    if (this.carId !== car.id) { this.carId = car.id; this.changeCar(car); }
+    const u = this.player.userData;
+    this.pickCar();
     const speed = racing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
     const step = Math.min(dt, 1 / 30), spdPct = clamp(G.speed / 11000, 0, 1);
     if (dt > 0) {
@@ -248,10 +265,7 @@ export class World {
     if (racing && G.wreck && G.state !== ST.PLAY) this.crashed(dt, pp, u);
     this.wasCrashed = G.state === ST.CRASH;
     u.shadow.position.y = 4 - (air ? air.y : 0); u.shadow.visible = !air || air.y < 700;
-    const neon = this.look && LOOKS.glow[this.look.glow].v;
-    u.glow.visible = !!neon && u.shadow.visible; u.glow.position.y = u.shadow.position.y + 3;
-    if (neon === 'rainbow') u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.55); else if (neon) u.glow.material.color.set(neon);
-    u.glow.material.color.multiplyScalar(0.5);
+    u.glow.position.y = u.shadow.position.y + 3; this.underglow(t);
     u.sprung.position.y = clamp(this.heave.x, -45, 90) + (this.hop || 0); this.hop = 0;
     u.sprung.rotation.set(this.pitch.x, 0, this.lean.x);
     const locked = G.braking && !G.drift && Math.sin(t * 60) > 0;           // ABS chatter
@@ -457,6 +471,18 @@ export class World {
     const q = sample(path.playerRow - 22, G.playerX * 0.5, ROAD_TOP - 200, ROADW);
     cam.position.set(p.x, p.y, p.z);
     cam.lookAt(q.x, q.y, q.z);
+  }
+
+  underglow(t) {
+    const { glow, shadow } = this.player.userData, neon = this.look && LOOKS.glow[this.look.glow].v, c = glow.material.color;
+    glow.visible = !!neon && shadow.visible;
+    if (neon === 'rainbow') c.setHSL((t * 0.25) % 1, 1, 0.55); else if (neon) c.set(neon);
+    c.multiplyScalar(0.5);
+  }
+
+  pickCar() {
+    const car = CARS[G.car];
+    if (this.carId !== car.id) { this.carId = car.id; this.changeCar(car); }
   }
 
   async changeCar(car) {

@@ -235,66 +235,121 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   .keys{display:none}
 }
 
-/* ===== garasi: mobilnya sendiri yang jadi gambar, panelnya di tepi ===== */
-#shopOv,#dayOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
+[hidden]{display:none !important}
+/* panel tepi: balapan harian */
+#dayOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
 .panel{pointer-events:auto;width:min(440px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:rgba(10,9,18,.86);text-align:left}
 .panel header{display:flex;justify-content:space-between;align-items:center;font-size:18px}
 .panel h2{font:900 18px 'Orbitron',sans-serif}
-[hidden]{display:none !important}
-#tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 14px}
-#tabs button{min-height:44px;border:0;border-bottom:3px solid rgba(255,255,255,.16);background:none;cursor:pointer;font:700 13px 'Orbitron',sans-serif;color:rgba(255,255,255,.72)}
-#tabs button.on{border-color:var(--neon);color:#fff}
-#cars{display:grid;grid-template-columns:repeat(8,1fr);gap:4px 0;margin:10px 0 6px}
-#cars button{height:56px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
-#cars i{width:36px;height:28px;transform:skewX(-14deg);border-radius:5px;background:var(--c);box-shadow:inset 0 2px 0 rgba(255,255,255,.35);font:700 13px/28px 'Orbitron',sans-serif;text-align:center;font-style:normal}
-#cars button.on i{outline:2px solid #fff;outline-offset:3px}
-#cars span{font:700 12px 'JetBrains Mono',monospace;color:rgba(255,255,255,.85)}
-#cars button.locked i{background:color-mix(in srgb,var(--c) 45%,#14141c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
-#carHead{display:flex;gap:12px;align-items:center}
-#carName{font:900 17px/1.2 'Orbitron',sans-serif}
-#carFacts,#carReal{margin-top:3px;font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.8)}
-#carClass{flex:none;width:44px;height:44px;border-radius:8px;display:grid;place-items:center;font:900 22px 'Orbitron',sans-serif;color:#0c0a14;background:#b8bcc8}
-#carClass[data-c=C]{background:#4fd6ff}#carClass[data-c=B]{background:var(--green)}#carClass[data-c=A]{background:var(--yellow)}#carClass[data-c=S]{background:#ff6a4a}
-#carBuy{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
-#carState{font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.8)}
-#btnBuyCar,#btnBuyLook{padding:10px 18px;color:#1d1300;background:var(--yellow);font-size:14px}
-#btnBuyCar:disabled,#btnBuyLook:disabled{background:rgba(255,255,255,.1);color:rgba(255,255,255,.66);cursor:default}
-#stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:12px 0 14px}
-.stat{font:600 14px 'Exo 2',sans-serif}
-.stat i{display:block;height:5px;margin-top:4px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
-.stat i::after{content:'';display:block;height:100%;background:var(--cyan);transform:scaleX(var(--v));transform-origin:0 50%;transition:transform .4s cubic-bezier(.16,1,.3,1)}
-.part{display:grid;grid-template-columns:1fr auto 92px;align-items:center;gap:10px;padding:7px 0;border-top:1px solid rgba(255,255,255,.12)}
-.part b{display:block;font:600 15px 'Exo 2',sans-serif}
-.part span{font:500 13px/1.25 'Exo 2',sans-serif;color:rgba(255,255,255,.72)}
-.part small{display:block;margin-top:2px;font:600 13px/1.25 'Exo 2',sans-serif;color:var(--green)}
-.pips{display:flex;gap:3px}
-.pips i{width:6px;height:16px;border-radius:2px;background:rgba(255,255,255,.18)}
-.pips i.on{background:var(--green)}
-.part .btn{font:700 13px 'JetBrains Mono',monospace;color:#1d1300;background:var(--yellow);padding:0 8px}
-.part .btn:disabled{background:rgba(255,255,255,.1);color:rgba(255,255,255,.66);cursor:default}
-.look{padding:9px 0 7px;border-top:1px solid rgba(255,255,255,.12)}
-.lookName{display:flex;justify-content:space-between;font:600 15px 'Exo 2',sans-serif}
-.lookName b{font-weight:600}
-.lookName small{font:700 13px 'JetBrains Mono',monospace;color:var(--yellow)}
-.opts{display:flex;flex-wrap:wrap;margin:2px -5px 0}
-.opts button{height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center;opacity:.8}
-.opts button.got{opacity:1}
-.opts .dot{width:44px}
-.opts .dot i{width:30px;height:30px;border-radius:50%;background:var(--c);border:1px solid rgba(255,255,255,.35);font:700 13px/28px 'Exo 2',sans-serif;text-align:center;font-style:normal;color:rgba(255,255,255,.75)}
-.opts .dot:not(.got) i{box-shadow:inset 0 0 0 6px rgba(10,9,18,.75)}
-.opts .rainbow i{background:conic-gradient(#f33,#fc3,#3e6,#3cf,#93f,#f33)}
-.opts .word{padding:0 5px}
-.opts .word i{padding:7px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.3);font:600 14px 'Exo 2',sans-serif}
-.opts .word:not(.got) i{border-style:dashed;color:rgba(255,255,255,.75)}
-.opts button.on i{outline:2px solid #fff;outline-offset:2px}
-#lookBar{display:flex;align-items:center;gap:10px;margin-right:auto;font:600 14px/1.2 'Exo 2',sans-serif}
 .panel footer{margin:6px -22px 0;display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:-20px;padding:16px 22px 20px;background:linear-gradient(transparent,#0a0912 12px)}
 .panel footer .btn-primary{padding:12px 22px;font-size:14px}
 @media (max-width:760px){
-  #shopOv,#dayOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
+  #dayOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
   .panel{width:100%;max-height:66%;padding:14px 16px}
   .panel footer{bottom:-14px;margin:6px -16px 0;padding:16px 16px 14px}
-  #btnBuyLook{padding:10px 12px;white-space:nowrap}
+}
+
+/* ===== garasi: ruang 3D (render/garage.js), panelnya hanya di tepi supaya mobilnya kelihatan ===== */
+#shopOv{display:grid;grid-template:auto 1fr auto/340px 1fr;grid-template-areas:'top top' 'info .' 'strip strip';padding:0;text-align:left;background:none;backdrop-filter:none;touch-action:none;cursor:grab;transition:opacity .2s}
+#shopOv:active{cursor:grabbing}
+#shopTop{grid-area:top;display:flex;align-items:center;gap:10px 22px;padding:calc(12px + env(safe-area-inset-top,0px)) 24px 12px;background:linear-gradient(180deg,rgba(4,4,8,.92),rgba(4,4,8,.6) 70%,transparent);cursor:default}
+#shopTop h2{font:italic 900 24px 'Orbitron',sans-serif}
+#shopWallet{margin-left:auto;font-size:19px}
+#btnShopClose{padding:10px 22px;font-size:14px}
+#tabs{display:flex;gap:4px}
+#tabs button{min-height:44px;padding:0 20px;border:0;border-bottom:3px solid transparent;background:rgba(255,255,255,.07);transform:skewX(-12deg);cursor:pointer;font:700 13px 'Orbitron',sans-serif;color:rgba(255,255,255,.75);pointer-events:auto}
+#tabs button:hover{background:rgba(255,255,255,.16)}
+#tabs button.on{border-color:#fff;background:var(--neon);color:#fff}
+
+#shopInfo{grid-area:info;align-self:center;max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin-left:24px;padding:16px 18px;border-left:4px solid var(--neon);background:linear-gradient(90deg,rgba(6,6,11,.88),rgba(6,6,11,.66));cursor:default}
+#shopOv:not([data-tab=cars]) :is(#carBuy,#carReal),#shopOv:not([data-tab=parts]) #partInfo,#shopOv:not([data-tab=looks]) #lookInfo,#shopOv[data-tab=looks] #stats{display:none}
+#carHead{display:flex;gap:12px;align-items:center}
+#carName{font:italic 900 19px/1.15 'Orbitron',sans-serif}
+#carFacts,#carReal{margin-top:4px;font:600 14px/1.35 'Exo 2',sans-serif;color:rgba(255,255,255,.82)}
+#carReal{margin-top:8px}
+#carClass{flex:none;width:46px;height:46px;transform:skewX(-10deg);border-radius:6px;display:grid;place-items:center;font:900 24px 'Orbitron',sans-serif;color:#0c0a14;background:#b8bcc8}
+#carClass[data-c=C]{background:#4fd6ff}#carClass[data-c=B]{background:var(--green)}#carClass[data-c=A]{background:var(--yellow)}#carClass[data-c=S]{background:#ff6a4a}
+#stats{display:grid;gap:8px;margin-top:14px}
+.stat{display:grid;grid-template-columns:104px 1fr;align-items:center;font:600 14px 'Exo 2',sans-serif}
+.stat i{position:relative;height:9px;transform:skewX(-20deg);background:rgba(255,255,255,.15);overflow:hidden}
+.stat i::before,.stat i::after{content:'';position:absolute;inset:0;transform-origin:0 50%;transition:transform .4s cubic-bezier(.16,1,.3,1)}
+.stat i::before{background:var(--green);transform:scaleX(var(--w))}
+.stat i::after{background:#fff;transform:scaleX(var(--v))}
+#carBuy{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;margin-top:12px;font:600 14px 'Exo 2',sans-serif}
+.buy{padding:10px 18px;border-radius:4px;color:#1d1300;background:var(--yellow);font-size:14px;white-space:nowrap}
+.buy:hover:not(:disabled){background:#ffd768}
+.buy:disabled{background:rgba(255,255,255,.13);color:rgba(255,255,255,.75);cursor:default}
+#partInfo{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.18)}
+#partName{font:900 16px 'Orbitron',sans-serif}
+#partWhat{margin-top:3px;font:500 14px/1.35 'Exo 2',sans-serif;color:rgba(255,255,255,.85)}
+#stages{list-style:none;counter-reset:s;margin:9px 0 12px;font:600 14px 'Exo 2',sans-serif}
+#stages li{counter-increment:s;display:flex;gap:9px;padding:3px 8px;color:rgba(255,255,255,.62)}
+#stages li::before{content:counter(s);font-family:'JetBrains Mono',monospace}
+#stages li.on{color:var(--green)}#stages li.on::before{content:'✓'}
+#stages li.next{background:rgba(255,197,61,.18);color:#fff}
+#btnBuyPart{width:100%;position:sticky;bottom:0}
+#lookInfo{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.18)}
+#lookName{display:flex;justify-content:space-between;font:700 15px 'Exo 2',sans-serif}
+#lookName small{font:700 14px 'JetBrains Mono',monospace;color:var(--yellow)}
+#opts{display:flex;flex-wrap:wrap;margin:6px -6px 0}
+#opts button{height:46px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+#opts .dot{width:46px}
+#opts .dot i{width:32px;height:32px;border-radius:50%;background:var(--c);border:1px solid rgba(255,255,255,.5);font:700 13px/30px 'Exo 2',sans-serif;text-align:center;font-style:normal;color:rgba(255,255,255,.85)}
+#opts .dot:not(.got) i{box-shadow:inset 0 0 0 6px rgba(10,9,18,.75)}
+#opts .rainbow i{background:conic-gradient(#f33,#fc3,#3e6,#3cf,#93f,#f33)}
+#opts .word{padding:0 5px}
+#opts .word i{padding:7px 11px;border-radius:4px;border:1px solid rgba(255,255,255,.4);font:600 14px 'Exo 2',sans-serif}
+#opts .word:not(.got) i{border-style:dashed;color:rgba(255,255,255,.8)}
+#opts button.on i{outline:2px solid #fff;outline-offset:2px}
+#lookBar{display:flex;align-items:center;gap:10px;margin-top:10px;font:600 14px/1.2 'Exo 2',sans-serif}
+
+#strip{grid-area:strip;min-width:0;padding:22px 0 calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(0deg,rgba(4,4,8,.94),rgba(4,4,8,.6) 70%,transparent);cursor:default}
+.page{display:none;gap:7px;padding:4px 30px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none}
+.page::-webkit-scrollbar{display:none}
+[data-tab=cars] #cars,[data-tab=parts] #parts,[data-tab=looks] #looks{display:flex}
+.tile{flex:none;width:128px;height:84px;padding:9px 6px 7px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;transform:skewX(-10deg);border:1px solid rgba(255,255,255,.2);border-bottom:3px solid rgba(255,255,255,.3);background:rgba(16,17,24,.86);cursor:pointer}
+.tile>*{transform:skewX(10deg)}
+.tile:hover{background:rgba(48,50,64,.9)}
+.tile.on{border-color:var(--neon);background:linear-gradient(0deg,rgba(255,46,110,.5),rgba(255,46,110,.14));box-shadow:0 0 22px var(--neon-dim)}
+.tile svg{width:30px;height:30px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tile b{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px/1.2 'Exo 2',sans-serif}
+.tile small{display:flex;gap:3px;min-height:14px;font:700 12px/14px 'JetBrains Mono',monospace;color:var(--yellow)}
+.tile small i{width:13px;height:6px;margin-top:4px;background:rgba(255,255,255,.22)}
+.tile small i.on{background:var(--green)}
+#cars .tile>i{width:62px;height:16px;border-radius:9px 14px 3px 3px;background:var(--c);box-shadow:inset 0 3px 0 rgba(255,255,255,.4)}
+#cars .tile:not(.locked) small{color:var(--green)}
+#cars .tile.locked>i{opacity:.55}
+
+/* HP tegak: keterangan di atas ubin */
+@media (orientation:portrait){
+  #shopOv{grid-template:auto 1fr auto auto/100%;grid-template-areas:'top' '.' 'info' 'strip'}
+  #shopTop{flex-wrap:wrap;gap:8px 12px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px}
+  #shopTop h2{font-size:19px}#shopWallet{font-size:16px}#btnShopClose{padding:9px 16px;font-size:13px}
+  #tabs{order:1;width:100%;padding:0 5px}#tabs button{flex:1;padding:0 4px;font-size:12px}
+  #shopInfo{margin:0 10px;padding:11px 13px;max-height:46vh;align-self:end}
+  #carName{font-size:17px}#carClass{width:40px;height:40px;font-size:20px}
+  #stats{grid-template-columns:1fr 1fr;gap:6px 16px;margin-top:10px}
+  .stat{display:block;font-size:13px}.stat i{display:block;height:6px;margin-top:3px}
+  #partInfo,#lookInfo{margin-top:10px;padding-top:9px}
+  #stages{display:grid;grid-template-columns:1fr 1fr;margin:6px 0 9px;font-size:13px}#stages li{padding:2px 5px;gap:6px}
+  #strip{padding-top:9px}.page{padding:4px 18px}.tile{width:108px;height:78px}
+}
+/* layar pendek: hanya tahap yang ditawarkan; sudah sampai mana terlihat di ubinnya */
+@media (orientation:landscape) and (max-height:700px){#stages li:not(.next,.on:last-child){display:none}#stats{gap:3px;margin-top:8px}#partInfo{margin-top:9px;padding-top:8px}#stages{margin:5px 0 8px}}
+@media (orientation:portrait) and (max-height:700px){#carReal,#stages li:not(.next,.on:last-child){display:none}#stats{grid-template-columns:1fr 1fr 1fr}.tile{height:70px}#shopInfo{padding:8px 12px}#carClass{width:34px;height:34px}#partInfo,#lookInfo{margin-top:7px;padding-top:6px}#btnBuyPart{min-height:40px;padding:6px}#partWhat{font-size:13px;line-height:1.25}}
+/* HP mendatar */
+@media (orientation:landscape) and (max-height:480px){
+  #shopOv{grid-template-columns:min(300px,40vw) 1fr}
+  #shopTop{padding:6px 16px;gap:14px}#shopTop h2{font-size:16px}#shopWallet{font-size:15px}#tabs button{padding:0 12px;font-size:12px}#btnShopClose{padding:8px 14px;font-size:12px}
+  #shopInfo{margin-left:12px;padding:9px 12px}
+  #carReal{display:none}#carName{font-size:15px}#carClass{width:36px;height:36px;font-size:18px}#carFacts{font-size:13px}
+  #stats{gap:4px;margin-top:8px}.stat{grid-template-columns:90px 1fr;font-size:13px}.stat i{height:7px}
+  #partInfo,#lookInfo{margin-top:8px;padding-top:7px}
+  #shopOv[data-tab=parts] #stats{display:none}
+  #partName{font-size:14px}#partWhat{font-size:13px;margin:0}#stages{margin:4px 0 6px;font-size:13px;line-height:1.35}#stages li{padding:0 6px}#btnBuyPart,#btnBuyLook{min-height:38px;padding:6px 12px}
+  #opts{margin-top:2px}#opts button{height:40px}#opts .word{padding:0 3px}#opts .word i{padding:6px 8px;font-size:13px}#lookBar{margin-top:5px}
+  #carBuy{margin-top:6px}
+  #strip{padding:6px 0 8px}.page{padding:2px 18px}.tile{width:104px;height:64px;padding:5px 4px 4px}.tile svg{width:22px;height:22px}#cars .tile>i{height:12px}
 }
 
 /* ===== balapan harian ===== */
@@ -386,11 +441,13 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     "./src/game.js": "./src/game.js?v=8",
     "./src/ghost.js": "./src/ghost.js?v=8",
     "./src/i18n.js": "./src/i18n.js?v=8",
+    "./src/icons.js": "./src/icons.js?v=8",
     "./src/input.js": "./src/input.js?v=8",
     "./src/levels.js": "./src/levels.js?v=8",
     "./src/races.js": "./src/races.js?v=8",
     "./src/render/atmos.js": "./src/render/atmos.js?v=8",
     "./src/render/city.js": "./src/render/city.js?v=8",
+    "./src/render/garage.js": "./src/render/garage.js?v=8",
     "./src/render/gates.js": "./src/render/gates.js?v=8",
     "./src/render/geo.js": "./src/render/geo.js?v=8",
     "./src/render/items.js": "./src/render/items.js?v=8",
@@ -488,23 +545,31 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   </div>
 </div>
 
-<!-- GARASI -->
+<!-- GARASI: bilah atas, keterangan di kiri (di HP tegak: di atas deretan ubin), ubin di bawah; sisanya mobilnya -->
 <div class="overlay" id="shopOv">
-  <div class="panel">
-    <header><h2 data-key="shop">GARASI</h2><span class="money" id="shopWallet">⬤ 0</span></header>
+  <header id="shopTop">
+    <h2 data-key="shop">GARASI</h2>
     <div id="tabs" role="tablist"><button role="tab" data-tab="cars" data-key="tabCars">MOBIL</button><button role="tab" data-tab="parts" data-key="tabParts">BENGKEL</button><button role="tab" data-tab="looks" data-key="tabLooks">TAMPILAN</button></div>
-    <div id="carHead"><b id="carClass"></b><div><div id="carName"></div><div id="carFacts"></div><div id="carReal"></div></div></div>
-    <div class="page" id="tab-cars">
-      <div id="cars" role="group"></div>
-      <div id="carBuy"><span id="carState"></span><button class="btn" id="btnBuyCar"></button></div>
-      <div id="stats"></div>
+    <span class="money" id="shopWallet">⬤ 0</span>
+    <button class="btn btn-primary" id="btnShopClose" data-key="shopClose">SELESAI</button>
+  </header>
+  <section id="shopInfo">
+    <div id="carHead"><b id="carClass"></b><div><div id="carName"></div><div id="carFacts"></div></div></div>
+    <div id="carReal"></div>
+    <div id="stats"></div>
+    <div id="carBuy"><span id="carState"></span><button class="btn buy" id="btnBuyCar"></button></div>
+    <div id="partInfo">
+      <b id="partName"></b><p id="partWhat"></p>
+      <ol id="stages"></ol>
+      <button class="btn buy" id="btnBuyPart"></button>
     </div>
-    <div class="page" id="tab-parts" hidden><div id="parts"></div></div>
-    <div class="page" id="tab-looks" hidden>
-      <div id="looks"></div>
+    <div id="lookInfo">
+      <div id="lookName"></div>
+      <div id="opts"></div>
+      <div id="lookBar"><button class="btn buy" id="btnBuyLook"></button><span id="lookNote"></span></div>
     </div>
-    <footer><div id="lookBar" hidden><button class="btn" id="btnBuyLook"></button><span id="lookNote"></span></div><button class="btn btn-primary" id="btnShopClose" data-key="shopClose">SELESAI</button></footer>
-  </div>
+  </section>
+  <nav id="strip"><div class="page" id="cars"></div><div class="page" id="parts"></div><div class="page" id="looks"></div></nav>
 </div>
 
 <!-- BALAPAN HARIAN -->

@@ -84,7 +84,7 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   assert.equal((await wheel()).gas, true, 'beside the gas pedal');
   await touch('touchEnd');
   assert.equal(await under(brake.x - 36, brake.y), 'pedals');
-  const size = await vr(() => ['btnGas', 'btnBrake', 'btnNitro'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width * b.height; }));
+  const size = await vr(() => ['btnGas', 'btnBrake', 'btnNitro'].map((id) => { const b = document.getElementById(id); return b.offsetWidth * b.offsetHeight; }));
   assert(size[0] > size[1] * 1.8 && size[1] > size[2], 'gas, brake, nitro: from large to small');
   for (const id of ['btnMute', 'btnPause']) { const c = await centre('#' + id); assert.equal(await under(c.x, c.y - 20), id); }
 
@@ -97,6 +97,23 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   await page.waitForFunction(() => window.__vr);
   assert.equal(await vr(() => __vr.input.arrows), true);
   await shot('judul');
+
+  // the garage: every page has its button in reach, and a drag beside the panels turns the car
+  await page.locator('#btnShop').tap();
+  for (const [tab, button] of [['cars', '#shopWallet'], ['parts', '#btnBuyPart'], ['looks', '#opts button:last-child']]) {
+    await page.locator(`#tabs [data-tab=${tab}]`).tap();
+    const c = await centre(button);
+    assert(c.x > 0 && c.x < width && c.y > 0 && c.y < height, button + ' is on the screen');
+    assert.equal(await vr(([x, y, s]) => !!document.elementFromPoint(x, y)?.closest(s), [c.x, c.y, button]), true, button + ' is not covered');
+    const free = await vr(() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), i = r('shopInfo'); return innerWidth > innerHeight ? innerWidth - i.right : i.top - r('shopTop').bottom; });
+    assert(free > height * 0.25, 'room left for the car on ' + tab + ': ' + free);
+    await page.waitForTimeout(700); await shot('garasi-' + tab);
+  }
+  const at = { x: width * 0.75, y: height * 0.3 }, turned = () => vr(() => __vr.world.garage.turned), t0 = await turned();
+  await touch('touchStart', at); await touch('touchMove', { x: at.x - 80, y: at.y }); await settled(); await touch('touchEnd');
+  assert((await turned()) > t0 + 0.4, 'the car turns');
+  await page.locator('#btnShopClose').tap();
+  await page.waitForFunction(() => !__vr.world.inGarage && __vr.world.player.parent === __vr.world.scene);
   await context.close();
   console.log('ok', width, 'x', height);
 }

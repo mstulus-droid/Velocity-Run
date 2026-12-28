@@ -29,7 +29,7 @@ const WarpShader = {
     }`,
 };
 
-const BACK = 0x05060c;
+const BACK = 0x05060c, PLAIN = new THREE.Color(1, 1, 1);
 
 export class Renderer {
   constructor(canvas, qualityKey) {
@@ -41,11 +41,12 @@ export class Renderer {
     this.renderer.setClearColor(BACK, 1);
 
     this.scene = new THREE.Scene();
+    this.rooms = [];                                 // other scenes the same picture can show: the garage
     this.camera = new THREE.PerspectiveCamera(CAM.fov, innerWidth / innerHeight, 60, SKY_R * 1.25);
     this.camera.layers.enable(1);                    // layer 1: seen directly but left out of the reflection
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.antialias ? 4 : 0 }));
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.shot = new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.55, 0.9);
     // one undefined pixel (0/0 somewhere in a material) would be blurred over the whole frame and turn it black
     // (tested by its bits: compilers drop comparisons that only a NaN would fail)
@@ -56,7 +57,7 @@ export class Renderer {
     this.warp.enabled = false;
     this.composer.addPass(this.warp);
     // the city's own tint, last of all: one colour for the dark parts, one for the bright
-    const out = new OutputPass(), m = out.material;
+    const out = new OutputPass(), m = out.material; this.tint = m.uniforms;
     m.uniforms.uShade = { value: pal.shade }; m.uniforms.uShine = { value: pal.shine };
     m.fragmentShader = m.fragmentShader.slice(0, m.fragmentShader.lastIndexOf('}')).replace('varying vec2 vUv;', 'varying vec2 vUv; uniform vec3 uShade, uShine;') + `
       const vec3 EYE = vec3(.2126, .7152, .0722);
@@ -92,7 +93,6 @@ export class Renderer {
     this.renderer.shadowMap.enabled = q.shadow > 0;
     this.bloom.enabled = q.bloom;
     this.bloom.strength = q.bloomStrength;
-    this.underCam.layers.set(q.lightsOnly ? LIT : 0);
     this.resize();
   }
 
@@ -104,7 +104,7 @@ export class Renderer {
     this.waiting = true;
     const before = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.bloom.enabled ? this.composer.readBuffer : null);      // tone mapping is part of the shader
-    const ready = this.renderer.compileAsync(this.scene, this.camera);
+    const ready = Promise.all([this.scene, ...this.rooms].map((s) => this.renderer.compileAsync(s, this.camera)));
     this.renderer.setRenderTarget(before);
     this.renderer.compile(this.glassScene, this.rearCam);      // the mirror: else its first look back stops the race for a moment
     try { await ready; } finally { this.waiting = false; }
@@ -130,25 +130,26 @@ export class Renderer {
     this.warp.uniforms.amount.value = k * 0.45;
   }
 
-  /** The view reflected in the plane y = `h`; road.js flips it back when it reads it. */
-  renderUnder(h) {
+  /** `scene` reflected in the plane y = `h`, or only the things in it on `layer`; road.js flips it back when it reads it. */
+  renderUnder(h, scene, layer) {
     const c = this.camera, u = this.underCam;
     c.updateMatrixWorld();
     const e = c.matrixWorld.elements;
     // right stays, up and back are mirrored; negating up as well keeps it a rotation
-    u.matrixAutoUpdate = false;
+    u.matrixAutoUpdate = false; u.layers.set(layer);
     u.matrix.set(
       e[0], -e[4], e[8], e[12],
       -e[1], e[5], -e[9], 2 * h - e[13],
       e[2], -e[6], e[10], e[14],
       0, 0, 0, 1);
     u.matrixWorld.copy(u.matrix); u.matrixWorldInverse.copy(u.matrix).invert(); u.matrixWorldAutoUpdate = false;
-    u.projectionMatrix.copy(c.projectionMatrix); u.projectionMatrixInverse.copy(c.projectionMatrixInverse);
+    u.projectionMatrix.copy(c.projectionMatrix); u.projectionMatrix.elements[9] *= -1;      // a picture moved up (setViewOffset) moves down in here
+    u.projectionMatrixInverse.copy(u.projectionMatrix).invert();
     const shadows = this.renderer.shadowMap.autoUpdate;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setRenderTarget(this.under);
-    if (this.q.lightsOnly) this.renderer.setClearColor(0, 1);      // the lights are added to the road's own sky colour
-    this.renderer.render(this.scene, u);
+    if (layer === LIT) this.renderer.setClearColor(0, 1);      // the lights are added to the road's own sky colour
+    this.renderer.render(scene, u);
     this.renderer.setClearColor(BACK, 1);
     this.renderer.setRenderTarget(null);
     this.renderer.shadowMap.autoUpdate = shadows;
@@ -156,9 +157,14 @@ export class Renderer {
 
   render(world) {
     if (this.waiting) return;
-    if (this.reflection && world.wet > 0.05) this.renderUnder(world.plane);
+    const room = world.inGarage ? world.garage : null, scene = this.shot.scene = room ? room.scene : this.scene;
+    this.tint.uShade.value = room ? PLAIN : pal.shade; this.tint.uShine.value = room ? PLAIN : pal.shine;
+    if (room) {
+      room.mirror.value = this.under.texture; room.shine.value = this.q.mirror ? 1 : 0;
+      if (this.q.mirror) this.renderUnder(0, scene, 0);
+    } else if (this.reflection && world.wet > 0.05) this.renderUnder(world.plane, scene, this.q.lightsOnly ? LIT : 0);
     if (this.bloom.enabled) { this.composer.render(); this.warm = true; }
-    else this.renderer.render(this.scene, this.camera);
+    else this.renderer.render(scene, this.camera);
     if (world.mirrorOn) this.renderRear(world);
   }
 

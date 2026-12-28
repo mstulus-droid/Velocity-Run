@@ -81,12 +81,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function openShop() {
   if (G.state !== ST.MENU) toMenu();
   Snd.ensure();
-  UI.shopTab('cars');
-  UI.showCars(G);
+  UI.shopTab('cars', G);
   UI.show('menu', false); UI.show('shopOv', true);
 }
 $('btnShop').onclick = $('btnOverShop').onclick = openShop;
 $('btnShopClose').onclick = $('btnDayClose').onclick = toMenu;
+
+// dragging beside the panels turns the car round
+let finger = null, from = null;
+$('shopOv').addEventListener('pointerdown', (e) => { if (e.target === $('shopOv')) { finger = e.pointerId; from = e; } });
+addEventListener('pointermove', (e) => { if (e.pointerId === finger) { world.garage.turn(e.clientX - from.clientX, e.clientY - from.clientY); from = e; } });
+// else Chrome takes a quick swipe for scrolling and swallows the tap that follows
+$('shopOv').addEventListener('touchmove', (e) => { if (e.target === $('shopOv')) e.preventDefault(); }, { passive: false });
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, (e) => { if (e.pointerId === finger) finger = null; });
 
 /* ---------- the race of the day ---------- */
 function daily() {
@@ -100,6 +107,7 @@ $('dayAgain').onclick = sendAgain;
 
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
+  onPick: (name) => { world.garage.show(name); UI.showCars(G); },
   onBuy: (id) => { if (buyPart(id)) { G.stats = statsOf(CARS[G.car]); Snd.cash(true); UI.showCars(G); } },
   onLook: (kind, i) => { wear(CARS[G.car], kind, i); world.dress(); Snd.tryOn(kind); UI.showCars(G); },
 });
@@ -150,8 +158,9 @@ function loop(now) {
   if (dt > 0.05) dt = 0.05;
   if (G.state !== ST.PAUSE) update(dt);
   if (G.state === ST.MENU) G.pos = (G.pos + dt * 2400) % track.length;      // attract mode: drift down the road behind the menu
-  world.showroom = isOn('shopOv') || (isOn('dayOv') && G.state === ST.MENU);
-  world.update(G.state === ST.PAUSE ? 0 : dt, G.t);
+  world.showroom = isOn('dayOv') && G.state === ST.MENU;
+  world.park(isOn('shopOv'));
+  world.update(G.state === ST.PAUSE ? 0 : dt, G.t, world.inGarage ? UI.shopView() : null);
   R.setWarp(world.warp);
   R.render(world);
   FX.drawFx({ countdown: G.state === ST.COUNT ? G.countT : 0, names: world.names() });
