@@ -76,9 +76,12 @@ export const KINDS = {
 /* ---------- quality profiles ---------- */
 // Picked once at boot from the device, then downgraded automatically if the
 // frame rate can't hold up (see main.js).
+// mirror: size of the wet road's reflection, a share of the screen; lightsOnly: it shows
+// just what shines (layer LIT), a handful of draw calls instead of the whole scene.
+export const LIT = 2;
 export const QUALITY = {
   tinggi: { maxPixelRatio: 2, bloom: true, bloomStrength: 0.42, antialias: true, stars: 900, props: 56, weather: 900, buildings: 150, particles: true, mirror: 0.5, shadow: 2048 },
-  sedang: { maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.36, antialias: true, stars: 500, props: 40, weather: 420, buildings: 96, particles: true, mirror: 0, shadow: 1024 },
+  sedang: { maxPixelRatio: 1.5, bloom: true, bloomStrength: 0.36, antialias: true, stars: 500, props: 40, weather: 420, buildings: 96, particles: true, mirror: 0.3, lightsOnly: true, shadow: 1024 },
   rendah: { maxPixelRatio: 1, bloom: false, bloomStrength: 0, antialias: false, stars: 260, props: 26, weather: 160, buildings: 60, particles: false, mirror: 0, shadow: 0 },
 };
 export const QUALITY_ORDER = ['tinggi', 'sedang', 'rendah'];

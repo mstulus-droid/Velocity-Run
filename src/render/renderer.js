@@ -7,7 +7,7 @@ import { RenderPass } from '../../vendor/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../../vendor/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from '../../vendor/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from '../../vendor/addons/postprocessing/OutputPass.js';
-import { CAM, QUALITY, SKY_R } from '../config.js';
+import { CAM, LIT, QUALITY, SKY_R } from '../config.js';
 import { ghosts } from './vehicles.js';
 import { pal } from './atmos.js';
 
@@ -29,6 +29,8 @@ const WarpShader = {
     }`,
 };
 
+const BACK = 0x05060c;
+
 export class Renderer {
   constructor(canvas, qualityKey) {
     const q = QUALITY[qualityKey];
@@ -36,7 +38,7 @@ export class Renderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.setClearColor(0x05060c, 1);
+    this.renderer.setClearColor(BACK, 1);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAM.fov, innerWidth / innerHeight, 60, SKY_R * 1.25);
@@ -90,6 +92,7 @@ export class Renderer {
     this.renderer.shadowMap.enabled = q.shadow > 0;
     this.bloom.enabled = q.bloom;
     this.bloom.strength = q.bloomStrength;
+    this.underCam.layers.set(q.lightsOnly ? LIT : 0);
     this.resize();
   }
 
@@ -118,8 +121,8 @@ export class Renderer {
     if (this.q.mirror) this.under.setSize(Math.round(w * r * this.q.mirror), Math.round(h * r * this.q.mirror));
   }
 
-  /** The texture wet roads look into, or null on settings without one. */
-  get reflection() { return this.q.mirror ? this.under.texture : null; }
+  /** The texture wet roads look into, or null on settings without one. A phone that cannot keep up loses it first. */
+  get reflection() { return this.q.mirror && !(this.q.lightsOnly && this.scale < 1) ? this.under.texture : null; }
 
   /** Strength of the nitro smear, 0..1. */
   setWarp(k) {
@@ -144,14 +147,16 @@ export class Renderer {
     const shadows = this.renderer.shadowMap.autoUpdate;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setRenderTarget(this.under);
+    if (this.q.lightsOnly) this.renderer.setClearColor(0, 1);      // the lights are added to the road's own sky colour
     this.renderer.render(this.scene, u);
+    this.renderer.setClearColor(BACK, 1);
     this.renderer.setRenderTarget(null);
     this.renderer.shadowMap.autoUpdate = shadows;
   }
 
   render(world) {
     if (this.waiting) return;
-    if (this.q.mirror && world.wet > 0.05) this.renderUnder(world.plane);
+    if (this.reflection && world.wet > 0.05) this.renderUnder(world.plane);
     if (this.bloom.enabled) { this.composer.render(); this.warm = true; }
     else this.renderer.render(this.scene, this.camera);
     if (world.mirrorOn) this.renderRear(world);

@@ -3,7 +3,7 @@
 // player's car, and the cameras.
 
 import * as THREE from 'three';
-import { ROADW, SEGLEN, SEG_R, ROAD_ROWS, CAM, CAR, KINDS, UNITS_PER_M, clamp, rnd } from '../config.js';
+import { ROADW, SEGLEN, SEG_R, ROAD_ROWS, CAM, CAR, KINDS, LIT, UNITS_PER_M, clamp, rnd } from '../config.js';
 import { track } from '../track.js';
 import { path, rebuildPath, sample, rowForDz } from './path.js';
 import { Road, ROAD_TOP } from './road.js';
@@ -130,6 +130,7 @@ export class World {
     this.camBack = CAM.back; this.camLat = 0; this.fov = CAM.fov; this.roll = 0; this.rolled = 0; this.glance = 0;
     this.inside = 0; this.zone = null; this.envT = 0;
     this._v = new THREE.Vector3(); this._target = new THREE.Vector3(); this._pos = new THREE.Vector3();
+    for (const m of [this.neon.blades, this.city.mesh, this.glows.mesh, this.props.heads.mesh, this.props.ads.mesh]) m.layers.enable(LIT);
     this.setQuality(quality);
   }
 
@@ -190,7 +191,7 @@ export class World {
     this.fleet.end(); this.glows.end();
     this.road.update({
       car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 },
-      chaser: this.chaserLight, mirror: this.R.reflection, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
+      chaser: this.chaserLight, mirror: this.R.reflection, lightsOnly: this.R.q.lightsOnly, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
     });
     this.poseCamera(dt, t, racing, pp);
     this.lastState = G.state;

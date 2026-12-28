@@ -168,11 +168,13 @@ export class Road {
           float far = smoothstep(90000., 30000., vDepth);
           vec3 m = vec3(0.);
           // rough water smears lights up and down, hardly sideways
-          for (int i = 0; i < 5; i++) {
-            vec2 u = uv + vec2(rip.x * .012, rip.y * .03 + (float(i) - 2.) * .011 * (1.15 - puddle)) ;
+          int n = uMirrorOn > 1.5 ? 3 : 5;
+          for (int i = 0; i < n; i++) {
+            vec2 u = uv + vec2(rip.x * .012, rip.y * .03 + (float(i) / float(n - 1) - .5) * .044 * (1.15 - puddle)) ;
             m += texture2D(uMirror, vec2(u.x, 1. - u.y)).rgb;
           }
-          env = mix(env, m / 5., far);
+          m /= float(n);
+          env = uMirrorOn > 1.5 ? env + m * far : mix(env, m, far);      // 2: only the lights are in there
         }
         env = mix(env, vec3(.5, .4, .3) * .5, vRoad.z * .6);
         col = mix(col * (1. - .35 * film), env, clamp(shine, 0., .92));
@@ -264,13 +266,13 @@ export class Road {
   }
 
   /** car, chaser: {lat, row, on} of what has its headlights on; mirror: reflection texture or null */
-  update({ car, chaser, mirror, plane, rain, lamps }) {
+  update({ car, chaser, mirror, lightsOnly, plane, rain, lamps }) {
     const u = this.uniforms, s0 = path.segIndex[0];
     for (let i = 0; i < ROWS; i++) this.inside[i] = track.segments[path.segIndex[i]].tunnel ? 1 : 0;
     u.uWet.value = pal.wet; u.uRain.value = rain; u.uSnow.value = pal.snow; u.uSand.value = pal.sand; u.uSea.value = pal.sea; u.uCity.value = pal.city;
     u.uCar.value.set(car.lat, s0 + car.row, car.on, 0);
     u.uChaser.value.set(chaser?.lat ?? 0, s0 + (chaser?.row ?? 0), chaser?.on ?? 0, 0);
-    u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? 1 : 0;
+    u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? (lightsOnly ? 2 : 1) : 0;
     u.uPlane.value = plane; u.uLampsOn.value = lamps;
     this.surface.update(this.inside);
     for (const r of [...this.cuts, ...this.walls, ...this.ground]) r.update(this.inside);
