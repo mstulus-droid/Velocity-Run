@@ -64,7 +64,8 @@ npm run preview      # serves the build on http://localhost:8951
 | `Space` / `Enter` | Start / retry (in the menus) |
 | `P` / `Esc` | Pause |
 | `M` | Mute |
-| Drag (touch) | Steer; round buttons are nitro and brake, the gas stays down by itself |
+| Drag, or the arrow buttons (touch) | Steer |
+| Pedals (touch) | Gas (large) and brake (small), held down; let go of the gas to roll. The small round button is nitro |
 
 ## Graphics quality
 

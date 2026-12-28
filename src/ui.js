@@ -208,7 +208,7 @@ function put(key, value, write) {
   write(value);
 }
 
-export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coins: money, kmh, nitro, tank, starting, boosting, left, gear, comboP, draft, dots, me, danger }) {
+export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coins: money, kmh, nitro, tank, needGas, boosting, left, gear, comboP, draft, dots, me, danger }) {
   const text = (id, v) => put(id, v, () => { $(id).textContent = v; });
   put('place', big, (v) => { $('hPlace').firstChild.textContent = v; if (typeof v === 'string') replay($('hPlace')); });
   put('podium', good, (v) => $('hPlace').classList.toggle('podium', v));
@@ -228,11 +228,9 @@ export function updateHud({ big, small, good, near, ghost, urgent, ko, time, coi
   put('danger', danger, (v) => $('hud').classList.toggle('chased', v));      // the mirror: up while somebody is right behind
   const b = $('btnNitro');
   b.classList.toggle('boost', boosting);
-  b.classList.toggle('ready', starting || (!boosting && nitro >= 1));
-  put('nitroKey', LANG + (starting ? 'gas' : tank ? Math.floor(nitro) : 'none'), () => {
-    b.classList.toggle('none', !starting && !tank);
-    b.firstChild.textContent = t(starting ? 'gas' : 'nitroK'); b.lastChild.textContent = starting || !tank ? '' : '×' + Math.floor(nitro);
-  });
+  b.classList.toggle('ready', !boosting && nitro >= 1);
+  put('nitroKey', tank ? Math.floor(nitro) : 'none', (v) => { b.classList.toggle('none', !tank); b.lastChild.textContent = tank ? '×' + v : ''; });
+  put('needGas', needGas, (v) => $('btnGas').classList.toggle('ready', v));
 }
 
 export function flash(strength = 0.35) {

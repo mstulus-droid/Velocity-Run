@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:8950', SHOTS = process.env.SHOTS;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [`--use-angle=${process.env.ANGLE ?? 'd3d11'}`, '--ignore-gpu-blocklist'] });
-for (const [width, height] of [[390, 844], [844, 390]]) {
+for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage(), cdp = await context.newCDPSession(page);
   page.on('pageerror', (e) => { console.error('PAGE ERROR', String(e)); process.exitCode = 1; });
@@ -15,16 +15,23 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
   const vr = (f, a) => page.evaluate(f, a), shot = (n) => SHOTS && page.screenshot({ path: `${SHOTS}/${n}-${width}.png` });
   const centre = async (sel) => { const b = await page.locator(sel).boundingBox(); assert(b, sel + ' is on the screen'); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
-  const wheel = () => vr(() => ({ left: __vr.input.left, right: __vr.input.right, brake: __vr.input.brakeTouch, drag: __vr.input.touchId !== null }));
-  const race = async () => {
-    await page.locator('#btnPlay').tap();
-    await vr(() => { __vr.G.countT = 0.01; });
-    await page.waitForFunction(() => __vr.G.state === __vr.ST.PLAY);
-  };
+  const settled = () => vr(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));      // moves are handed out once a frame
+  const wheel = () => vr(() => ({ left: __vr.input.left, right: __vr.input.right, gas: __vr.input.gasTouch, brake: __vr.input.brakeTouch, drag: __vr.input.touchId !== null }));
 
   // dragging, as it always was
   assert.equal(await page.locator('#arrows').isVisible(), false);
-  await race();
+  const gas = await (async () => { await page.locator('#btnPlay').tap(); return centre('#btnGas'); })();
+  await page.locator('#btnGas.ready').waitFor();
+  await vr(() => { __vr.G.countT = 0.35; });
+  await touch('touchStart', gas);                      // on the gas right on the green light
+  await page.waitForFunction(() => __vr.G.state === __vr.ST.PLAY);
+  await page.waitForFunction(() => __vr.G.distM > 15);
+  assert.equal(await vr(() => __vr.G.launch), true, 'a perfect start');
+  await shot('gas');
+  await touch('touchEnd');
+  const lifted = await vr(() => __vr.G.speed);
+  await page.waitForTimeout(900);
+  assert((await vr(() => __vr.G.speed)) < lifted, 'off the gas the car slows down');
   assert.equal(await vr(() => !!document.fullscreenElement), true, 'the race fills the screen');
   await touch('touchStart', { x: width / 2, y: height / 2 });
   assert.equal((await wheel()).drag, true);
@@ -46,30 +53,43 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
   await touch('touchEnd');
   const x0 = await vr(() => __vr.G.playerX);
   await touch('touchStart', l);
-  assert.deepEqual(await wheel(), { left: true, right: false, brake: false, drag: false });
+  assert.deepEqual(await wheel(), { left: true, right: false, gas: false, brake: false, drag: false });
+  await touch('touchStart', l, gas);
   await shot('panah');
   await page.waitForTimeout(500);
   assert((await vr(() => __vr.G.playerX)) < x0, 'the car goes left');
-  await touch('touchMove', r);
-  assert.deepEqual(await wheel(), { left: false, right: true, brake: false, drag: false });
-  await touch('touchStart', r, brake);
-  assert.deepEqual(await wheel(), { left: false, right: true, brake: true, drag: false });
+  await touch('touchMove', r, gas);
+  await settled();
+  assert.deepEqual(await wheel(), { left: false, right: true, gas: true, brake: false, drag: false });
+  await touch('touchMove', r, brake);                  // the thumb slides from the gas to the brake
+  await settled();
+  assert.deepEqual(await wheel(), { left: false, right: true, gas: false, brake: true, drag: false });
+  await vr(() => { __vr.G.tank = 2; __vr.G.nitro = 2; });
+  const nitro = await centre('#btnNitro');
+  await touch('touchMove', r, nitro);                  // and to the nitro, still on the gas
+  await settled();
+  assert.deepEqual(await wheel(), { left: false, right: true, gas: true, brake: false, drag: false });
+  await page.waitForFunction(() => __vr.G.nitro < 2 && __vr.G.shotT > 0);
+  await shot('nitro');
   await touch('touchEnd');
-  assert.deepEqual(await wheel(), { left: false, right: false, brake: false, drag: false });
+  assert.deepEqual(await wheel(), { left: false, right: false, gas: false, brake: false, drag: false });
 
   // a thumb that lands beside the buttons still counts
-  const under = (x, y) => vr(([x, y]) => document.elementFromPoint(x, y)?.closest('button,#arrows')?.id ?? '', [x, y]), pad = await page.locator('#arrows').boundingBox();
-  for (const [x, y] of [[2, l.y], [l.x, height - 3], [r.x, height - 3], [l.x, pad.y - 70], [r.x, pad.y - 70], [pad.x + pad.width + 50, r.y]]) assert.equal(await under(x, y), 'arrows', `${x},${y}`);
-  await touch('touchStart', { x: pad.x + pad.width + 50, y: pad.y - 60 });
-  assert.deepEqual(await wheel(), { left: false, right: true, brake: false, drag: false });
+  const under = (x, y) => vr(([x, y]) => document.elementFromPoint(x, y)?.closest('button,#arrows,#pedals')?.id ?? '', [x, y]), pad = await page.locator('#arrows').boundingBox();
+  for (const [x, y] of [[2, l.y], [l.x, height - 3], [r.x, height - 3], [l.x, pad.y - 70], [r.x, pad.y - 70], [pad.x + pad.width + 8, r.y]]) assert.equal(await under(x, y), 'arrows', `${x},${y}`);
+  await touch('touchStart', { x: pad.x + pad.width + 8, y: pad.y - 60 });
+  assert.deepEqual(await wheel(), { left: false, right: true, gas: false, brake: false, drag: false });
   await touch('touchEnd');
-  assert.equal(await under(brake.x - 60, brake.y - 40), 'btnBrake');
-  const nitro = await centre('#btnNitro');
-  assert.equal(await under(nitro.x - 60, nitro.y), 'btnNitro');
+  await touch('touchStart', { x: width - 3, y: gas.y + 66 });
+  assert.equal((await wheel()).gas, true, 'beside the gas pedal');
+  await touch('touchEnd');
+  assert.equal(await under(brake.x - 36, brake.y), 'pedals');
+  const size = await vr(() => ['btnGas', 'btnBrake', 'btnNitro'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width * b.height; }));
+  assert(size[0] > size[1] * 1.8 && size[1] > size[2], 'gas, brake, nitro: from large to small');
   for (const id of ['btnMute', 'btnPause']) { const c = await centre('#' + id); assert.equal(await under(c.x, c.y - 20), id); }
 
   // nothing sits on top of anything else
-  const boxes = await vr(() => ['#arrows', '#btnBrake', '#btnNitro', '.hudbtns', '#speedRow', '#bottles'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { s, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));
+  const boxes = await vr(() => ['#arrows', '#btnGas', '#btnBrake', '#btnNitro', '.hudbtns', '#speedRow', '#bottles'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { s, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));
   for (const a of boxes) for (const b of boxes) if (a.s < b.s) assert(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `${a.s} overlaps ${b.s} at ${width}`);
 
   // remembered

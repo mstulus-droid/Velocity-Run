@@ -8,10 +8,11 @@ import { $ } from './i18n.js';
 export const input = {
   arrows: localStorage.getItem('vr_steer') === 'panah',           // touch: steer with two buttons instead of dragging the screen
   left: false, right: false, gas: false, boost: false, brake: false,
-  auto: matchMedia('(hover:none),(pointer:coarse)').matches,      // touch: no finger left for the throttle, so it stays down
+  touch: false,                                                   // played with the fingers: the pedals are on the screen, see byTouch
   mouseX: null, aheadX: null,                                     // where the mouse is, and where it was when the race began
-  touchId: null, touchStartX: 0, touchCurX: 0, boostTouch: false, brakeTouch: false,
+  touchId: null, touchStartX: 0, touchCurX: 0, gasTouch: false, boostTouch: false, brakeTouch: false,
 };
+function byTouch(on) { input.touch = on; document.body.classList.toggle('touch', on); }
 
 /* A finger can steer a little or a lot, a key is only up or down: so how long it is
    held says how much. A tap nudges the car, holding on winds up to full lock.
@@ -28,14 +29,11 @@ export function steerAxis(dt) {
 }
 
 /** The throttle pedal. */
-export function gasHeld() { return input.gas || input.auto; }
-
-/** Asking for a perfect start: the key, or on touch the big button. */
-export function launchHeld() { return input.gas || (input.auto && input.boostTouch); }
+export function gasHeld() { return input.gas || input.gasTouch; }
 
 /** -1..1, where the mouse looks. Ahead is wherever it was at the start; the screen's edge is a full turn of the head. */
 export function lookAxis() {
-  if (input.mouseX === null || input.auto) return 0;
+  if (input.mouseX === null || input.touch) return 0;
   input.aheadX ??= input.mouseX;
   const d = input.mouseX - input.aheadX, k = Math.abs(d) / Math.max(d > 0 ? innerWidth - input.aheadX : input.aheadX, 1);
   return Math.sign(d) * clamp((k - 0.08) / 0.8, 0, 1);
@@ -46,12 +44,13 @@ export function boostHeld() { return input.boost || input.boostTouch; }
 export function brakeHeld() { return input.brake || input.brakeTouch; }
 
 export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
+  byTouch(matchMedia('(hover:none),(pointer:coarse)').matches);
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;            // a name is being typed
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
-    if (e.code === 'KeyW') { input.gas = true; input.auto = false; }
+    if (e.code === 'KeyW') { input.gas = true; byTouch(false); }
     if (e.code === 'KeyS') input.brake = true;
     if (e.code === 'Space') input.boost = true;
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) { Snd.ensure(); onStart(); }
@@ -71,7 +70,7 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   canvas.addEventListener('pointerdown', (e) => {
     Snd.ensure();
     if (e.pointerType === 'mouse') return;                 // the mouse looks around, see lookAxis
-    input.auto = true;
+    byTouch(true);
     if (input.touchId === null && !input.arrows) {
       input.touchId = e.pointerId;
       input.touchStartX = e.clientX;
@@ -89,28 +88,33 @@ export function initInput({ canvas, onStart, onTogglePause, onToggleMute }) {
   addEventListener('pointerup', endTouch);
   addEventListener('pointercancel', endTouch);
 
-  // Each button follows its own finger, so letting go of the steering drag
-  // (or the other button) never releases it.
-  const hold = (id, key) => {
-    const b = $(id);
-    let finger = null;
-    const set = (on) => { input[key] = on; b.classList.toggle('held', on); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); finger = e.pointerId; set(true); });
-    const release = (e) => { if (e.pointerId === finger) { finger = null; set(false); } };
-    addEventListener('pointerup', release);
-    addEventListener('pointercancel', release);
-  };
   // the two arrows are one pad: the thumb may slide from one to the other
   const pad = $('arrows'), [left, right] = pad.children;
   let thumb = null;
   const lean = (dir) => { input.left = dir < 0; input.right = dir > 0; left.classList.toggle('held', dir < 0); right.classList.toggle('held', dir > 0); };
   const aim = (e) => { const b = pad.getBoundingClientRect(); lean(e.clientX - (b.left + b.width / 2)); };
-  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); thumb = e.pointerId; input.auto = true; aim(e); });
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); thumb = e.pointerId; byTouch(true); aim(e); });
   addEventListener('pointermove', (e) => { if (e.pointerId === thumb) aim(e); });
   const lift = (e) => { if (e.pointerId === thumb) { thumb = null; lean(0); } };
   addEventListener('pointerup', lift);
   addEventListener('pointercancel', lift);
 
-  hold('btnNitro', 'boostTouch');
-  hold('btnBrake', 'brakeTouch');
+  // gas, brake and nitro: every finger works the one nearest to it and may slide to another.
+  // The nitro keeps the gas down, or reaching for it would mean lifting off.
+  const pedals = $('pedals'), feet = new Map(), KEYS = { btnGas: 'gasTouch', btnBrake: 'brakeTouch', btnNitro: 'boostTouch' };
+  const nearest = (e) => {
+    const far = (b) => { const r = b.getBoundingClientRect(); return r.width ? Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)) : Infinity; };
+    return [...pedals.children].reduce((a, b) => (far(b) < far(a) ? b : a)).id;
+  };
+  const press = () => {
+    const down = new Set(feet.values());
+    if (down.has('btnNitro')) down.add('btnGas');
+    for (const [id, key] of Object.entries(KEYS)) { input[key] = down.has(id); $(id).classList.toggle('held', down.has(id)); }
+  };
+  const step = (e) => { const id = nearest(e); if (feet.get(e.pointerId) !== id) { feet.set(e.pointerId, id); press(); } };
+  pedals.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') byTouch(true); step(e); });
+  addEventListener('pointermove', (e) => { if (feet.has(e.pointerId)) step(e); });
+  const off = (e) => { if (feet.delete(e.pointerId)) press(); };
+  addEventListener('pointerup', off);
+  addEventListener('pointercancel', off);
 }

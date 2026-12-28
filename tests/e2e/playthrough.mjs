@@ -177,14 +177,15 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(SHOTS, '09-mobile-menu.png') });
   await page.tap('#btnPlay');
-  if ((await page.textContent('#btnNitro')) !== 'GAS') fail('the button is not the gas during the countdown');
+  if (!(await page.locator('#btnGas.ready').count())) fail('the gas pedal does not ask to be pressed during the countdown');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
+  await page.dispatchEvent('#pedals', 'pointerdown', await page.evaluate(() => { const b = document.getElementById('btnGas').getBoundingClientRect(); return { pointerId: 7, pointerType: 'touch', clientX: b.x + 20, clientY: b.y + 20 }; }));
   await page.waitForTimeout(2500);
   await page.screenshot({ path: join(SHOTS, '10-mobile-play.png') });
   const m = await page.evaluate(() => ({ s: window.__vr.G.state, d: window.__vr.G.distM, q: window.__vr.renderer.qualityKey }));
   console.log('mobile', m);
   if (m.s !== 2) fail('mobile not in PLAY state');
-  if (m.d < 10) fail('no automatic gas on touch');
+  if (m.d < 10) fail('the gas pedal does not drive the car');
   await page.close();
 }
 

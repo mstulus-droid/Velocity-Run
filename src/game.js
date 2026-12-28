@@ -6,7 +6,7 @@
 import { SEGLEN, ROADW, LANE_X, UNITS_PER_M, CAR_COLORS, KINDS, rnd, clamp } from './config.js';
 import { track, buildTrack, findSegment, sideLimits, closedLane } from './track.js';
 import { Snd } from './audio.js';
-import { input, steerAxis, gasHeld, launchHeld, boostHeld, brakeHeld } from './input.js';
+import { input, steerAxis, gasHeld, boostHeld, brakeHeld } from './input.js';
 import { drive, newDrive, slippery } from './drive.js';
 import { newRivals, updateRivals, spinOut, touching, placeOf, talkAfter, BUMP } from './rivals.js';
 import { settle, spanOf, wreckCar, driftOff } from './solid.js';
@@ -598,7 +598,7 @@ export function update(dt) {
   if (G.state === ST.COUNT) {
     G.countT -= dt;
     // the throttle answers on the line already; the tyres spin just before GO
-    const press = launchHeld();
+    const press = gasHeld();
     G.rpm += ((press ? 0.85 + 0.08 * Math.sin(G.t * 23) : 0.3) - G.rpm) * Math.min(1, dt * 8); G.skid = press && G.countT < 0.9 ? 1 : 0;
     Snd.setEngine(G.rpm); Snd.setTyres(G.skid * 0.6); Snd.setPlace(zoneNow(G), false, 1);
     for (const r of G.rivals) r.dz = r.dist;
@@ -682,7 +682,7 @@ export function update(dt) {
   const seg = findSegment(G.pos);
   const gas = gasHeld();
   if (gas || G.speed > G.diff.speed * 0.1) G.idleT = 0;
-  else if ((G.idleT += dt) > 0.8) { G.idleT = -1; FX.pop(t('gasTip'), 0.4, '#ffffff', 1.6); }      // it does not drive itself
+  else if ((G.idleT += dt) > 0.8) { G.idleT = -1; FX.pop(t(input.touch ? 'gasTipTouch' : 'gasTip'), 0.4, '#ffffff', 1.6); }      // it does not drive itself
   const spdPct = drive(G, dt, { steer: steerAxis(dt), gas, brake: brakeHeld(), topSpeed: maxSpeed(), curve: seg.curve, slope: (seg.y - seg.y0) / SEGLEN, stat: G.stats });
   if (G.bumpT > 0) G.bumpT -= dt;
   if (G.air) {
@@ -933,7 +933,7 @@ function hud() {
     ...(clock ? { big: Math.ceil(G.clock), small: ' ' + t('sec'), good: G.clock > MEDAL[1] } : { big: G.rivals.length ? 'P' + G.place : '', small: G.rivals.length ? '/' + (running().length + 1) : '', good: G.place <= Math.min(PODIUM, G.rivals.length) }),
     near, ghost: G.ghost && !near && G.distM > 30 ? G.raceT - ghostTime(G.ghost, G.distM) : null,
     urgent: clock ? G.clock < 6 : ko && G.place > running().length, ko: ko ? Math.ceil(G.koT) : 0,
-    time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: G.tank, starting: G.state === ST.COUNT && input.auto, boosting: G.boosting, left: G.raceLen - G.distM,
+    time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: G.tank, needGas: G.state === ST.COUNT || G.idleT !== 0, boosting: G.boosting, left: G.raceLen - G.distM,
     gear: G.stats.electric ? 'D' : G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
     // a knockout has no line to be near to: the bar shows 300 m either way
     dots: G.rivals.map((r) => (r.out ? null : clamp(ko ? 0.5 + r.dz / UNITS_PER_M / 600 : r.dist / UNITS_PER_M / G.raceLen, 0, 1))), me: ko ? 0.5 : raceProgress(), danger: G.rivals.some((r) => !r.out && r.dz < 0 && r.dz > -9000),
