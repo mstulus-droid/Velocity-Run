@@ -416,6 +416,19 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 /* ===== rumble ===== */
 #rumInfo,#rumOv p,#rumBest{margin-top:8px;font:600 15px/1.4 'Exo 2',sans-serif}
 #rumInfo span:not(:last-child)::after{content:' · '}
+#rumPick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.track{display:grid;justify-items:start;gap:1px;padding:8px 10px 9px;border:0;border-bottom:3px solid transparent;border-radius:3px;color:#fff;text-align:left;cursor:pointer;opacity:.62;transition:opacity .15s,transform .15s}
+.track.dusk{background:linear-gradient(#123a56,#b8602f)}
+.track.day{background:linear-gradient(#2468b4,#5c8a3a)}
+.track.night{background:linear-gradient(#081226,#1d3a34)}
+.track:hover{opacity:.85}
+.track:active{transform:scale(.97)}
+.track.on{opacity:1;border-bottom-color:var(--yellow)}
+.track svg{width:100%;height:62px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.track path{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round}
+.track b{font:700 12px/1.25 'Orbitron',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.track span{font:600 13px 'Exo 2',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+@media(max-width:480px){.track svg{height:42px}}
 #rumList{list-style:none;margin:10px 0}
 #rumList li{display:flex;gap:14px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
 #rumList svg,#btnPower svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -519,8 +532,10 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     "./src/render/gates.js": "./src/render/gates.js?v=8",
     "./src/render/geo.js": "./src/render/geo.js?v=8",
     "./src/render/items.js": "./src/render/items.js?v=8",
+    "./src/render/land.js": "./src/render/land.js?v=8",
     "./src/render/neon.js": "./src/render/neon.js?v=8",
     "./src/render/path.js": "./src/render/path.js?v=8",
+    "./src/render/plants.js": "./src/render/plants.js?v=8",
     "./src/render/props.js": "./src/render/props.js?v=8",
     "./src/render/renderer.js": "./src/render/renderer.js?v=8",
     "./src/render/road.js": "./src/render/road.js?v=8",
@@ -528,6 +543,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     "./src/render/sky.js": "./src/render/sky.js?v=8",
     "./src/render/tyres.js": "./src/render/tyres.js?v=8",
     "./src/render/vehicles.js": "./src/render/vehicles.js?v=8",
+    "./src/render/wild.js": "./src/render/wild.js?v=8",
     "./src/render/works.js": "./src/render/works.js?v=8",
     "./src/render/world.js": "./src/render/world.js?v=8",
     "./src/rivals.js": "./src/rivals.js?v=8",
@@ -674,6 +690,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <div class="overlay" id="rumOv">
   <div class="panel">
     <header><h2>RUMBLE</h2></header>
+    <div id="rumPick" role="group"></div>
     <div id="rumInfo"></div>
     <ul id="rumList"></ul>
     <p class="byKey" data-key="rumKeys"></p><p class="byTouch" data-key="rumKeysTouch"></p>

@@ -21,6 +21,7 @@ import { zoneNow } from '../races.js';
 import { Works } from './works.js';
 import { Rumble } from './rumble.js';
 import { TOSS } from '../rumble.js';
+import { Wild } from './wild.js';
 import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
 import { lookOf } from '../save.js';
@@ -116,6 +117,7 @@ export class World {
     this.atmos = new Atmos(scene, quality);
     this.gates = new Gates(scene);
     this.works = new Works(scene);
+    this.wild = new Wild(scene, quality, this.road.uniforms);
     this.rumble = new Rumble(scene, quality.particles ? 260 : 90);
     this.around = new Surroundings(R.renderer, scene);
     this.trail = quality.particles ? new Trail(scene, 300) : null;
@@ -165,13 +167,13 @@ export class World {
     shared.uT.value = t % 1000;
     this.scene.fog.color.copy(pal.fog);
     shared.uAmb.value.copy(pal.hemi).lerp(GREY, 0.35).multiplyScalar(0.34);
-    shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5);
+    shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5 * (1 - 0.97 * pal.day)); shared.uDay.value = pal.day;
     shared.uSunCol.value.copy(pal.sunB).lerp(pal.sunA, 0.4).multiplyScalar(pal.sunK * 0.5);
     const yaw = path.north + path.sun;
     shared.uSunDir.value.set(Math.sin(yaw), Math.max(pal.sunY, 0.05) + 0.02, Math.cos(yaw)).normalize();
     this.hemi.color.copy(pal.hemi); this.hemi.intensity = 0.8 * (0.35 + 0.65 * out) + shared.uFlash.value * 3;
     this.sun.color.copy(pal.sunB).lerp(pal.sunA, 0.5); this.sun.intensity = pal.sunK * 1.7 * out;
-    this.fill.color.copy(pal.lamp); this.fill.intensity = 0.7 + this.inside * 0.7;
+    this.fill.color.copy(pal.lamp); this.fill.intensity = 0.7 * (1 - 0.7 * pal.day * out) + this.inside * 0.7;
     this.scene.environmentIntensity = 1.25 * (0.4 + 0.6 * out);
     this.scene.environmentRotation.y = sample(path.playerRow).heading;         // its facades stand along the road
     this.road.shade.material.opacity = clamp(0.2 + pal.sunK * 0.16, 0, 0.6) * out;
@@ -202,6 +204,7 @@ export class World {
     this.city.update(this.neon, this.glows);
     this.neon.end();
     this.items.update(racing ? G : EMPTY, t, this.glows);
+    this.wild.update(t, this.glows, this.camera);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);
     this.rumble.update(dt, t, this, racing);
@@ -212,7 +215,7 @@ export class World {
     this.fireworks(dt, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
-      car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 },
+      car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 - 0.95 * pal.day * (1 - this.inside) },
       chaser: this.chaserLight, mirror: this.R.reflection, lightsOnly: this.R.q.lightsOnly, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
     });
     this.poseCamera(dt, t, racing, pp);

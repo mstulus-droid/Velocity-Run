@@ -21,7 +21,7 @@ export const skyUniforms = () => ({
 });
 export const setSky = (u) => u.uSun.value.set(pal.sun * 0.3, pal.sunY, pal.cloud, pal.aurora);
 export const SKY_GLSL = `
-  uniform sampler2D uNoise; uniform float uT, uFlash;
+  uniform sampler2D uNoise; uniform float uT, uFlash, uDay;
   uniform vec3 top, mid, low, halo, sunA, sunB; uniform vec4 uSun;
   // one hanging curtain: a wavy lower hem that fades upwards, with fine rays
   float curtain(float a, float h, float hem, float k){
@@ -44,7 +44,7 @@ export const SKY_GLSL = `
     // the disc: softened at the rim, redder towards its foot; the moon keeps its seas
     float disc = 1. - smoothstep(uSun.x * .985, uSun.x * 1.015, ang);
     vec3 face = mix(sunB, sunA, smoothstep(-.9, .7, (d.y - sd.y) / max(uSun.x, .001)));
-    if (uSun.y > .15) face *= .62 + .55 * texture2D(uNoise, d.xy * 9.).g;
+    if (uSun.y > .15 && uDay < .5) face *= .62 + .55 * texture2D(uNoise, d.xy * 9.).g;
     c = mix(c, face * 1.9, disc * step(.001, uSun.x));
     if (uSun.z > .02) {
       vec2 p = d.xz / (d.y + .13);
@@ -52,6 +52,7 @@ export const SKY_GLSL = `
       float cover = smoothstep(.62 - uSun.z * .3, .86 - uSun.z * .26, n) * smoothstep(-.01, .07, d.y);
       float thin = texture2D(uNoise, p * .035 + uT * .0012 + sd.xz * .012).g;       // brighter on the side facing the sun
       vec3 cloud = mix(mid * .55 + top * .5, low * .75 + halo * glow * 1.6, clamp(exp(-h * 5.) * .8 + (n - thin) * 2.5, 0., 1.));
+      cloud = mix(cloud, mix(vec3(.5, .57, .66), vec3(1.15, 1.12, 1.06), clamp(.75 + (n - thin) * 3. - .5 * smoothstep(.5, .9, n), 0., 1.)), uDay);      // white by day, grey underneath
       cloud += uFlash * vec3(.55, .65, .9) * smoothstep(.4, .8, texture2D(uNoise, p * .02 + floor(uT) * .37).b);
       c = mix(c, cloud, cover * .92);
     }
@@ -108,6 +109,7 @@ export class Sky {
     this.group.position.copy(camPos);
     this.dome.rotation.y = path.north + path.sun;
     this.ridgeFar.rotation.y = this.ridgeNear.rotation.y = this.skyline.rotation.y = path.north;
+    for (const m of [this.ridgeFar, this.ridgeNear]) { m.scale.y = 1 + 1.1 * pal.wild; m.material.uniforms.uWild.value = pal.wild; }
     this.stars.rotation.y = path.north + t * 0.004;
     this.stars.material.opacity = pal.stars;
     this.stars.visible = pal.stars > 0.02;
@@ -145,13 +147,21 @@ function makeRidge(radius, amp, seed, key) {
   geo.setIndex(idx);
   return new THREE.Mesh(geo, new THREE.ShaderMaterial({
     side: THREE.DoubleSide, depthWrite: false, fog: false,
-    uniforms: { ...shared, uCol: { value: pal[key] } },
+    uniforms: { ...shared, uCol: { value: pal[key] }, uWild: { value: 0 } },
     vertexShader: RING_VERT,
     fragmentShader: `
-      uniform sampler2D uNoise; uniform vec3 uCol, uFog; varying float vH; varying vec2 vUv;
+      uniform sampler2D uNoise; uniform vec3 uCol, uFog, uSunCol, uAmb; uniform float uWild, uDay; varying float vH; varying vec2 vUv;
       void main(){
         float rock = texture2D(uNoise, vec2(vUv.x * 26., vH * 1.4)).g;
-        gl_FragColor = vec4(mix(uFog, uCol * (.75 + .5 * rock), smoothstep(.12, .62, vH)), 1.);
+        vec3 c = uCol * (.75 + .5 * rock);
+        if (uWild > .01) {                      // the open country: faces towards and away from the sun, woods below, snow on top
+          vec2 q = vec2(vUv.x * 34., vH * 2.1); float face = texture2D(uNoise, q).g + .5 * texture2D(uNoise, q * 3.1).b, next = texture2D(uNoise, q + vec2(.03, .02)).g + .5 * texture2D(uNoise, q * 3.1 + vec2(.05, .03)).b;
+          vec3 light = uAmb * 1.1 + uSunCol * clamp(.42 + (face - next) * 4.5, 0., 1.);
+          vec3 slope_ = mix(uCol * .9, vec3(.27, .27, .29), smoothstep(.34, .52, vH + (rock - .5) * .35));
+          slope_ = mix(slope_, vec3(.88, .92, 1.), smoothstep(.6, .72, vH + (face - .75) * .5));
+          c = mix(c, slope_ * light, uWild);
+        }
+        gl_FragColor = vec4(mix(uFog, c, smoothstep(.12, .62, vH) * mix(1., .8, uWild * uDay)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

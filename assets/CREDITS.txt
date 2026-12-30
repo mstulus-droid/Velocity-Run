@@ -299,6 +299,16 @@ crowd
      https://freesound.org/s/746444/
 
 
+LOOPS (assets/audio/wild.mp3)
+
+birds
+     "Bavarian Forest", by myLoop. CC0
+     https://freesound.org/s/852106/
+water
+     "Ambiance_Waterfall_Small_Close_Loop_02_Stereo", by Nox_Sound. CC0
+     https://freesound.org/s/698306/
+
+
 MUSIC (assets/music)
 
 drive.mp3

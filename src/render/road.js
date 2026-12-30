@@ -81,8 +81,10 @@ const VERT = `
   }`;
 
 /** Light falling on the road and what stands beside it. */
-const LIGHT = `
+export const LIGHT = `
   uniform vec4 uCar, uChaser; uniform float uLampsOn;
+  // the shadows of the clouds by day, drifting over road and land alike
+  float clouds(vec2 at){ return 1. - .62 * uDay * smoothstep(.47, .62, texture2D(uNoise, vec2(at.x * .02 + uT * .006, at.y / 96. + uT * .004)).b); }
   vec3 lampLight(vec2 at){
     // posts at 0 (left) and 12 (right) of every 24 segments
     vec2 l = vec2(at.x + .95, mod(at.y + 12., 24.) - 12.), r = vec2(at.x - .95, mod(at.y, 24.) - 12.);
@@ -103,14 +105,14 @@ export class Road {
       ...shared,
       uAsphalt: { value: pal.asphalt }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uGround: { value: pal.ground }, uWin: { value: pal.win },
       uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uCity: { value: 0 },
-      uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 }, uKerb: { value: 0 },
+      uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 }, uKerb: { value: 0 }, uWild: { value: 0 },
       uMirror: { value: null }, uMirrorOn: { value: 0 }, uPlane: { value: ROAD_TOP },
     };
     const make = (fragmentShader) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: this.uniforms, vertexShader: VERT, fragmentShader: HEAD + LIGHT + fragmentShader });
 
     this.surface = new Ribbon([[-WALL, ROAD_TOP], [0, ROAD_TOP], [WALL, ROAD_TOP]], make(`
       varying vec3 vRoad, vW; varying vec4 vMir;
-      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn, uKerb; uniform sampler2D uMirror;
+      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn, uKerb, uWild; uniform sampler2D uMirror;
       float line(float x, float at, float half_){ float w = fwidth(x); return smoothstep(half_ + w, max(half_ - w, 0.), abs(x - at)) * min(1., half_ / w * 1.6); }
       void main(){
         vec2 at = vRoad.xy; float x = abs(at.x);
@@ -143,9 +145,18 @@ export class Road {
         c = mix(c, vec3(.55, .62, .68), uSnow * max(drift, smoothstep(.62, .3, track + .35 * broad.g) * .06));
         c = mix(c, vec3(.36, .23, .14), uSand * drift * .8);
 
-        vec3 heads = beam(at, uCar, 1.) + beam(at, uChaser, 1.);
+        // out in the country a short cut is a track of earth and stones, with a ridge of grass between the ruts
+        float path_ = uWild * smoothstep(1.5, 1.62, x + (fine.g - .5) * .16);
+        if (path_ > .001) {
+          float rut = abs(abs(x - 2.2) - .19);
+          vec3 earth = mix(vec3(.2, .145, .085), vec3(.36, .28, .18), fine.r * .7 + broad.g * .4) * (.72 + .28 * smoothstep(.05, .16, rut));
+          c = mix(c, mix(earth, vec3(.1, .15, .035) * (.5 + fine.r), smoothstep(.13, .05, abs(x - 2.2) + (fine.g - .5) * .12) * .8), path_);
+        }
+
+        vec3 heads = (beam(at, uCar, 1.) + beam(at, uChaser, 1.)) * mix(1. - uDay, 1., vRoad.z);
         // strips on the tunnel ceiling
         vec3 light = uAmb * .62 + uSunCol * .16 + lampLight(at) * 1.25;
+        light = mix(light, uAmb * 1.7 + uSunCol * 1.15 * clouds(at), uDay);
         light = mix(light, vec3(1., .82, .6) * (.5 + .35 * smoothstep(1.4, .0, abs(fract(at.y / 4.) - .5) * 4.)), vRoad.z);
         light += heads + uFlash * vec3(.5, .6, .8);
         vec3 col = c * light;
@@ -204,7 +215,7 @@ export class Road {
 
     /* concrete barriers with a line of light along the top; `x` runs up the inside and over */
     const wallMat = make(`
-      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uEdge; uniform float uSnow, uCity;
+      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uEdge; uniform float uSnow, uCity, uWild;
       void main(){
         // u: 0 foot, 1 top inside, 2 top outside, 3 outer foot; the right-hand wall counts from 10
         float side = vRoad.x > 5. ? 1. : -1., u = vRoad.x - 5. - 5. * side, s = vRoad.y;
@@ -217,6 +228,16 @@ export class Road {
         vec3 l = uAmb * .7 + lampLight(at) * .9 + beam(vec2(mix(uCar.x, at.x, .45), s), uCar, 1.) * .55 + uFlash * vec3(.4, .5, .7);
         l = mix(l, vec3(.55, .45, .33), vRoad.z);
         vec3 col = c * l;
+        if (uWild > .5) {                       // a dry stone wall
+          float row = floor(u * 3.4), lift = texture2D(uNoise, vec2(s / 3., u * .6)).g - .5; vec2 b = vec2(s * 1.15 + .37 * row + lift * .5, u * 3.4 + lift * .7), f = fract(b), w = fwidth(b);
+          float gap = smoothstep(.0, .1 + w.x, min(f.x, 1. - f.x)) * smoothstep(0., .14 + w.y, min(f.y, 1. - f.y)), one = fract(sin(dot(floor(b), vec2(12.98, 78.2))) * 43758.5);
+          vec3 rock = mix(vec3(.24, .22, .19), vec3(.44, .41, .35), one) * (.65 + .6 * n.g) * mix(.25, 1., gap);
+          rock = mix(rock, vec3(.09, .13, .03), smoothstep(.55, .75, texture2D(uNoise, vec2(s / 12., u * .5)).b + .12 * u) * .7);
+          vec3 day = uAmb * 1.2 + uSunCol * (.3 + .55 * smoothstep(.9, 1.1, u)) * clouds(at);
+          gl_FragColor = vec4(rock * mix(l, day, uDay * (1. - vRoad.z)) * (.6 + .4 * smoothstep(0., .5, u)), 1.);
+          ${FINISH}
+          return;
+        }
         float led = smoothstep(.05, .02, abs(u - .86)) * step(u, 1.);
         float shimmer = .8 + .2 * sin(s * .5236 - uT * 5.);
         col = mix(col, uEdge * 1.7 * shimmer, led);
@@ -276,6 +297,8 @@ export class Road {
     u.uCar.value.set(car.lat, s0 + car.row, car.on, 0);
     u.uChaser.value.set(chaser?.lat ?? 0, s0 + (chaser?.row ?? 0), chaser?.on ?? 0, 0);
     u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? (lightsOnly ? 2 : 1) : 0;
+    u.uWild.value = track.wild ? 1 : 0;
+    for (const g of this.ground) g.mesh.visible = !track.wild;        // there the land is laid by render/wild.js
     u.uPlane.value = plane; u.uLampsOn.value = lamps;
     this.surface.update(this.inside);
     for (const r of [...this.cuts, ...this.walls, ...this.ground]) r.update(this.inside);

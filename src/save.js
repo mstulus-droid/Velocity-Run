@@ -5,7 +5,7 @@
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, stuck: [0, 0], vs: {} });
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, stuck: [0, 0], vs: {}, rum: 1 });
 
 function read() {
   try {

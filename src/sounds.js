@@ -129,6 +129,8 @@ export const LOOPS = {
   city: [14.44,12.0,'loops2'],
   night: [26.7,10.0,'loops2'],
   crowd: [36.96,14.0,'loops2'],
+  birds: [0.2,22.0,'wild'],
+  water: [22.6,8.0,'wild'],
 };
 
 export const MUSIC = [

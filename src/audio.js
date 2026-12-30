@@ -220,15 +220,16 @@ export const Snd = {
     this.car = id;
     load(id); this.decode(id);
   },
-  async startEngine(rivals = []) {
+  /** `wild`: a race in the open country, whose sounds are only fetched for it. */
+  async startEngine(rivals = [], wild = false) {
     if (!this.ctx) return;
     this.stopEngine();
     const run = (this.run = {}), id = this.car;
-    await Promise.all([id, ...BANKS].map((f) => this.decode(f)));
+    await Promise.all([id, ...BANKS, ...(wild ? ['wild'] : [])].map((f) => this.decode(f)));
     if (this.run !== run) return;                       // stopped or restarted while decoding
     this.eng = new Engine(this.ctx, id, this.hum);
     this.beds = {};
-    for (const k of Object.keys(LOOPS)) this.beds[k] = loopOf(this.ctx, buffers[LOOPS[k][2] ?? 'loops'], LOOPS[k], this.hum);
+    for (const k of Object.keys(LOOPS)) { const from = buffers[LOOPS[k][2] ?? 'loops']; if (from) this.beds[k] = loopOf(this.ctx, from, LOOPS[k], this.hum); }
     // everybody else has the engine of the car they drive
     const ids = rivals.map((r) => r.car.id);
     await Promise.all(ids.map((k) => this.decode(k)));
@@ -260,12 +261,13 @@ export const Snd = {
   },
   sirenAt: 0,
   /** What the place itself sounds like behind the racing: the sea, the town, the night, people at the line. */
-  setPlace(zone, tunnel, crowd = 0) {
+  setPlace(zone, tunnel, crowd = 0, water = 0) {
     const out = tunnel ? 0 : 1;
     this.bed('crowd', crowd * 0.4);
     this.bed('sea', zone.side === 'sea' ? 0.3 * out : 0);
     this.bed('city', zone.side !== 'sea' ? Math.min(zone.city, 1) * 0.22 * out : 0);
-    this.bed('night', zone.city < 0.5 && zone.weather !== 'snow' ? 0.22 * out : 0);
+    this.bed('night', zone.city < 0.5 && !zone.day && zone.weather !== 'snow' ? 0.22 * out : 0);
+    this.bed('birds', zone.day ? 0.34 * out : 0); this.bed('water', water * 0.5 * out);
     if (zone.side === 'sea' && out && Math.random() < 0.0012) this.play('gull', 0.25, 1, Math.random() * 1.6 - 0.8);
   },
   setRoom(inside) { if (this.ctx) this.room.gain.setTargetAtTime(inside ? 0.16 : 0, this.ctx.currentTime, inside ? 0.12 : 0.3); },

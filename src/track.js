@@ -10,6 +10,7 @@ export const track = {
   length: 0,
   works: [],      // { from, to, lane }: a lane closed for repairs, segments
   cuts: [],       // { from, to, side }: a short cut behind the barrier
+  wild: null,     // what a circuit in the open country has beside it, see rumble.js
   things: [],     // what stands on the road: { z, x, halfW, kind }
 };
 
@@ -58,10 +59,13 @@ function addRoad(enter, hold, leave, curve, dy) {
   for (let i = 0; i < leave; i++) addSegment(easeInOut(curve, 0, i / leave), easeInOut(startY, endY, (enter + hold + i) / total));
 }
 
+/** The bends alone of a road laid out by hand, one per segment: enough to draw it on a map. */
+export const bendsOf = (road) => road.flatMap(([enter, hold, leave, curve]) => [...Array.from({ length: enter }, (_, i) => easeIn(0, curve, i / enter)), ...Array(hold).fill(curve), ...Array.from({ length: leave }, (_, i) => easeInOut(curve, 0, i / leave))]);
+
 /** `len`: metres to the finish, so that nothing is built across the line. `circuit`: a road laid out by hand (rumble.js) instead of one from the seed. */
 export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, works = false, cuts = false, circuit = null } = {}) {
   const random = seeded(seed), rnd = (a, b) => a + random() * (b - a);
-  track.segments = [];
+  track.segments = []; track.wild = circuit?.wild ?? null;
   if (circuit) for (const piece of circuit.road) addRoad(...piece);
   else addRoad(40, 40, 40, 0, 0);                  // opening straight
   const CHUNKS = circuit ? 0 : 26;

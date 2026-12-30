@@ -90,5 +90,19 @@ export const ZONES = [
     edge: 0xfff0d0, lamp: 0xffe2b8, ground: 0x2c2c30, asphalt: 0x3a3a40,
     far: 0x6a6484, near: 0x3a3a50, hemi: 0xe8c8c0, win: 0xffe0b0 },
 ];
+/* Outside the tour: the open country of the rumble (rumble.js), by day and by night.
+   day: 1 under a high sun; wild: land instead of a town (render/wild.js); mist in the hollows, 0..1 */
+export const VALLEY = {
+  day: { id: 'Lembah Pinus', en: 'Pine Valley', weather: 'pollen', city: 0, flora: 'none', side: 'wild', day: 1, wild: 1, mist: 0.12,
+    aurora: 0, sun: 0.09, sunY: 0.85, sunK: 2.4, cloud: 0.5, stars: 0, wet: 0.03, shade: 0xf0f4ff, shine: 0xfffaf0,
+    top: 0x1c5cae, mid: 0x5fa0dc, low: 0xc4def0, fog: 0xa9c6da, sunA: 0xfffaf0, sunB: 0xffeecb, halo: 0x4a4436,
+    edge: 0xffd23f, lamp: 0xffc58a, ground: 0x4a6a2a, asphalt: 0x706f70,
+    far: 0x4f6f7c, near: 0x35543a, hemi: 0xc2daf0, win: 0xffe0b0 },
+  night: { id: 'Lembah Pinus', en: 'Pine Valley', weather: 'firefly', city: 0, flora: 'none', side: 'wild', wild: 1, mist: 0.9,
+    aurora: 0, sun: 0.1, sunY: 0.42, sunK: 1.25, cloud: 0.3, stars: 1, wet: 0.2, shade: 0xdbe6ff, shine: 0xfff2e0,
+    top: 0x040a1a, mid: 0x10264a, low: 0x2c4c68, fog: 0x1a2e44, sunA: 0xf4f8ff, sunB: 0xa9c4f0, halo: 0x34507c,
+    edge: 0xffb347, lamp: 0xffb066, ground: 0x1c2c18, asphalt: 0x2a2c30,
+    far: 0x1c3040, near: 0x0d1c1c, hemi: 0x86a4d4, win: 0xffd2a0 },
+};
 export const zoneIndex = (L) => Math.floor((L - 1) / 2) % ZONES.length;
 export const zoneOf = (L) => ZONES[zoneIndex(L)];

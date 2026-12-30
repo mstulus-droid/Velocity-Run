@@ -195,7 +195,7 @@ export class Props {
           vec4 n = texture2D(uNoise, vP.xy / 5200.), f = texture2D(uNoise, vP.xy / 900.);
           vec3 earth = uGround * (.45 + 1.1 * n.g) * (.6 + .8 * f.g) + vec3(.02, .025, .012);
           vec3 wall = vec3(.4, .39, .37) * (.65 + .5 * n.g) * (.85 + .15 * step(.03, fract(vP.y / 620.)));
-          vec3 l = uAmb * .8 + uSunCol * .12 + uLamp * .5 * exp(-vP.y / 3000.) * frame + uFlash * vec3(.4, .5, .7);
+          vec3 l = uAmb * .8 + uSunCol * mix(.12, .55, uDay) + uLamp * .5 * exp(-vP.y / 3000.) * frame + uFlash * vec3(.4, .5, .7);
           gl_FragColor = vec4(mix(earth, wall, frame) * l + vec3(1., .8, .5) * frame * .35 * smoothstep(700., 0., abs(length(vec2(vP.x, max(vP.y - 1404., 0.) * 1.44)) - ${((WALL + 0.06) * U).toFixed(1)})), 1.);
           ${FINISH}
         }`,
@@ -218,7 +218,7 @@ export class Props {
         if (!after) this.portals.add(sample(i + 1, 0, 0, ROADW), p.heading);
         continue;
       }
-      if (!s.props.length || Math.abs(i - clear) < 14) continue;
+      if (track.wild || !s.props.length || Math.abs(i - clear) < 14) continue;
       for (const pr of s.props) {
         const byCut = s.cut?.side === pr.side;            // a short cut runs where these would stand
         if (byCut && (pr.kind === 'sign' || (pr.kind === 'post' && cutOpen(s.cut, s.index)))) continue;

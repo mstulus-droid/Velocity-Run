@@ -34,7 +34,7 @@ function measure(segs) {
   let c = 0, s = 0;
   segs.forEach((g, i) => { sum[i + 1] = sum[i] + g.curve * CURVE_RAD; c += Math.cos(sum[i + 1]); s -= Math.sin(sum[i + 1]); });
   // ahead at the start, on the side the road mostly turns to
-  path.sun = Math.max(-0.2, Math.min(0.2, Math.atan2(s, c)));
+  path.sun = track.wild ? 0.7 : Math.max(-0.2, Math.min(0.2, Math.atan2(s, c)));      // in the open country from ahead and aside: long shadows across the road, light through the leaves
 }
 
 export function rebuildPath(pos) {

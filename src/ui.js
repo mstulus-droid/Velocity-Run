@@ -8,7 +8,8 @@ import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
-import { POWERS, LAPS } from './rumble.js';
+import { POWERS, LAPS, RUMBLES } from './rumble.js';
+import { outline } from './minimap.js';
 import { icon } from './icons.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
@@ -229,8 +230,15 @@ export function rollPower(kind) {
 export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== what) h.dataset.alert = what; }
 
 /** The panel before a rumble: the circuit, and what each power does and how to get away from it. */
-export function showRumble(G) {
+export function showRumble(G, onPick) {
   const race = G.race, best = save.best[race.id];
+  $('rumPick').replaceChildren(...RUMBLES.map(({ circuit, zone, when }, i) => {
+    const b = el('button', 'track ' + when), on = i === save.rum;
+    b.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${outline(circuit.road)}"/></svg>`;
+    b.append(el('b', '', cityName(zone)), el('span', '', t('at_' + when)));
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => onPick(i);
+    return b;
+  }));
   $('rumInfo').replaceChildren(...[cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), CARS[G.car].name].map((x) => el('span', '', x)));
   $('rumList').replaceChildren(...POWERS.map((kind) => { const li = el('li'), words = el('div'); words.append(el('b', '', t('pw_' + kind)), el('span', '', t('px_' + kind))); li.append(icon(kind), words); return li; }));
   $('rumBest').textContent = [t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join(' · ');

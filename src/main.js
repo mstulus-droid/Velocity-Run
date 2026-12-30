@@ -1,20 +1,20 @@
 // Velocity Run — entry point. Wires input, UI, the game loop and the renderer.
 
-import { QUALITY, QUALITY_ORDER } from './config.js';
+import { QUALITY, QUALITY_ORDER, SEGLEN } from './config.js';
 import { buildTrack, track } from './track.js';
 import { Snd } from './audio.js';
 import { $, t, applyLang, setLang } from './i18n.js';
 import { initInput, input } from './input.js';
 import * as FX from './fx.js';
 import * as UI from './ui.js';
-import { buyPart, buyCar, buyLook, wear, statsOf, save } from './save.js';
+import { buyPart, buyCar, buyLook, wear, statsOf, save, store } from './save.js';
 import { CARS } from './cars.js';
 import { G, ST, update, newGame, toMenu, setCar, setLevel, showDaily, pauseGame, resumeGame } from './game.js';
 import { openDay, beginRun, sendAgain, currentDaily } from './dayboard.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 import { dailyRace } from './races.js';
-import { rumbleRace } from './rumble.js';
+import { rumbleRace, RUMBLES } from './rumble.js';
 
 /* ---------- quality: pick once from the device, drop if the frame rate says so ---------- */
 function detectQuality() {
@@ -55,7 +55,7 @@ function goFull() {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pauseGame(); });      // the back gesture leaves it
 
-const again = () => newGame(G.state === ST.OVER && G.race.mode === 'rumble' ? rumbleRace(G.bestLevel) : undefined);
+const again = () => newGame(G.state === ST.OVER && G.race.mode === 'rumble' ? rumbleRace(G.bestLevel, save.rum) : undefined);
 const start = () => { goFull(); Snd.ensure(); again(); };
 const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv') || isOn('rumOv');
 initInput({
@@ -108,8 +108,14 @@ $('dayStart').onclick = () => { if (beginRun()) { goFull(); Snd.ensure(); newGam
 $('dayAgain').onclick = sendAgain;
 
 /* ---------- the rumble ---------- */
-$('btnRumble').onclick = () => { Snd.ensure(); G.race = rumbleRace(G.bestLevel); UI.showRumble(G); };
-$('rumStart').onclick = () => { goFull(); Snd.ensure(); newGame(rumbleRace(G.bestLevel)); };
+/** Show circuit `i`, with the car already driving on it behind the panel. */
+function pickRumble(i) {
+  save.rum = i; store();
+  G.race = rumbleRace(G.bestLevel, i); buildTrack(G.race); G.pos = RUMBLES[i].view * SEGLEN;
+  UI.showRumble(G, pickRumble);
+}
+$('btnRumble').onclick = () => { Snd.ensure(); pickRumble(save.rum); };
+$('rumStart').onclick = () => { goFull(); Snd.ensure(); newGame(rumbleRace(G.bestLevel, save.rum)); };
 
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },

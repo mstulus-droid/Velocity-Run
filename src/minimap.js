@@ -1,7 +1,7 @@
 // The circuit seen from above, with a dot for everybody on it.
 
 import { SEGLEN, UNITS_PER_M, CURVE_RAD } from './config.js';
-import { track } from './track.js';
+import { track, bendsOf } from './track.js';
 import { $ } from './i18n.js';
 
 const SIZE = 100, PAD = 9;                 // the drawing's own units, see the viewBox in index.html
@@ -18,6 +18,9 @@ function trace(segs) {
   const w = Math.max(...xs) - left, h = Math.max(...ys) - top, k = (SIZE - 2 * PAD) / Math.max(w, h);
   return even.map(([px, py, pa]) => [SIZE / 2 + (px - left - w / 2) * k, SIZE / 2 + (py - top - h / 2) * k, pa]);
 }
+
+/** A circuit as a path in the same frame as the map, for a picture of it. */
+export const outline = (road) => 'M' + trace(bendsOf(road).map((curve) => ({ curve }))).filter((_, i) => i % 8 === 0).map(([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1)).join('L') + 'Z';
 
 /** On the map: `z` game units round the lap, `lane` beside the middle of the road. */
 function place(z, lane = 0) {

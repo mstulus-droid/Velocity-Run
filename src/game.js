@@ -18,7 +18,7 @@ import { setMap, updateMap } from './minimap.js';
 import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
-import { newRumble, updateRumble, usePower, slide, lapNow, LAPS } from './rumble.js';
+import { newRumble, updateRumble, usePower, slide, lapNow, LAPS, riverNear } from './rumble.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
 
@@ -365,6 +365,7 @@ export function toMenu() {
   undress();                                           // only looked at in the garage
   if (!owns(CARS[G.car]) || G.race.mode === 'daily') setCar(myCar());
   G.race = raceOf(G.level); G.storm = false; G.ghost = null;
+  if (track.wild) { buildTrack(G.race); G.pos = 0; }      // the title screen belongs to the cities
   G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null; G.rum = null; G.wiggle = 0;
   for (const id of ['overOv', 'pauseOv', 'shopOv', 'dayOv', 'rumOv']) UI.show(id, false);
   UI.show('menu', true);
@@ -435,7 +436,7 @@ export function newGame(race = raceOf(G.level)) {
   G.state = ST.COUNT;
   hud();
   Snd.ensure();
-  Snd.startEngine(G.rivals); Snd.music('race', race.level);
+  Snd.startEngine(G.rivals, !!track.wild); Snd.music('race', race.level);
 }
 
 const raceProgress = () => clamp(G.race.mode === 'knockout' ? G.raceT / (KO_FIRST + KO_EVERY * (G.rivals.length - 1)) : G.distM / G.raceLen, 0, 1);
@@ -881,7 +882,7 @@ export function update(dt) {
   Snd.setTyres(G.offroad || G.air ? 0 : G.skid, G.offroad ? spdPct : 0, G.speed / 13000);
   const call = G.cars.find((c) => KINDS[c.kind].rescue && !c.fly && !c.wreck);
   Snd.setSiren(call ? clamp(1 - Math.abs(wrapDz(call.z)) / 14000, 0, 1) : 0, call ? call.x - G.playerX : 0);
-  Snd.setPlace(zoneNow(G), !!seg.tunnel, clamp(1 - G.distM / 120, 0, 1));
+  Snd.setPlace(zoneNow(G), !!seg.tunnel, clamp(1 - G.distM / 120, 0, 1), track.wild ? riverNear(track.wild.river, (G.pos / SEGLEN) % track.segments.length) : 0);
   Snd.setRoom(!!seg.tunnel);
   Snd.setRain(zoneNow(G).weather === 'rain' && !seg.tunnel ? 1 : 0);
   Snd.setRivals(G, G.t);

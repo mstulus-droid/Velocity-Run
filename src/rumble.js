@@ -10,7 +10,7 @@
 // Distances along the road are `dist`, game units from the player's place on the grid (see rivals.js).
 
 import { UNITS_PER_M, SEGLEN, clamp, rnd } from './config.js';
-import { ZONES } from './levels.js';
+import { ZONES, VALLEY } from './levels.js';
 import { track } from './track.js';
 import { spinOut } from './rivals.js';
 import { Snd } from './audio.js';
@@ -36,13 +36,41 @@ export const BAY = {
   cuts: [{ from: 682, to: 918, side: 1 }],
   boxes: [300, 540, 800, 1130],
 };
+/* The valley: a figure of eight, one bend to the right and one to the left, that
+   crosses itself at a right angle. Under the stone bridge along the river, round
+   the bay of the fall, through the mountain, and back over the bridge. The lengths
+   were solved for (each loop ends exactly where it began), so do not change one alone. */
+export const PINES = {
+  road: [
+    [30, 60, 30, 0, -10],                                // the straight past the line
+    [30, 70, 30, 6.3334, -18], [50, 204, 50, 0, 0],      // down to the river, along it and under the bridge
+    [30, 70, 30, -5.4708, 14], [20, 70, 20, -1.5, 16],   // round the fall, up through the mountain
+    [25, 70, 25, -6.0787, 20], [20, 14, 20, 3.5, 0], [25, 55, 30, -6.0787, 22],
+    [40, 184, 40, 0, 0],                                 // over the bridge
+    [30, 55, 20, 5.2779, -24], [15, 20, 15, -2.5, 0], [25, 80, 30, 6.3334, -20],
+  ],
+  tunnel: [694, 782],
+  cuts: [{ from: 1262, to: 1478, side: 1 }],
+  boxes: [330, 610, 900, 1150, 1520],
+  // segments where the one road passes over the other, the river beside the lower one, and who has pitched a tent
+  wild: { over: 1211, under: 408, river: { from: 270, to: 536, side: -1 }, camps: [{ seg: 96, lat: 3.9 }, { seg: 352, lat: 4.2 }, { seg: 604, lat: 4.4 }, { seg: 1010, lat: 4.6 }] },
+};
+/** How loud the river is at this segment, 0..1: a murmur along it, a roar at the fall. */
+export const riverNear = ({ from, to }, seg) => 0.3 * clamp((seg - from - 40) / 30, 0, 1) * clamp((to + 12 - seg) / 12, 0, 1) + 0.7 * Math.exp(-Math.abs(seg - to) / 22);
+/** What can be chosen: a circuit and its time of day. The road is what counts for the best time, not the light. */
+export const RUMBLES = [
+  { id: 'R1', circuit: BAY, when: 'dusk', zone: { ...ZONES[2], id: 'Sirkuit Teluk', en: 'Bay Circuit' }, view: 700 },
+  { id: 'R2', circuit: PINES, when: 'day', zone: VALLEY.day, view: 330 },
+  { id: 'R2', circuit: PINES, when: 'night', zone: VALLEY.night, view: 330 },
+];
 export const LINE = 80;             // metres from the player's place on the grid to the line: just past the front row
 export const LAPS = 3;
 const lapSegs = (c) => c.road.reduce((n, [a, b, d]) => n + a + b + d, 0);
-export function rumbleRace(level) {
+export function rumbleRace(level, pick = 0) {
+  const { id, circuit, zone } = RUMBLES[pick];
   return {
-    id: 'R1', mode: 'rumble', level, zone: { ...ZONES[2], id: 'Sirkuit Teluk', en: 'Bay Circuit' }, boss: null, seed: 1, circuit: BAY,
-    len: LINE + (LAPS * lapSegs(BAY) * SEGLEN) / UNITS_PER_M, rivals: 5, stormAt: 0, works: false, cuts: false,
+    id, mode: 'rumble', level, zone, boss: null, seed: 1, circuit,
+    len: LINE + (LAPS * lapSegs(circuit) * SEGLEN) / UNITS_PER_M, rivals: 5, stormAt: 0, works: false, cuts: false,
   };
 }
 export const lapNow = (G) => clamp(Math.floor(((G.distM - LINE) * UNITS_PER_M) / track.length) + 1, 1, LAPS);
@@ -62,8 +90,8 @@ const PEACE = 8;                                                         // seco
 /** Set up a rumble for the grid in G. The rivals' pace follows the car in the garage more than the level: with powers about, a close race is the fun of it. */
 export function newRumble(G) {
   G.rivals.forEach((r, i) => { r.pace = 0.25 * r.pace + 0.75 * (EVEN * G.stats.top - 0.02 * i); });
-  const boxes = BAY.boxes.flatMap((seg) => ROW.map((x) => ({ z: seg * SEGLEN, x, gone: 0 })));
-  for (const c of BAY.cuts) boxes.push({ z: (c.from + 118) * SEGLEN, x: c.side * 2.24, gone: 0 });      // and one for taking the short cut
+  const { boxes: rows, cuts } = G.race.circuit, boxes = rows.flatMap((seg) => ROW.map((x) => ({ z: seg * SEGLEN, x, gone: 0 })));
+  for (const c of cuts) boxes.push({ z: (c.from + 118) * SEGLEN, x: c.side * 2.24, gone: 0 });      // and one for taking the short cut
   setMap(true, G.rivals, LINE);
   return { boxes, oils: [], strikes: [], fx: [], mine: null, rollT: 0, zapT: 0, shieldT: 0, peaceAt: 14, lap: 1, flash: 0, slideT: 0, slideDir: 1, hits: 0 };
 }

@@ -8,8 +8,8 @@ import { path } from './path.js';
 import { G } from '../game.js';
 
 const COLOR_KEYS = ['top', 'mid', 'low', 'fog', 'sunA', 'sunB', 'halo', 'edge', 'lamp', 'ground', 'asphalt', 'far', 'near', 'hemi', 'win', 'shade', 'shine'];
-const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city', 'neon', 'haze'];
-const PLAIN = { shade: 0xffffff, shine: 0xffffff, neon: 0, haze: 0 };          // for the cities that do not say
+const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city', 'neon', 'haze', 'day', 'wild', 'mist'];
+const PLAIN = { shade: 0xffffff, shine: 0xffffff, neon: 0, haze: 0, day: 0, wild: 0, mist: 0 };          // for the cities that do not say
 const SIDES = ['sea', 'sand', 'snow'];          // the ground beside the road; none of them = paved
 
 /** The palette on screen right now; the render pieces read it every frame. */
@@ -87,6 +87,7 @@ const WEATHER = {
   snow: { x: 900, y: -2200, smear: 0.007, alpha: 0.95, color: 0xffffff },
   petal: { x: 2600, y: -2600, smear: 0.016, alpha: 0.95, color: 0xff9ac4 },
   firefly: { x: 500, y: 260, smear: 0.006, alpha: 1, color: 0xd8ff5a },
+  pollen: { x: 700, y: 180, smear: 0.004, alpha: 0.5, color: 0xfff6d8 },
   ember: { x: -1200, y: 2600, smear: 0.012, alpha: 1, color: 0xff8a2a },
 };
 

@@ -94,6 +94,22 @@ const results = await page.evaluate(() => {
   G.rum.boxes = [{ z: G.pos + 1500, x: G.playerX, gone: 0 }]; G.rum.mine = null; for (let i = 0; i < 60 && !G.rum.mine; i++) { far(); G.rum.boxes[0].x = G.playerX; update(DT); }
   const got = G.rum.mine; press(); is('a box draws first, no power before it stops', got && G.rum.mine === got && G.rum.rollT > 0);
 
+  /* the valley: a figure of eight that crosses over itself, by day and by night */
+  toMenu(); newGame(rumbleRace(3, 1)); G.countT = 0.001; update(DT); input.gas = true;
+  {
+    const V = track.segments, W = track.wild, n = V.length, at = [[0, 0]]; let head = 0;
+    for (const s of V) { const [x, z] = at.at(-1); at.push([x + Math.sin(head) * 600, z + Math.cos(head) * 600]); head -= s.curve * 0.003; }
+    const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    is('the valley: as many bends to the left as to the right', Math.abs(head) < 0.06, head.toFixed(3));
+    is('it ends where and as high as it began', off(at[0], at[n]) < 2 * 600 && Math.abs(V.at(-1).y) < 5 && n % 96 === 0, `${off(at[0], at[n]).toFixed(0)}, ${V.at(-1).y.toFixed(2)}, ${n} segments`);
+    is('the bridge really stands over the lower road', off(at[W.over], at[W.under]) < 3 * 600, off(at[W.over], at[W.under]).toFixed(0));
+    is('high enough above it, and the only crossing', (V[W.over].y0 - V[W.under].y0) * 0.35 > 4500 && at.slice(0, n).every((a, i) => at.slice(0, n).every((b, k) => { const d = Math.min(Math.abs(i - k), n - Math.abs(i - k)); return d < 60 || off(a, b) > 4400 || (Math.abs(Math.min(i, k) - W.under) < 30 && Math.abs(Math.max(i, k) - W.over) < 30); })), ((V[W.over].y0 - V[W.under].y0) * 0.35).toFixed(0));
+    is('short cut, tunnel, bridge and river keep apart', V.some((s) => s.tunnel) && V.some((s) => s.cut) && V.every((s, i) => !(s.cut && (s.tunnel || Math.abs(i - W.over) < 30)) && !(s.tunnel && i > W.river.from && i < W.river.to)));
+    for (let i = 0; i < 60 * 300 && G.state !== ST.OVER; i++) update(DT);
+    is('three laps there too, with a best time of its own', G.state === ST.OVER && save.best.R2 > 0, save.best.R2);
+  }
+  toMenu(); is('the title screen goes back to the cities', !track.wild && G.race.mode !== 'rumble');
+
   /* a whole race */
   const ladder = () => JSON.stringify([G.bestLevel, save.streak, save.stuck, save.stars, save.vs]), before = ladder(), money = save.wallet, laps = new Set();
   begin();
@@ -109,11 +125,11 @@ const results = await page.evaluate(() => {
 for (const [what, ok, more] of results) is(what, ok, more);
 
 /* how it goes for the three kinds of driver */
-function drive({ bot, level, car, parts }) {
+function drive({ bot, level, car, parts, pick }) {
   const { G, ST, newGame, rumbleRace, update, input, track, save, cars, toMenu } = window.__vr, DT = 1 / 60, n = { attacked: 0, wrecked: 0, slid: 0 };
   toMenu(); G.bestLevel = G.level = level; G.car = car; save.cars = [cars[car].id]; localStorage.setItem('vr_car', cars[car].id);
   for (const id of ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'damper']) save.parts[id] = parts;
-  newGame(rumbleRace(level)); G.countT = 0.001; update(DT);
+  newGame(rumbleRace(level, pick)); G.countT = 0.001; update(DT);
   let think = 0, aim = 0, hold = 0, seen = null, sliding = false, state = G.state;
   const dzOf = (z) => { const L = track.length, d = (((z - G.pos) % L) + L) % L; return d; };
   while (G.state !== ST.OVER && G.raceT < 300) {
@@ -147,11 +163,11 @@ function drive({ bot, level, car, parts }) {
   return { ...n, place: G.place, time: G.finishT, hits: G.rum.hits, over: G.stat.over };
 }
 const [races, level, car, parts] = [6, 3, 1, 1].map((d, i) => +(process.argv[2 + i] ?? d));
-for (const [name, bot] of races ? Object.entries(BOTS) : []) {
+for (const pick of [0, 1]) for (const [name, bot] of races ? Object.entries(BOTS) : []) {
   const rows = [];
-  for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts }));
+  for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts, pick }));
   const mean = (k) => (rows.reduce((a, r) => a + r[k], 0) / races).toFixed(1);
-  console.log(name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
+  console.log(pick ? 'valley' : 'bay   ', name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
 }
 console.log(bad ? bad + ' failure(s)' : 'rumble OK');
 await browser.close();
