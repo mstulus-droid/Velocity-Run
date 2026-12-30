@@ -151,6 +151,7 @@ export function updateRivals(G, traffic, dt) {
         if (s.t > 1.5) { r.spin = null; r.yaw = 0; }
       }
       r.vx *= Math.exp(-dt * 2);
+      if (s.aside) r.vx += (Math.sign(r.x) * 1.4 - r.vx) * Math.min(1, dt * 8);      // slides to its own edge when it is part of what closes the road
     } else {
       const ahead = seen ? inFront(r, G, traffic) : [];
       if ((r.thinkT -= dt) <= 0) { r.thinkT = 0.1; r.aim = clearest(r, ahead); }

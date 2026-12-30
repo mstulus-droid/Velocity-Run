@@ -9,7 +9,7 @@
 <meta name="description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on sixteen cars, their parts and their paint.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&family=Exo+2:ital,wght@0,500;0,600;1,600;1,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&family=Exo+2:ital,wght@0,500;0,600;1,600;1,800&family=Saira+Extra+Condensed:wght@700;900&family=Dela+Gothic+One&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --neon:#ff2e6e;
@@ -171,7 +171,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #arrows b.held{background:#fff;color:#07060d}
 #arrows::before{content:'';position:absolute;inset:-80px max(-60px,calc(2*var(--w) + var(--gas) + var(--rem) + 54px - 100vw)) calc(-98px - env(safe-area-inset-bottom,0px)) -10px}
 .touch.arrows #shieldIco{bottom:calc(196px + env(safe-area-inset-bottom,0px))}
-#touchHint{position:absolute;bottom:36%;left:0;right:0;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000;display:none;animation:hintPulse 1.6s infinite}
+#touchHint{position:absolute;bottom:calc(96px + env(safe-area-inset-bottom,0px));left:16px;width:min-content;min-width:130px;font-size:14px;line-height:1.35;font-weight:700;text-shadow:0 1px 4px #000;display:none;animation:hintPulse 1.6s infinite}
 #touchHint.on{display:block}
 @keyframes hintPulse{0%,100%{opacity:.45}50%{opacity:1}}
 
@@ -188,8 +188,8 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
   #lvlBanner span{margin-top:4px;font-size:14px}
   /* HP mendatar: cakrawala ada di sepertiga atas, jadi spion menempel ke tepi atas dan sisa jarak turun ke bawahnya */
   #mirror{top:6px;width:min(200px,27vw);border-width:2px}
-  .hudmid{transition:transform .25s}
-  #hud.chased .hudmid{transform:translateY(calc(min(50px,6.75vw) + 2px))}
+  .hudmid{transition:transform 0s .3s}      /* langsung minggir, dan baru kembali sesudah spionnya hilang */
+  #hud.chased .hudmid{transition-delay:0s;transform:translateY(calc(min(50px,6.75vw) + 2px))}
   #minimap{top:calc(var(--top) + 62px);width:112px;height:112px}
   #hud.chased #combo{top:calc(var(--top) + 32px + min(50px,6.75vw))}
   #speedVal{font-size:28px}
@@ -214,85 +214,179 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 .money{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--yellow)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
 
-/* ===== layar judul: jalan 3D di belakang dibiarkan terlihat, bukan kartu di tengah layar ===== */
-#menu{justify-content:space-between;gap:14px;padding:clamp(58px,9vh,96px) 18px calc(52px + env(safe-area-inset-bottom,0px));backdrop-filter:none;
-  background:linear-gradient(180deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.35) 36%,rgba(5,4,12,0) 52%,rgba(5,4,12,.45) 70%,rgba(5,4,12,.92) 100%)}
-.vr-top{display:flex;flex-direction:column;align-items:center;width:min(1100px,100%)}
-h1.title{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(2.5rem,min(8.6vw,13vh),6.4rem);line-height:.92;transform:skewX(-11deg)}
-h1.title .l1{display:block;background:linear-gradient(180deg,#fff 0%,#ffe9f0 34%,#ffb9cb 44%,#a80f3e 49%,#ff4d80 55%,#ffb0c6 82%,#fff 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.55))}
-h1.title .l2{display:flex;align-items:center;gap:.22em}
-h1.title .l2::before{content:'';flex:1;height:.6em;margin-top:.04em;background:repeating-linear-gradient(180deg,rgba(200,240,255,.95) 0 3px,transparent 3px 11px);
-  -webkit-mask:linear-gradient(90deg,transparent,#000 70%);mask:linear-gradient(90deg,transparent,#000 70%)}
-h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8ecff 44%,#1c5668 49%,#7fdcf5 55%,#d2f6ff 82%,#fff 100%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.55))}
-.subtitle{font-family:'Exo 2',sans-serif;font-weight:600;font-size:clamp(1rem,1.4vw,1.16rem);line-height:1.45;max-width:64ch;margin-top:14px;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 16px rgba(0,0,0,.8)}
+/* ===== layar judul: dua dunia, dibelah miring. Yang dipilih melebar memenuhi layar, yang lain tersisa seiris.
+   Hanya satu dunia yang digambar 3D (data-live); yang lain gambar diam dari sudut kamera yang sama (assets/menu). =====
+   Potongan miring ditulis sebagai poligon bertitik empat supaya bisa bergerak dari satu bentuk ke bentuk lain. */
+#menu{--in:.62s cubic-bezier(.7,0,.2,1);--red:#ff3b2f;--sun:#ffd21f;--ink:#1d1405;padding:0;background:none;backdrop-filter:none;text-align:left;font:600 17px/1.28 'Barlow Condensed',sans-serif;color:#fff6ee;
+  --full:polygon(0 0,100% 0,100% 100%,0 100%);--none:polygon(0 0,0 0,0 100%,0 100%);
+  --homeL:polygon(0 0,57% 0,43% 100%,0 100%);--homeR:polygon(57% 0,100% 0,100% 100%,43% 100%);--slitL:polygon(0 0,19% 0,10% 100%,0 100%);--slitR:polygon(90% 0,100% 0,100% 100%,81% 100%);
+  --paneL:polygon(0 0,90% 0,81% 100%,0 100%);--paneR:polygon(19% 0,100% 0,100% 100%,10% 100%);--wildAt:translateX(24%);--wildHome:polygon(33% 0,76% 0,76% 100%,19% 100%)}
+.still{position:absolute;inset:0;background-size:cover;background-position:50% 50%;transition:clip-path var(--in),transform var(--in),opacity .4s}
+#stillCity{background-image:url(assets/menu/city-wide.webp);clip-path:var(--none)}
+#stillWild{background-image:url(assets/menu/wild-wide.webp);clip-path:var(--wildHome);transform:var(--wildAt)}
+[data-side=race] #stillWild{clip-path:var(--slitR);transform:none}
+[data-side=race]:not([data-live=race]) #stillCity{clip-path:var(--full)}
+[data-side=race][data-live=race] #stillCity{opacity:0;transition:opacity .4s,clip-path 0s .4s}
+[data-side=rumble] #stillWild{clip-path:var(--full);transform:none}
+[data-side=rumble][data-live=rumble] #stillWild{opacity:0}
+[data-side=rumble] #stillCity{clip-path:var(--slitL)}
+.seam{position:absolute;inset:0;width:100%;height:100%;transition:opacity .15s;pointer-events:none}
+.seam path{stroke:#fff;stroke-width:6;vector-effect:non-scaling-stroke}
+.seam .t,#menu:not([data-side=home]) .seam{opacity:0}
 
-.console{width:min(1060px,100%);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px 28px;text-align:left}
-/* balapan mana yang mau dijalankan */
-#race{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,26px);text-align:center;font-family:'Exo 2',sans-serif;text-shadow:0 1px 3px #000}
-#race>div{min-width:min(430px,60vw)}
-#raceLevel{font:900 clamp(1.5rem,3.4vw,2.2rem)/1.1 'Orbitron',sans-serif}
-#raceCity{font-weight:600;font-size:18px;color:var(--green)}
-#raceInfo,#raceBest,#raceRule{font-weight:600;font-size:15px}
-#raceRule{max-width:52ch;margin:2px auto 0;text-wrap:balance}
-#raceInfo span{display:inline-block;margin:0 9px}
-#raceBest{color:var(--yellow)}
-#race button{width:52px;height:52px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:var(--glass);cursor:pointer;pointer-events:auto;font-size:17px}
-#race button:hover:not(:disabled){border-color:var(--green);color:var(--green)}
-#race button:disabled{opacity:.3;cursor:default}
+/* tombol pemilih: menutupi seluruh dunianya, sesudah dipilih tinggal irisannya */
+.side{position:absolute;inset:0;border:0;background:none;cursor:pointer;text-align:left;clip-path:var(--homeL);transition:clip-path var(--in);pointer-events:auto}
+#sideRace{background:linear-gradient(0deg,rgba(10,4,14,.88),transparent 48%)}
+#sideRumble{clip-path:var(--homeR);background:linear-gradient(0deg,rgba(12,30,20,.86),transparent 48%)}
+.side b,.side span{position:absolute;display:block}
+.side b{transition:transform .25s cubic-bezier(.2,1.6,.4,1)}
+#sideRace b{left:40px;bottom:74px;font:900 min(176px,14.2vw)/.8 'Saira Extra Condensed',sans-serif;transform:skewX(-10deg);transform-origin:0 100%}
+#sideRumble b,#rumName,#rumStart{font-family:'Dela Gothic One',sans-serif;font-weight:400}
+#sideRumble b,#rumName{color:var(--sun);-webkit-text-stroke:.15em var(--ink);paint-order:stroke fill}
+#sideRumble b{right:40px;bottom:76px;font-size:min(94px,7.4vw);line-height:.95;transform:rotate(-3deg)}
+.side span{bottom:38px;max-width:36vw;font-size:21px;text-shadow:0 1px 4px #000}
+#sideRace span{left:42px}#sideRumble span{right:42px;text-align:right}
+.side:focus-visible{outline:none}.side:focus-visible b{text-decoration:underline 6px}
+@media (hover:hover){[data-side=home] #sideRace:hover b{transform:skewX(-10deg) scale(1.05)}[data-side=home] #sideRumble:hover b{transform:rotate(-5deg) scale(1.06)}}
+#menu:not([data-side=home]) .side{background:none}
+#menu:not([data-side=home]) .side span,[data-side=race] #sideRace,[data-side=rumble] #sideRumble{display:none}
+[data-side=race] #sideRumble{clip-path:var(--slitR)}[data-side=race] #sideRumble b{right:12px;bottom:48%;font-size:min(34px,2.3vw)}
+[data-side=rumble] #sideRace{clip-path:var(--slitL)}[data-side=rumble] #sideRace b{left:18px;bottom:48%;font-size:min(58px,4.2vw);text-shadow:0 2px 8px #000}
 
-.jobs{list-style:none;font-family:'Exo 2',sans-serif;font-weight:600;font-size:15px}
-.jobs li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.12)}
-.jobs li b{font-family:'JetBrains Mono',monospace;color:var(--yellow);white-space:nowrap}
-.lab{font-family:'Orbitron',sans-serif;font-weight:700;font-size:12px;color:rgba(255,255,255,.72)}
-.go{display:flex;flex-direction:column;align-items:center;gap:8px}
-#btnPlay{font-weight:900;font-size:17px;padding:18px 38px;transform:skewX(-12deg);max-width:86vw}
-#btnPlay .un{transform:skewX(12deg)}
-#btnPlay:hover{transform:skewX(-12deg) translateY(-2px)}
-.mine{display:flex;flex-direction:column;align-items:flex-end;gap:8px;text-align:right}
-#menuCar{font-family:'Exo 2',sans-serif;font-weight:600;font-size:16px}
-.keys{grid-column:1/-1;display:flex;justify-content:center;flex-wrap:wrap;gap:6px 20px;font:600 14px 'Exo 2',sans-serif;color:rgba(255,255,255,.82)}
-.keys b{display:inline-block;margin-right:7px;padding:3px 8px;border-radius:4px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.4);font:700 12px 'JetBrains Mono',monospace}
-@media (hover:none),(pointer:coarse){.keys span{display:none}}
+/* isi tiap sisi */
+.pane{position:absolute;inset:0;display:flex;align-items:flex-end;gap:30px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s}
+[data-side=race] #raceUI,[data-side=rumble] #rumUI{opacity:1;visibility:visible;transition:opacity .35s .35s}
+#raceUI{clip-path:var(--paneL);padding:0 21.5% 34px 40px;background:linear-gradient(0deg,rgba(10,4,14,.93) 6%,rgba(10,4,14,.55) 34%,transparent 62%)}
+#rumUI{clip-path:var(--paneR);padding:0 40px 34px 16.8%;background:linear-gradient(0deg,rgba(9,30,20,.94) 8%,rgba(9,30,20,.5) 38%,transparent 64%)}
+.pane .info{flex:1;min-width:0}
+.pane button{pointer-events:auto}
+#menu[data-side=race] .info>*,#menu[data-side=rumble] .info>*{animation:paneIn .45s cubic-bezier(.16,1,.3,1) .3s both}
+@keyframes paneIn{from{opacity:0;transform:translateX(-34px)}}
+#menu[data-side=rumble] .info>*{animation-name:paneUp}
+@keyframes paneUp{from{opacity:0;transform:translateY(30px)}}
+.pane .go{flex:none;display:flex;flex-direction:column;align-items:center;gap:14px}
+.gas{border:0;cursor:pointer;white-space:nowrap;transition:transform .1s,filter .15s}
+.gas:hover{filter:brightness(1.12)}
+#btnPlay{padding:22px 40px 20px;background:var(--red);font:900 56px/.8 'Saira Extra Condensed',sans-serif;transform:skewX(-10deg)}
+#btnPlay:active{transform:skewX(-10deg) scale(.96)}
+#rumStart{padding:27px 30px;border-radius:8px;background:var(--sun);color:var(--ink);font-size:30px;line-height:1;box-shadow:0 7px 0 #a86a00}
+#rumStart:active{transform:translateY(5px);box-shadow:0 2px 0 #a86a00}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 14px;border:0;background:rgba(8,5,12,.66);color:#fff6ee;font:700 17px 'Barlow Condensed',sans-serif;cursor:pointer;pointer-events:auto}
+.chip:hover{background:rgba(60,50,64,.85)}
 
-@media (max-width:760px){
-  .subtitle br{display:none}
-  .console{grid-template-columns:1fr auto;gap:12px 14px}
-  .go{grid-column:1/-1;order:1}
-  .jobbox{order:2;min-width:0}
-  .mine{order:3}
-  .keys{order:4}
-  .jobs{font-size:14px}
-  .jobs li{padding:3px 0}
+.lv{display:flex;align-items:center;gap:12px}
+.lv button{width:46px;height:46px;border:0;background:rgba(255,255,255,.16);cursor:pointer;font-size:16px}
+.lv button:hover:not(:disabled){background:var(--red)}
+.lv button:disabled{opacity:.35;cursor:default}
+#raceLevel{font:900 36px/.9 'Saira Extra Condensed',sans-serif}
+#raceMode{padding:5px 11px 4px;background:var(--red);font-weight:700;transform:skewX(-10deg)}
+#raceCity{margin:10px 0 12px;font:900 min(150px,12vw)/.8 'Saira Extra Condensed',sans-serif;text-transform:uppercase;transform:skewX(-10deg);transform-origin:0 100%}
+#raceRule{max-width:62ch;font-size:19px}
+#raceUI .talk{margin:3px 0;max-width:62ch;font:600 17px/1.28 'Barlow Condensed',sans-serif;color:#f1d3c8}
+#raceInfo,#rumInfo{font-size:19px}
+#raceInfo span:not(:last-child)::after,#rumInfo span:not(:last-child)::after{content:', '}
+#raceBest{color:#ffc53d}
+#raceUI .jobs{list-style:none;display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:6px;font:600 17px 'Barlow Condensed',sans-serif;color:#ecd6cd}
+#raceUI .jobs li{display:flex;gap:7px;padding:0;border:0}
+#raceUI .jobs li b{font-family:inherit}
+
+#rumPick,#cupClass,#rumList{display:flex;gap:8px}
+.track,.cls{border:0;background:rgba(9,30,20,.76);color:#fff6dc;font:600 16px/1.1 'Barlow Condensed',sans-serif;cursor:pointer;transition:background .15s,transform .1s}
+.track{width:112px;padding:9px 6px 8px;text-align:center}
+.track.dusk{background:linear-gradient(rgba(18,58,86,.9),rgba(184,96,47,.9))}.track.day{background:linear-gradient(rgba(36,104,180,.9),rgba(74,122,50,.9))}.track.night{background:linear-gradient(rgba(8,18,38,.92),rgba(29,58,52,.92))}.track.cup{background:rgba(29,20,5,.85);color:var(--sun)}
+.track svg{display:block;width:52px;height:52px;margin:0 auto 5px}
+.track path{fill:none;stroke:currentColor;stroke-width:5;stroke-linejoin:round}
+.track.cup path,.cls path{stroke-width:2}
+.track b,.track span{display:block;font-weight:700}
+.track span{font-weight:600}
+.track:active,.cls:active,.pow:active{transform:scale(.95)}
+#menu .track.on,#menu .cls.on,#menu .pow.on{background:var(--sun);color:var(--ink)}
+#rumName{margin:28px 0 14px;font-size:min(68px,5.1vw);line-height:1;transform:rotate(-2deg);transform-origin:0 100%;white-space:nowrap}
+.cls{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;font-weight:700}
+.cls:disabled{opacity:.45;cursor:default}
+.cls svg{width:19px;height:19px}.cls path{fill:none;stroke:currentColor}
+.m1{color:#ffd23f}.m2{color:#d5dce6}.m3{color:#d98a4a}.cls.on svg{color:inherit}
+#cupNow{margin:6px 0}
+#rumList{margin-top:9px}
+.pow{width:48px;height:48px;border:0;border-radius:5px;background:var(--ink);color:var(--sun);display:grid;place-items:center;cursor:pointer}
+.pow svg,#btnPower svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.pow svg{width:32px;height:32px}
+#rumWhat{min-height:2.56em;max-width:66ch;margin-top:8px}
+#rumKeys{max-width:74ch;font-size:16px;color:#d6e2cf}
+
+/* bilah atas */
+.mbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top,0px)) 28px 0;pointer-events:none}
+.mbar h1{margin-right:auto;font:900 34px/1 'Saira Extra Condensed',sans-serif;transform:skewX(-10deg);text-shadow:0 1px 5px rgba(0,0,0,.6);white-space:nowrap}
+.mbar .money{font:700 19px 'Barlow Condensed',sans-serif;text-shadow:0 1px 3px #000;margin-right:6px}
+#setup{position:relative;pointer-events:auto}
+#setup summary{list-style:none}#setup summary::-webkit-details-marker{display:none}
+#setup summary svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#setup>div{position:absolute;right:0;top:50px;width:264px;max-height:calc(100vh - 74px);overflow-y:auto;touch-action:pan-y;display:grid;gap:6px;padding:12px;background:rgba(12,8,16,.95)}
+#setup>div .chip{background:rgba(255,255,255,.12)}
+#setup .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#setup>div .chip.on{background:#fff6ee;color:#140b18}
+#setup a{display:flex;align-items:center;min-height:44px;color:#fff6ee}
+.keys{display:grid;gap:5px;padding:6px 0;font-size:16px}
+.keys b{display:inline-block;min-width:54px;margin-right:9px;padding:2px 7px;text-align:center;border:1px solid rgba(255,255,255,.4);font:700 13px 'JetBrains Mono',monospace}
+.keys i{font-style:normal}
+.btnSteer{display:none}
+.touch #menu .btnSteer{display:inline-flex}.touch .keys{display:none}
+
+/* HP mendatar dan layar pendek */
+@media (max-height:620px) and (orientation:landscape){
+  #menu{font-size:15px}
+  #sideRace b{left:24px;bottom:44px}#sideRumble b{right:24px;bottom:46px}.side span{bottom:16px;font-size:15px;max-width:40vw}#sideRace span{left:26px}#sideRumble span{right:26px}
+  .mbar{padding:6px 16px 0}.mbar h1{font-size:26px}
+  .pane{gap:16px}#raceUI{padding:0 21% 12px 24px}#rumUI{padding:0 18px 12px 18%}
+  #raceCity{margin:7px 0;font-size:min(74px,12vw)}#raceLevel{font-size:28px}.lv button{width:44px;height:44px}
+  #raceRule,#raceInfo,#rumInfo,#raceUI .jobs,#raceUI .talk{font-size:15px}#raceUI .jobs{margin-top:2px;gap:0 14px}
+  #btnPlay{padding:17px 24px 15px;font-size:36px}#rumStart{padding:18px 16px;font-size:19px}.pane .go{gap:9px}
+  #rumName{margin:15px 0 7px;font-size:30px}.track{width:82px;padding:5px 3px 6px;font-size:14px}.track svg{width:30px;height:30px;margin-bottom:2px}
+  .pow{width:44px;height:44px}.pow svg{width:28px;height:28px}#rumList{margin-top:5px;gap:6px}#rumWhat{margin-top:4px}#rumKeys{display:none}
+  #cupNow{margin:3px 0}
 }
-/* Tempat untuk tombol Akun Rhadzor di bawah pilihan bahasa */
-@media (max-width:700px) and (min-height:481px){body:has(> #akun-rhadzor) #menu{padding-top:112px}}
-/* HP mendatar */
-@media (max-height:480px){
-  #menu{padding-top:12px;padding-bottom:calc(44px + env(safe-area-inset-bottom,0px));gap:6px}
-  h1.title{font-size:2.1rem;display:flex;gap:.3em}
-  h1.title .l2::before{display:none}
-  .subtitle{font-size:14px;margin-top:4px;max-width:44ch}
-  .subtitle br{display:none}
-  .console{gap:6px 22px}
-  #raceLevel{font-size:1.2rem}#raceCity{display:none}#raceInfo,#raceBest,#raceRule{font-size:13px}
-  #race button{width:44px;height:44px}
-  .jobs{font-size:14px}.jobs li{padding:1px 0}
-  #btnPlay{padding:12px 28px;font-size:15px}
-  .keys{display:none}
+/* HP tegak: dunia atas dan bawah. Yang tidak dipilih tersisa di tepinya sendiri */
+@media (orientation:portrait){
+  #menu{--homeL:polygon(0 0,100% 0,100% 43%,0 57%);--homeR:polygon(0 57%,100% 43%,100% 100%,0 100%);--none:polygon(0 0,100% 0,100% 0,0 0);
+    --slitL:polygon(0 0,100% 0,100% 13%,0 19%);--slitR:polygon(0 92%,100% 86%,100% 100%,0 100%);--paneL:polygon(0 0,100% 0,100% 86%,0 92%);--paneR:polygon(0 19%,100% 13%,100% 100%,0 100%);--wildAt:translateY(40%);--wildHome:polygon(0 17%,100% 3%,100% 60%,0 60%)}
+  #stillCity{background-image:url(assets/menu/city-tall.webp)}#stillWild{background-image:url(assets/menu/wild-tall.webp)}
+  [data-side=race] #stillWild{clip-path:polygon(0 52%,100% 46%,100% 60%,0 60%);transform:var(--wildAt)}
+  .seam .w{opacity:0}[data-side=home] .seam .t{opacity:1}
+  #sideRace{background:linear-gradient(180deg,rgba(10,4,14,.85),transparent 36%)}#sideRumble{background:linear-gradient(0deg,rgba(12,30,20,.9) 4%,transparent 30%)}
+  #sideRace b{left:18px;top:70px;bottom:auto;font-size:min(112px,28vw)}#sideRace span{left:20px;top:calc(82px + min(90px,22.500vw));bottom:auto}
+  #sideRumble b{left:20px;right:auto;bottom:66px;font-size:min(66px,16.200vw)}#sideRumble span{left:20px;right:20px;bottom:28px;text-align:left}
+  .side span{max-width:none;font-size:18px}
+  [data-side=race] #sideRumble b{left:auto;right:18px;bottom:22px;font-size:min(38px,9.500vw)}
+  [data-side=rumble] #sideRace b{left:auto;right:20px;top:66px;bottom:auto;font-size:min(56px,14vw)}
+  .pane{flex-direction:column;justify-content:flex-end;align-items:stretch;gap:14px}.pane .info{flex:none}
+  #raceUI{padding:0 18px calc(15.500vh + 6px);background:linear-gradient(0deg,rgba(10,4,14,.96) 20%,rgba(10,4,14,.72) 44%,transparent 66%)}
+  #rumUI{padding:0 16px calc(24px + env(safe-area-inset-bottom,0px))}
+  #raceCity{font-size:min(88px,22vw)}#rumName{font-size:min(35px,8.700vw)}
+  .pane .go{flex-direction:row-reverse}.gas{flex:1}#btnPlay{padding:21px 10px 19px;font-size:44px}#rumStart{padding:22px 10px;font-size:26px}
+  .pane .go .chip{min-height:64px;padding:0 18px}
+  #raceRule,#raceInfo,#rumInfo{font-size:18px}
+  #rumPick .track{flex:1;width:auto;padding:8px 2px}.track svg{width:40px;height:40px}.cls{flex:1;justify-content:center;padding:0 6px}
+  #rumList .pow{flex:1;width:auto}
+  .mbar{padding:max(8px,env(safe-area-inset-top,0px)) 14px 0;gap:6px}.mbar h1{font-size:min(26px,6.200vw)}.mbar .chip{padding:0 11px}
+  body:has(> #akun-rhadzor) #sideRace b{top:112px}body:has(> #akun-rhadzor) #sideRace span{top:calc(124px + min(90px,22.500vw))}
+  body:has(> #akun-rhadzor) [data-side=rumble] #sideRace b{top:66px}
 }
+@media (orientation:portrait) and (max-height:720px){
+  #menu{--slitL:polygon(0 0,100% 0,100% 15%,0 20%);--paneR:polygon(0 20%,100% 15%,100% 100%,0 100%)}[data-side=rumble] #sideRace b,body:has(> #akun-rhadzor) [data-side=rumble] #sideRace b{top:58px;font-size:8.500vw}
+  #raceUI .talk,#rumKeys{display:none}#raceCity{margin:6px 0;font-size:19vw}.pane{gap:8px}#rumName{margin:12px 0 5px;font-size:8vw}#menu{font-size:15px}.track{font-size:14px}#rumPick .track{padding:5px 1px}.track svg{width:24px;height:24px;margin-bottom:2px}#raceRule,#raceInfo,#rumInfo{font-size:16px}#rumList{margin-top:5px}#rumWhat{margin-top:4px}#rumStart{padding:17px 10px;font-size:23px}#rumUI{padding-bottom:16px}
+}
+
 
 [hidden]{display:none !important}
 /* panel tepi: balapan harian */
-#dayOv,#rumOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
+#dayOv{align-items:flex-end;padding:18px;background:linear-gradient(270deg,rgba(5,4,12,.82) 0%,rgba(5,4,12,.5) 38%,transparent 60%);backdrop-filter:none}
 .panel{pointer-events:auto;width:min(440px,100%);max-height:100%;overflow-y:auto;touch-action:pan-y;padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:rgba(10,9,18,.86);text-align:left}
 .panel header{display:flex;justify-content:space-between;align-items:center;font-size:18px}
 .panel h2{font:900 18px 'Orbitron',sans-serif}
 .panel footer{margin:6px -22px 0;display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:-20px;padding:16px 22px 20px;background:linear-gradient(transparent,#0a0912 12px)}
 .panel footer .btn-primary{padding:12px 22px;font-size:14px}
 @media (max-width:760px){
-  #dayOv,#rumOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
+  #dayOv{justify-content:flex-end;padding:10px;background:linear-gradient(0deg,rgba(5,4,12,.8) 0%,rgba(5,4,12,.4) 60%,transparent 75%)}
   .panel{width:100%;max-height:66%;padding:14px 16px}
   .panel footer{bottom:-14px;margin:6px -16px 0;padding:16px 16px 14px}
 }
@@ -417,45 +511,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #dayOv .lab{margin-top:14px}
 #dayOv small{font:500 13px/1.35 'Exo 2',sans-serif;color:rgba(255,255,255,.72)}
 
-/* ===== rumble ===== */
-#rumInfo,#rumOv p,#rumBest{margin-top:8px;font:600 15px/1.4 'Exo 2',sans-serif}
-#rumInfo span:not(:last-child)::after{content:' · '}
-#rumPick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.track{display:grid;justify-items:start;gap:1px;padding:8px 10px 9px;border:0;border-bottom:3px solid transparent;border-radius:3px;color:#fff;text-align:left;cursor:pointer;opacity:.62;transition:opacity .15s,transform .15s}
-.track.dusk{background:linear-gradient(#123a56,#b8602f)}
-.track.day{background:linear-gradient(#2468b4,#5c8a3a)}
-.track.night{background:linear-gradient(#081226,#1d3a34)}
-.track:hover{opacity:.85}
-.track:active{transform:scale(.97)}
-.track.on{opacity:1;border-bottom-color:var(--yellow)}
-.track svg{width:100%;height:62px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
-.track path{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round}
-.track b{font:700 12px/1.25 'Orbitron',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
-.track span{font:600 13px 'Exo 2',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
-@media(max-width:480px),(max-height:480px){.track svg{height:42px}}
-.track.cup{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:linear-gradient(100deg,#5a3400,#a8740f)}
-.track.cup svg{flex:none;width:30px;height:30px}
-.track.cup path,.cls path{fill:none;stroke:currentColor;stroke-width:2}
-.track.cup b,.track.cup span{display:block}
-#cupClass{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.cls{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid rgba(255,255,255,.35);border-radius:3px;background:rgba(0,0,0,.35);color:#fff;font:700 12px 'Orbitron',sans-serif;cursor:pointer}
-.cls.on{border-color:var(--yellow);background:rgba(255,197,61,.2)}
-.cls:disabled{opacity:.4;cursor:default}
-.cls svg{width:18px;height:18px}
-.m1{color:#ffd23f}.m2{color:#d5dce6}.m3{color:#d98a4a}
-#rumList{list-style:none;margin:10px 0}
-#rumList li{display:flex;gap:14px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
-#rumList svg,#btnPower svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-#rumList svg{flex:none;width:34px;height:34px;color:var(--yellow)}
-#rumList b{display:block;font:700 13px 'Orbitron',sans-serif}
-#rumList span{font:600 14px/1.35 'Exo 2',sans-serif;color:rgba(255,255,255,.85)}
-#rumBest{color:var(--yellow)}
-#btnRumble{display:inline-flex;align-items:center;gap:7px;border-color:rgba(255,197,61,.6);color:var(--yellow)}
-#btnRumble svg{width:17px;height:17px;fill:currentColor}
-@media (max-width:760px){#rumOv .panel{max-height:82%}#rumList li{padding:5px 0}}
-@media (max-height:480px){#menu .go{flex-direction:row;justify-content:center;gap:18px}}
-#rumOv .byTouch,.touch #rumOv .byKey{display:none}
-.touch #rumOv .byTouch{display:block}
 #overOv.rumble :is(#resStars,.facts div:not(:last-child)){display:none}
 
 /* ===== hasil balapan ===== */
@@ -506,17 +561,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 #pauseOv h2{font:900 30px 'Orbitron',sans-serif}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:35}
 
-.langtoggle{position:absolute;top:max(12px,env(safe-area-inset-top,0px) + 6px);left:16px;display:flex;gap:4px}
-.langtoggle button,.corner button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--glass);cursor:pointer;font:700 13px 'Orbitron',sans-serif;color:rgba(255,255,255,.75);pointer-events:auto}
-.langtoggle button.on{border-color:var(--neon);background:rgba(255,46,110,.35);color:#fff}
-.corner{display:flex;gap:4px;position:absolute;top:max(12px,env(safe-area-inset-top,0px) + 6px);right:16px}
-.backlink{position:fixed;bottom:calc(4px + env(safe-area-inset-bottom,0px));left:0;right:0;text-align:center;z-index:31;font:600 13px 'Exo 2',sans-serif;pointer-events:none}
-.backlink a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;pointer-events:auto;color:rgba(255,255,255,.72);text-decoration:none}
-.backlink a:hover{color:#fff}
-/* Tautan studio hanya ada di layar judul. Selama balapan tepi bawah dipakai bilah KM/H dan tombol HUD, dan di HP
-   mendatar tombol kartu akhir jatuh tepat di bawah tautan ini (z-index 31 > overlay 30): ketukan MENU malah pindah halaman. */
-#menu:not(.on) ~ .backlink{display:none}
-
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important}}
 </style>
 <!-- Import map: lets the raw source run on any static host (no build step).
@@ -525,6 +569,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 <script type="importmap">
   { "imports": {
     "three": "./vendor/three.module.js",
+    "./src/attract.js": "./src/attract.js?v=8",
     "./src/audio.js": "./src/audio.js?v=8",
     "./src/cars.js": "./src/cars.js?v=8",
     "./src/config.js": "./src/config.js?v=8",
@@ -623,35 +668,56 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   </div>
 </div>
 
-<!-- MENU -->
-<div class="overlay on" id="menu">
-  <div class="langtoggle"><button id="langId">ID</button><button id="langEn">EN</button></div>
-  <div class="corner"><button id="btnDaily" data-key="daily">HARIAN</button><button class="btnMusic"></button></div>
-  <div class="vr-top">
-    <h1 class="title" aria-label="VELOCITY RUN"><span class="l1">VELOCITY</span><span class="l2"><b>RUN</b></span></h1>
-    <p class="subtitle" data-key="tagline"></p>
-  </div>
-  <div class="console">
-    <div id="race">
-      <button id="btnPrev">◄</button>
-      <div><div id="raceLevel"></div><div id="raceCity"></div><div id="raceRule"></div><div class="talk" id="raceTalk"></div><div id="raceInfo"></div><div id="raceBest"></div></div>
-      <button id="btnUp">►</button>
+<!-- LAYAR JUDUL: dua sisi, REDLINE dan RUMBLE. data-side = sisi yang dipilih, data-live = dunia yang sedang digambar -->
+<div class="overlay on" id="menu" data-side="home" data-live="race">
+  <div class="still" id="stillCity"></div><div class="still" id="stillWild"></div>
+  <svg class="seam" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="w" d="M57 0L43 100"/><path class="t" d="M0 57L100 43"/></svg>
+
+  <section class="pane" id="raceUI">
+    <div class="info">
+      <div class="lv"><button id="btnPrev">◄</button><b id="raceLevel"></b><button id="btnUp">►</button><span id="raceMode"></span></div>
+      <h2 id="raceCity"></h2>
+      <div id="raceRule"></div>
+      <div class="talk" id="raceTalk"></div>
+      <div id="raceInfo"></div>
+      <div id="raceBest"></div>
+      <ul class="jobs" id="jobs"></ul>
     </div>
-    <div class="jobbox"><span class="lab" data-key="jobs">PEKERJAAN SAMPINGAN</span><ul class="jobs" id="jobs"></ul></div>
-    <div class="go">
-      <button class="btn btn-primary" id="btnPlay"><span class="un">▶ <span id="play">TANCAP GAS</span></span></button>
-      <button class="btn btn-ghost" id="btnRumble"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13.500h6L9.500 22 19 10h-6.500z"/></svg>RUMBLE</button>
+    <div class="go"><button class="chip" id="btnDaily" data-key="daily">DAILY</button><button class="gas" id="btnPlay"><span data-key="play">TANCAP GAS</span></button></div>
+  </section>
+
+  <section class="pane" id="rumUI">
+    <div class="info">
+      <div id="rumPick" role="group"></div>
+      <h2 id="rumName"></h2>
+      <div id="rumCup" hidden><div id="cupClass" role="group"></div><p id="cupNow"></p></div>
+      <div id="rumInfo"></div>
+      <div id="rumList" role="group"></div>
+      <p id="rumWhat" aria-live="polite"></p>
+      <p id="rumKeys"></p>
     </div>
-    <div class="mine">
-      <span id="menuCar"></span>
-      <button class="btn btn-ghost" id="btnShop"><span data-key="shop">GARASI</span></button>
-      <span class="money" id="menuWallet">⬤ 0</span>
-    </div>
-    <div class="keys">
-      <span><b>W</b><i data-key="gas">GAS</i></span><span><b>S</b><i data-key="brake">REM</i></span><span><b>A D</b><i data-key="steer">BELOK</i></span><span><b>SPACE</b><i data-key="nitroK">NITRO</i></span><span><b>MOUSE</b><i data-key="lookK">TENGOK</i></span>
-      <button class="btn btn-ghost btnSteer"></button>
-    </div>
-  </div>
+    <div class="go"><button class="gas" id="rumStart"><span data-key="play">TANCAP GAS</span></button></div>
+  </section>
+
+  <button class="side" id="sideRace"><b data-key="modeRace">REDLINE</b><span data-key="modeRaceWhat"></span></button>
+  <button class="side" id="sideRumble"><b data-key="modeRum">RUMBLE</b><span data-key="modeRumWhat"></span></button>
+
+  <header class="mbar">
+    <h1>VELOCITY RUN</h1>
+    <span class="money" id="menuWallet">⬤ 0</span>
+    <button class="chip" id="btnShop" data-key="shop">GARASI</button>
+    <details id="setup">
+      <summary class="chip" aria-label="Setting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5"/></svg></summary>
+      <div>
+        <div class="two"><button class="chip" id="langId">ID</button><button class="chip" id="langEn">EN</button></div>
+        <button class="chip btnMusic"></button>
+        <button class="chip btnSteer"></button>
+        <div class="keys"><span><b>W</b><i data-key="gas">GAS</i></span><span><b>S</b><i data-key="brake">REM</i></span><span><b>A D</b><i data-key="steer">BELOK</i></span><span><b>SPACE</b><i data-key="nitroK">NITRO</i></span><span><b>E</b><i data-key="pw_none">Power</i></span><span><b>MOUSE</b><i data-key="lookK">TENGOK</i></span></div>
+        <a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a>
+        <a id="credits" target="_blank" data-key="credits">CREDITS</a>
+      </div>
+    </details>
+  </header>
 </div>
 
 <!-- GARASI: bilah atas, keterangan di kiri (di HP tegak: di atas deretan ubin), ubin di bawah; sisanya mobilnya -->
@@ -698,21 +764,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     <div class="lab" data-key="dayTop">TERCEPAT HARI INI</div>
     <ol id="dayList"></ol>
     <footer><button class="btn btn-ghost" id="btnDayClose" data-key="backMenu">MENU</button><button class="btn btn-primary" id="dayStart"></button></footer>
-  </div>
-</div>
-
-<!-- RUMBLE: sirkuit dengan kekuatan -->
-<div class="overlay" id="rumOv">
-  <div class="panel">
-    <header><h2>RUMBLE</h2></header>
-    <div id="rumPick" role="group"></div>
-    <div id="rumCup" hidden><div id="cupClass" role="group"></div><p id="cupNow"></p></div>
-    <div id="rumInfo"></div>
-    <p id="rumKeys"></p>
-    <ul id="rumList"></ul>
-    <p class="byKey" data-key="rumKeys"></p><p class="byTouch" data-key="rumKeysTouch"></p>
-    <div id="rumBest"></div>
-    <footer><button class="btn btn-ghost" id="btnRumClose" data-key="backMenu">MENU</button><button class="btn btn-primary" id="rumStart">▶ <span data-key="play">TANCAP GAS</span></button></footer>
   </div>
 </div>
 
@@ -763,8 +814,6 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     </div>
   </div>
 </div>
-
-<div class="backlink"><a href="https://studio.rhadzor.id/games.html">← Rhadzor Arcade</a> <a id="credits" target="_blank" data-key="credits">KREDIT</a></div>
 
 <script type="module" src="./src/main.js?v=8"></script>
 <script>if(location.hostname.endsWith('.rhadzor.id')){const s=document.createElement('script');s.type='module';s.src='https://akun.rhadzor.id/simpan.js';document.head.append(s);}</script>

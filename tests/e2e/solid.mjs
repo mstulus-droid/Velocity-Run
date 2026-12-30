@@ -2,12 +2,13 @@
 // A reckless driver races on simulated time while every pair of cars on the road
 // is compared as it is drawn: two turned rectangles. `deep` = how far two bodies
 // are inside each other, in centimetres.
-// Usage: node tests/e2e/solid.mjs [races per level]   (server on BASE_URL)
+// Usage: node tests/e2e/solid.mjs [races per level] [level]   (server on BASE_URL)
+// Every race has its own seed, printed with what went wrong: SEED=<that number> starts from it.
 
 import { chromium } from 'playwright';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:8950';
-const RUNS = +(process.argv[2] ?? 3);
+const RUNS = +(process.argv[2] ?? 3), ONLY = +process.argv[3] || 0, SEED = +(process.env.SEED ?? Date.now() % 1e6);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
 let bad = 0;
@@ -15,9 +16,9 @@ page.on('pageerror', (e) => { console.error('PAGE ERROR', String(e)); bad++; });
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__vr);
 
-for (const [level, fps] of [[1, 60], [4, 60], [10, 60], [16, 60], [10, 25]]) {
+for (const [level, fps] of [[1, 60], [4, 60], [10, 60], [16, 60], [10, 25]].filter(([l]) => !ONLY || l === ONLY)) {
   const all = [];
-  for (let i = 0; i < RUNS; i++) all.push(await page.evaluate(simulate, { level, fps }));
+  for (let i = 0; i < RUNS; i++) all.push(await page.evaluate(simulate, { level, fps, seed: SEED + i }));
   const sum = (k) => all.reduce((n, r) => n + r[k], 0), deep = Math.max(...all.map((r) => r.deep)), shut = Math.max(...all.map((r) => r.shut));
   const pairs = {}; for (const r of all) for (const [k, n] of Object.entries(r.pairs)) pairs[k] = (pairs[k] || 0) + n;
   // two or three frames in a pile-up while they are being pushed apart: contact, not driving through
@@ -30,7 +31,9 @@ for (const [level, fps] of [[1, 60], [4, 60], [10, 60], [16, 60], [10, 25]]) {
 await browser.close();
 process.exit(bad ? 1 : 0);
 
-async function simulate({ level, fps }) {
+async function simulate({ level, fps, seed }) {
+  let a = seed;                                                          // mulberry32
+  Math.random = () => { a = (a + 0x6d2b79f5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; };
   const { G, ST, newGame, setLevel, update, input, track, save, cars } = window.__vr, { KINDS } = await import('/src/config.js?v=8');
   const DT = 1 / fps, ROAD = 2200, CM = 450 / 2600;                    // half road and car length in drawn units
   save.cars = [cars[0].id]; save.parts = { tank: 3, engine: 3 }; localStorage.setItem('vr_car', cars[0].id);
@@ -107,7 +110,7 @@ async function simulate({ level, fps }) {
     }
     if (shut && !shutFor) out.shuts++;
     nearFor = near && G.state === ST.PLAY ? nearFor + DT : 0;
-    if (nearFor > 0.35 && nearFor - DT <= 0.35) { out.met++; out.why.push(still.filter((q) => q.z > 0 && q.z < 40000).map((q) => `${q.name}${q.o.kind ? ':' + q.o.kind : ''} x${(q.x / ROAD).toFixed(2)} z${Math.round(q.z / 3)} yaw${(q.o.wreck?.yaw ?? q.o.yaw ?? 0).toFixed(1)} t${q.o.wreck?.t.toFixed(1)}`).join(' | ') + ' speed ' + Math.round(G.speed) + ' state ' + G.state); }
+    if (nearFor > 0.35 && nearFor - DT <= 0.35) { out.met++; out.why.push(`seed ${seed}: ` + still.filter((q) => q.z > 0 && q.z < 40000).map((q) => `${q.name}${q.o.kind ? ':' + q.o.kind : ''} x${(q.x / ROAD).toFixed(2)} z${Math.round(q.z / 3)} yaw${(q.o.wreck?.yaw ?? q.o.yaw ?? 0).toFixed(1)} t${q.o.wreck?.t.toFixed(1)}`).join(' | ') + ' speed ' + Math.round(G.speed) + ' state ' + G.state); }
     shutFor = shut ? shutFor + DT : 0; out.shut = Math.max(out.shut, shutFor);
   }
   input.gas = input.left = input.right = input.brake = input.boost = false;

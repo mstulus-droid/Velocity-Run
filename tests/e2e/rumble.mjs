@@ -151,7 +151,8 @@ const results = await page.evaluate(() => {
     is('walking out is coming last', save.cup.run?.i === 1 && save.cup.run.pts[''] === 1, JSON.stringify(save.cup.run?.pts));
     save.cup.run = null; save.rum = 0; delete save.best.R1;
   }
-  toMenu(); is('the title screen goes back to the cities', !track.wild && G.race.mode !== 'rumble');
+  toMenu(); is('the title screen stays on the side of the rumble', !!track.circuit && G.side === 'rumble');
+  toMenu('race'); is('the other side belongs to the cities', !track.circuit && G.race.mode !== 'rumble' && !G.rum);
 
   /* a whole race */
   const ladder = () => JSON.stringify([G.bestLevel, save.streak, save.stuck, save.stars, save.vs]), before = ladder(), money = save.wallet, laps = new Set();
@@ -161,7 +162,7 @@ const results = await page.evaluate(() => {
   is('it pays, and the levels stay as they were', save.wallet > money && ladder() === before);
   is('no next level on the card', document.getElementById('btnNext').style.display === 'none' && save.best.R1 > 0, save.best.R1);
   document.getElementById('btnRetry').click(); is('again = another rumble', G.race.mode === 'rumble' && G.state === ST.COUNT);
-  G.countT = 0.001; update(DT); toMenu(); newGame(); is('no map on an ordinary road', !document.getElementById('minimap').classList.contains('on')); toMenu(); is('driving off costs no streak', save.streak === 2 && G.race.mode !== 'rumble' && !G.rum);
+  G.countT = 0.001; update(DT); toMenu('race'); newGame(); is('no map on an ordinary road', !document.getElementById('minimap').classList.contains('on')); toMenu(); is('driving off costs no streak', save.streak === 2 && G.race.mode !== 'rumble' && !G.rum);
   input.gas = false;
   return out;
 });

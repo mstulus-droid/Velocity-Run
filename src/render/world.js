@@ -27,10 +27,8 @@ import { lookOf } from '../save.js';
 import { G, ST, wrapDz } from '../game.js';
 import { lookAxis } from '../input.js';
 import { drawnAhead } from '../solid.js';
+import { CRUISE, shotAt, shiftOf } from '../attract.js';
 
-// how far up the road the car sits on the title screen: clear of the tagline
-// on wide screens, above the taller dashboard on phones
-const menuRows = (aspect) => (aspect > 2 ? 11 : aspect > 1 ? 3 : 7);
 const VISIBLE_DZ = (ROAD_ROWS - 8) * SEGLEN;   // game units ahead still worth posing
 // Traffic is drawn this many rows ahead of its logical spot so that bumpers
 // touch exactly when the crash window (dz = 1.4 segments) triggers.
@@ -151,7 +149,8 @@ export class World {
 
   /** City, weather and light. */
   light(dt, t) {
-    const zone = zoneNow(G), snap = this.zone === null || (G.state !== this.lastState && (G.state === ST.COUNT || G.state === ST.MENU));
+    const zone = zoneNow(G), snap = this.zone === null || (G.state !== this.lastState && (G.state === ST.COUNT || G.state === ST.MENU)) || (G.state === ST.MENU && this.sideT !== G.sideT);
+    this.sideT = G.sideT;
     glidePalette(zone, dt, snap);
     if (this.zone !== zone || snap) this.envT = 4;
     this.zone = zone;
@@ -195,7 +194,8 @@ export class World {
       return;
     }
     rebuildPath(G.pos);
-    const racing = G.state !== ST.MENU;
+    const racing = G.state !== ST.MENU, cast = racing || !this.showroom;      // the title screen has company on the road too
+    if (racing && this.shift) { this.shift = null; this.camera.clearViewOffset(); }
     this.light(dt, t);
     this.glows.begin();
     this.neon.begin();
@@ -206,11 +206,11 @@ export class World {
     this.wild.update(t, this.glows, this.camera);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);
-    this.rumble.update(dt, t, this, racing);
-    this.road.uniforms.uKerb.value = racing && G.rum ? 1 : 0;
-    this.poseTraffic(dt, t, racing);
+    this.rumble.update(dt, t, this, cast);
+    this.road.uniforms.uKerb.value = cast && G.rum ? 1 : 0;
+    this.poseTraffic(dt, t, cast);
     const pp = this.posePlayer(dt, t, racing);
-    this.poseRivals(dt, t, racing);
+    this.poseRivals(dt, t, cast);
     this.fireworks(dt, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
@@ -237,15 +237,13 @@ export class World {
   }
 
   posePlayer(dt, t, racing) {
-    // on the title screen the car cruises further up the road, in the gap
-    // between the title and the dashboard
-    const row = path.playerRow + (racing || this.showroom ? 0 : menuRows(this.camera.aspect));
+    const row = path.playerRow;
     const lat = racing ? G.playerX : this.showroom ? 0 : Math.sin(t * 0.7) * 0.18;
     const pp = { ...stand(row, lat), lat, row };
     pp.ground = pp.y;
     const u = this.player.userData;
     this.pickCar();
-    const speed = racing ? G.speed : 2400;       // the title screen cruises at main.js's drift speed
+    const speed = racing ? G.speed : CRUISE;
     const step = Math.min(dt, 1 / 30), spdPct = clamp(G.speed / 11000, 0, 1);
     if (dt > 0) {
       const latG = racing ? clamp((G.vx - this.lastVx) / dt, -14, 14) * 0.5 + G.vx * 0.9 + G.slip * 3 : 0;
@@ -348,7 +346,7 @@ export class World {
 
   /** 1, or less for a vehicle standing between the camera and the player's car. */
   inTheWay(c, back, x, len, halfW, dt) {
-    const blocks = back > 300 && back < this.camBack + len / 2 + 300 && Math.abs(x - G.playerX * 0.86) < halfW + 0.3 && G.state !== ST.OVER;
+    const blocks = G.state !== ST.MENU && back > 300 && back < this.camBack + len / 2 + 300 && Math.abs(x - G.playerX * 0.86) < halfW + 0.3 && G.state !== ST.OVER;
     return (c.see = (c.see ?? 1) + ((blocks ? 0.22 : 1) - (c.see ?? 1)) * Math.min(1, dt * 9));
   }
 
@@ -411,6 +409,7 @@ export class World {
     const cam = this.camera, spdPct = clamp(G.speed / 11000, 0, 1), step = Math.min(dt, 1 / 30), slow = Math.min(1, dt * 3);
     const over = G.state === ST.CRASH || G.state === ST.OVER, arriving = G.state === ST.ARRIVE;
     if (this.showroom) {                 // slowly round the car; the panel covers the right or the lower half
+      if (this.shift) { this.shift = null; cam.clearViewOffset(); }
       const wide = cam.aspect > 1, a = pp.heading + 2.5 + t * 0.3, d = wide ? 5200 : 6800;
       // level with the road where the camera hangs, and clear of any crest between it and the car
       const back = (Math.cos(a - pp.heading) * d) / SEG_R;
@@ -425,6 +424,7 @@ export class World {
       this.finishCamera(dt, t, pp, 0, 0);
       return;
     }
+    if (!racing) { this.poseTitle(dt, t, pp); return; }
     const beyond = Math.sign(G.playerX) * Math.max(Math.abs(G.playerX) - 1.3, 0);         // on a short cut: over there with the car
     const targetLat = racing ? G.playerX * 0.72 + beyond * 0.8 - G.slip * 0.22 : 0;      // swing out to show the car's flank in a drift
     this.camLat += (targetLat - this.camLat) * Math.min(1, dt * CAM.lag);
@@ -463,6 +463,20 @@ export class World {
     this.setFov(base + (rush ? CAM.fovBoost - CAM.fov : 0) + (racing ? spdPct * 5 : 0), Math.min(1, dt * 4));
     this.warp += (rush - this.warp) * Math.min(1, dt * 6);
     this.finishCamera(dt, t, pp, racing ? G.speed : 2400, Math.max(rush, racing ? spdPct * 0.35 : 0));
+  }
+  /** The title screen: a few angles round the car, cut from one to the next (attract.js). */
+  poseTitle(dt, t, pp) {
+    const cam = this.camera, tall = cam.aspect < 1, [shot, k] = shotAt(G.side, tall, t - G.sideT, this.R.calm);
+    const h = pp.heading, at = (v, [r, u, f]) => v.set(pp.x - Math.cos(h) * r + Math.sin(h) * f, pp.y + u, pp.z + Math.sin(h) * r + Math.cos(h) * f);
+    cam.position.copy(at(this._pos, shot.from.map((a, i) => a + (shot.to[i] - a) * k)));
+    // not under the road where it climbs towards the camera
+    cam.position.y = Math.max(cam.position.y, sample(pp.row + (shot.from[2] + (shot.to[2] - shot.from[2]) * k) / SEG_R).y + ROAD_TOP + 260);
+    cam.lookAt(at(this._target, shot.at)); cam.rotateZ(shot.roll);
+    this.setFov(shot.fov, 1); this.warp = 0; this.camLat = 0; this.roll = 0;
+    const want = shiftOf(G.side, tall), s = this.shift ??= [...want], f = 1 - Math.exp(-dt * 5);
+    want.forEach((w, i) => { s[i] += (w - s[i]) * f; });
+    cam.setViewOffset(innerWidth, innerHeight, -s[0] * innerWidth, -s[1] * innerHeight, innerWidth, innerHeight);
+    this.finishCamera(dt, t, pp, CRUISE, 0.1);
   }
   setFov(want, f) {
     this.fov += (want - this.fov) * f;

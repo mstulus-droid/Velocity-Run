@@ -65,7 +65,7 @@ export const bendsOf = (road) => road.flatMap(([enter, hold, leave, curve]) => [
 /** `len`: metres to the finish, so that nothing is built across the line. `circuit`: a road laid out by hand (rumble.js) instead of one from the seed. */
 export function buildTrack({ seed = (Math.random() * 2 ** 31) | 0, len = 0, works = false, cuts = false, circuit = null } = {}) {
   const random = seeded(seed), rnd = (a, b) => a + random() * (b - a);
-  track.segments = []; track.wild = circuit?.wild ?? null;
+  track.segments = []; track.circuit = circuit; track.wild = circuit?.wild ?? null;
   if (circuit) for (const piece of circuit.road) addRoad(...piece);
   else addRoad(40, 40, 40, 0, 0);                  // opening straight
   const CHUNKS = circuit ? 0 : 26;

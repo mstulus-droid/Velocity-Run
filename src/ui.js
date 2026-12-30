@@ -9,9 +9,9 @@ import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
 import { POWERS, LAPS, RUMBLES, CUP, KEY_COUNT } from './rumble.js';
+import { icon } from './icons.js';
 import { CLASSES, cupOpen, cupRun, cupTable } from './cup.js';
 import { outline } from './minimap.js';
-import { icon } from './icons.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
 export const fmtDist = (m) => (m >= 1000 ? comma((m / 1000).toFixed(1)) + ' km' : Math.max(0, Math.ceil(m / 10) * 10) + ' m');
@@ -32,10 +32,21 @@ export function hudOn(on) {
 const replay = (e) => { e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };   // restart a CSS animation
 
 /* ---------- title screen ---------- */
+export const TURN = 620;              // ms the still of the other world takes to open; the same as in index.html
+/** Turn to a side: the still opens over a world that is still the old one. */
+export function turnMenu(side) { $('menu').dataset.side = side; }
+/** The side G is on, with its world running behind it. */
 export function showMenu(G) {
+  const m = $('menu').dataset;
+  m.side = G.side; m.live = G.side === 'rumble' ? 'rumble' : 'race';
+  if (G.side === 'rumble') showRumble(G); else showRace(G);
+  showCars(G);
+}
+function showRace(G) {
   const L = G.level, R = G.race, best = save.best[R.id], endless = R.mode === 'knockout';
   $('raceLevel').textContent = t('level') + ' ' + L;
-  $('raceCity').textContent = cityName(R.zone) + ' · ' + t('md_' + R.mode);
+  $('raceMode').textContent = t('md_' + R.mode);
+  $('raceCity').textContent = cityName(R.zone);
   $('raceRule').textContent = ruleOf(R, stakeOf(L, save.wallet));
   say($('raceTalk'), talkBefore(R), true);
   $('raceInfo').replaceChildren(...[endless ? '' : fmtDist(R.len), R.rivals ? t('opponents').replace('{n}', R.rivals) : '', t(R.mode === 'clock' ? 'prizeGold' : 'prizeFor').replace('{n}', num(prize(L, 1)))].filter(Boolean).map((text) => el('span', '', text)));
@@ -44,7 +55,6 @@ export function showMenu(G) {
   $('btnPrev').disabled = L <= 1; $('btnUp').disabled = L >= G.bestLevel;
   $('btnPrev').setAttribute('aria-label', t('levelDown')); $('btnUp').setAttribute('aria-label', t('levelUp'));
   $('jobs').replaceChildren(...save.jobs.map(jobLine));
-  showCars(G);
 }
 /** Somebody's words, and before a race how things stand between them and the player. */
 function say(e, talk, tally) {
@@ -116,7 +126,7 @@ const STATS = [['statTop', (s) => (s.top - 0.94) / 0.28], ['statAccel', (s) => 0
 /** The car on show, how it drives, what it costs, and what can still be fitted. */
 export function showCars(G) {
   const car = CARS[G.car], mine = owns(car), buy = $('btnBuyCar'), dear = (price) => save.wallet < price;
-  $('carName').textContent = $('menuCar').textContent = car.name;
+  $('carName').textContent = car.name;
   [...$('cars').children].forEach((b, i) => {
     const c = CARS[i], have = owns(c);
     mark(b, i === G.car); b.classList.toggle('locked', !have);
@@ -230,17 +240,19 @@ export function rollPower(kind) {
 /** The edge of the screen while something is about to land on the player: 'bolt', 'locked', 'hammer' or ''. */
 export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== what) h.dataset.alert = what; }
 
-/** The panel before a rumble: the circuit, and what each power does and how to get away from it. */
-export function showRumble(G, onPick) {
+let pickRumble = () => {}, power = null;
+export const onPickRumble = (f) => { pickRumble = f; };
+/** The rumble's side: the circuit or the cup, and what each power does and how to get away from it. */
+function showRumble(G) {
   const race = G.race, best = save.best[race.id];
   const cup = save.rum === CUP, trophy = el('button', 'track cup'), run = cupRun(race.level);
-  const words = el('div'); words.append(el('b', '', t('cup')), el('span', '', t('cupWhat')));
-  trophy.append(icon('cup'), words); trophy.classList.toggle('on', cup); trophy.setAttribute('aria-pressed', cup); trophy.onclick = () => onPick(CUP);
+  const words = el('div'); words.append(el('b', '', t('cup')), el('span', '', t('cupTile').replace('{n}', RUMBLES.length)));
+  trophy.append(icon('cup'), words); trophy.classList.toggle('on', cup); trophy.setAttribute('aria-pressed', cup); trophy.onclick = () => pickRumble(CUP);
   $('rumPick').replaceChildren(...RUMBLES.map(({ circuit, zone, when }, i) => {
     const b = el('button', 'track ' + when), on = i === save.rum;
     b.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${outline(circuit.road)}"/></svg>`;
     b.append(el('b', '', cityName(zone)), el('span', '', t('at_' + when)));
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => onPick(i);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => pickRumble(i);
     return b;
   }), trophy);
   $('rumCup').hidden = !cup;
@@ -249,17 +261,22 @@ export function showRumble(G, onPick) {
       const b = el('button', 'cls', t('cl_' + id)), won = save.cup.won[k];
       if (won <= 3) { const i = icon('cup'); i.classList.add('m' + won); b.prepend(i); }
       mark(b, k === run.k); b.disabled = !cupOpen(k) || (!!run.i && k !== run.k);      // the class stays until the cup is over
-      b.onclick = () => { save.cup.k = k; if (save.cup.run) save.cup.run.k = k; onPick(CUP); };
+      b.onclick = () => { save.cup.k = k; if (save.cup.run) save.cup.run.k = k; pickRumble(CUP); };
       return b;
     }));
     const next = CLASSES.findIndex((_, k) => !cupOpen(k));
-    $('cupNow').textContent = run.i ? cupTable(run).map(({ name, pts }, i) => i + 1 + '.\u00a0' + (name || t('you')) + '\u00a0' + pts).join(' · ') : next > 0 ? t('cupLocked').replace('{a}', t('cl_' + CLASSES[next].id)).replace('{b}', t('cl_' + CLASSES[next - 1].id)) : '';
+    $('cupNow').textContent = run.i ? cupTable(run).map(({ name, pts }, i) => i + 1 + '.\u00a0' + (name || t('you')) + '\u00a0' + pts).join(' · ') : t('cupWhat') + ' ' + (next > 0 ? t('cupLocked').replace('{a}', t('cl_' + CLASSES[next].id)).replace('{b}', t('cl_' + CLASSES[next - 1].id)) : '');
   }
   $('rumKeys').textContent = t('keys').replace('{n}', save.keys.length + '/' + KEY_COUNT) + ' ' + t(save.keys.length < KEY_COUNT ? 'keysHow' : 'keysAll');
-  $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + RUMBLES.length), cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), CARS[G.car].name].filter(Boolean).map((x) => el('span', '', x)));
-  $('rumList').replaceChildren(...POWERS.map((kind) => { const li = el('li'), words = el('div'); words.append(el('b', '', t('pw_' + kind)), el('span', '', t('px_' + kind))); li.append(icon(kind), words); return li; }));
-  $('rumBest').textContent = [t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join(' · ');
-  show('menu', false); show('rumOv', true);
+  $('rumName').textContent = cup ? t('cup') + ' ' + t('cl_' + CLASSES[run.k].id) : cityName(race.zone);
+  $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + RUMBLES.length), cup && cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).map((x) => el('span', '', x)));
+  $('rumList').replaceChildren(...POWERS.map((kind) => {
+    const b = el('button', 'pow');
+    b.append(icon(kind)); b.setAttribute('aria-label', t('pw_' + kind)); mark(b, kind === power);
+    b.onclick = () => { power = kind === power ? null : kind; showRumble(G); };
+    return b;
+  }));
+  $('rumWhat').replaceChildren(...(power ? [el('b', '', t('pw_' + power) + '. '), t('px_' + power)] : [t(document.body.classList.contains('touch') ? 'rumKeysTouch' : 'rumKeys') + ' ' + t('pwHow')]));
 }
 
 export function setShield(on) { $('shieldIco').classList.toggle('on', on); }

@@ -27,7 +27,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__vr, null, { timeout: 20000 });
 
-  await page.click('#btnPlay');
+  if (await page.isVisible('#sideRace b')) await page.click('#sideRace b'); await page.click('#btnPlay');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   await page.waitForTimeout(300);
   const st = await page.evaluate(() => window.__vr.G.state);
@@ -143,7 +143,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   if ((await page.evaluate(() => window.__vr.G.car)) !== 1) fail('left the garage in a car that is not paid for');
 
   // last place pays little and does not open the next level
-  await page.click('#btnPlay');
+  if (await page.isVisible('#sideRace b')) await page.click('#sideRace b'); await page.click('#btnPlay');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   const lost = await finishAt(false);
   console.log('lost', lost);
@@ -180,7 +180,7 @@ const fail = (msg) => { console.error('FAIL:', msg); errors.push(msg); };
   await page.waitForFunction(() => window.__vr, null, { timeout: 20000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(SHOTS, '09-mobile-menu.png') });
-  await page.tap('#btnPlay');
+  await page.tap('#sideRace b'); await page.tap('#btnPlay');
   if (!(await page.locator('#btnGas.ready').count())) fail('the gas pedal does not ask to be pressed during the countdown');
   await page.evaluate(() => { window.__vr.G.countT = 0.01; });
   await page.dispatchEvent('#pedals', 'pointerdown', await page.evaluate(() => { const b = document.getElementById('btnGas').getBoundingClientRect(); return { pointerId: 7, pointerType: 'touch', clientX: b.x + 20, clientY: b.y + 20 }; }));

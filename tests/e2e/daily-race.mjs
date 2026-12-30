@@ -18,7 +18,7 @@ await page.waitForFunction(() => window.__vr);
 const msg = () => page.textContent('#dayMsg'), shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
 
 const before = await page.evaluate(() => ({ car: window.__vr.G.car, wallet: window.__vr.save.wallet }));
-await page.click('#btnDaily'); await page.waitForTimeout(1500);
+await page.click('#sideRace b'); await page.click('#btnDaily'); await page.waitForTimeout(1500);
 await shot('day-open');
 await page.fill('#dayName', '<i>'); await page.click('#dayStart');
 is('a bad name does not start the race', (await page.evaluate(() => window.__vr.G.state)) === 0, await msg());

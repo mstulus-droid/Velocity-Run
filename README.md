@@ -3,6 +3,7 @@
 A night-time street racer for the browser in real 3D (Three.js). Six drivers,
 one finish line, a road full of traffic. UI in Indonesian and English.
 
+- **The title screen is split in two**: REDLINE, street racing at night, and RUMBLE, circuits with weapons. Picking a side fills the screen with its world.
 - **One level is one race** (4 to 8 km, about a minute). Finish in the top three
   and the next level opens. Eight cities, two levels each, then round again, faster.
 - **Not every level is the same race**: in some the last car drops out every 20 seconds,
@@ -13,9 +14,9 @@ one finish line, a road full of traffic. UI in Indonesian and English.
   you most follows you around and is the one waiting in a duel. Beaten bosses return in another car.
 - **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
 - **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
-- **RUMBLE** (its own button): three laps of a closed circuit (the bay at dusk, or Pine Valley by day or by night, whose road crosses over itself on a stone bridge), no traffic, and boxes on the road with a power in
+- **RUMBLE** (the other half of the title screen): three laps of a closed circuit (the bay at dusk, or Pine Valley by day or by night, whose road crosses over itself on a stone bridge), no traffic, and boxes on the road with a power in
   them: a twister, lightning, a hammer, a shockwave, oil, a shield. One is carried at a time; the rivals use them too, and each can be dodged. A map shows where everybody is.
-  The **cup** is all three races against the same five for points, in three classes; winning one opens the next. Six golden spanners are hidden on the circuits.
+  The **cup** is all three races against the same five for points, in three classes; winning one opens the next. Six golden keys are hidden on the circuits.
 - **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.

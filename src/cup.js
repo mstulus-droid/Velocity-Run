@@ -5,7 +5,7 @@
 import { save, store } from './save.js';
 import { prize } from './levels.js';
 import { crewOf } from './rivals.js';
-import { RUMBLES, rumbleRace } from './rumble.js';
+import { RUMBLES, CUP, rumbleRace } from './rumble.js';
 
 export const POINTS = [10, 8, 6, 4, 2, 1];
 /** even: the fastest rival's pace as a share of what the player's car can do; peace: seconds between two attacks on the player; pay: times the first prize of a race. */
@@ -20,6 +20,9 @@ export function cupRace(level, begin) {
   if (begin) { save.cup.run = run; store(); }
   return { ...rumbleRace(run.level, run.i), cup: run.k, crew: run.names, even, peace };
 }
+
+/** What was picked on the rumble's side of the title screen: a circuit or the cup. */
+export const picked = (level, pick, begin) => (pick === CUP ? cupRace(level, begin) : rumbleRace(level, pick));
 
 /** Everybody's points before the next race, best first. */
 export const cupTable = (run) => Object.entries(run.pts).map(([name, pts]) => ({ name, pts })).sort((a, b) => b.pts - a.pts);

@@ -20,7 +20,7 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
 
   // dragging, as it always was
   assert.equal(await page.locator('#arrows').isVisible(), false);
-  const gas = await (async () => { await page.locator('#btnPlay').tap(); return centre('#btnGas'); })();
+  const gas = await (async () => { await page.locator('#sideRace b').tap(); await page.locator('#btnPlay').tap(); return centre('#btnGas'); })();
   await page.locator('#btnGas.ready').waitFor();
   await vr(() => { __vr.G.countT = 0.35; });
   await touch('touchStart', gas);                      // on the gas right on the green light
@@ -28,6 +28,10 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   await page.waitForFunction(() => __vr.G.distM > 15);
   assert.equal(await vr(() => __vr.G.launch), true, 'a perfect start');
   await shot('gas');
+  if (width > height) {                                // the advice to drag stays clear of the car, which is in the middle
+    const hint = await page.locator('#touchHint').boundingBox();
+    assert(!hint || hint.x + hint.width < width * 0.36, 'the hint is beside the car');
+  }
   await touch('touchEnd');
   const lifted = await vr(() => __vr.G.speed);
   await page.waitForTimeout(900);
@@ -97,6 +101,19 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   assert.equal(await behind(70), false, 'no mirror for somebody far behind');
   assert.equal(await behind(15), true, 'the mirror for somebody close');
   await shot('spion');
+  // coming and going, the mirror is never on top of what is left to drive
+  const clash = () => vr(() => new Promise((done) => {
+    const { G } = __vr, m = document.getElementById('mirror'), out = []; let n = 0;
+    const step = () => {
+      const near = n % 80 < 40; G.rivals.forEach((r, i) => Object.assign(r, { dist: G.distM * 110 - (i || !near ? 60000 : 1650), v: G.speed, spin: null }));
+      const a = m.getBoundingClientRect(), shown = +getComputedStyle(m).opacity;
+      for (const id of ['hLeft', 'lvlBar']) { const b = document.getElementById(id).getBoundingClientRect(); if (shown > 0.05 && a.bottom > b.top && a.top < b.bottom) out.push(id + ' ' + shown.toFixed(2)); }
+      if (n++ < 160) requestAnimationFrame(step); else done(out);
+    };
+    step();
+  }));
+  assert.deepEqual(await clash(), [], 'the mirror covers the lap or the distance');
+  await behind(15);
   const low = await vr(() => Math.max(...['mirror', 'hLeft', 'lvlBar'].map((id) => document.getElementById(id).getBoundingClientRect().bottom)));
   assert(low < height * 0.25, `the mirror and what hangs below it reach down to ${low.toFixed(0)} of ${height}: over a crest the road begins at a third`);
 

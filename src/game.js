@@ -18,8 +18,9 @@ import { setMap, updateMap } from './minimap.js';
 import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
-import { newRumble, updateRumble, usePower, slide, lapNow, LAPS, riverNear } from './rumble.js';
-import { cupScore, leaveCup } from './cup.js';
+import { newRumble, updateRumble, usePower, slide, lapNow, LAPS, riverNear, RUMBLES, CUP } from './rumble.js';
+import { cupScore, leaveCup, cupRun, picked } from './cup.js';
+import { stage } from './attract.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
 
@@ -27,6 +28,7 @@ export const ST = { MENU: 0, COUNT: 1, PLAY: 2, CRASH: 3, OVER: 4, PAUSE: 5, ARR
 
 export const G = {
   state: ST.MENU, prevState: ST.MENU,
+  side: 'home',                     // the title screen: still to choose, or on the side of the 'race' or the 'rumble'
   pos: 0, playerX: 0, speed: 0, ...newDrive(), wreck: null, bumpT: 0, knock: 0,
   distM: 0, coinCount: 0, nearMisses: 0, nmScore: 0,
   combo: 0, comboT: 0, maxCombo: 0,
@@ -166,7 +168,10 @@ function spawnRamp() {
  * drive through is left between them, the last ordinary car of the group
  * speeds up, which delays its arrival and opens the gap. Wrecks and rivals in a
  * spin count too; a wreck that is in the way rolls off the road faster.
+ * What is abreast right now is a group as well, however differently it moves: a
+ * rival spinning past a wreck used to close the road with nobody told to clear it.
  */
+const ABREAST = 1300;     // game units between two that leave no way through on the slant
 const MIN_GAP = 0.18;     // lane units of clear steering room
 function freeRoom(group, z) {
   const blocks = group.map(({ c }) => [c.x - spanOf(c) - 0.28, c.x + spanOf(c) + 0.28]);
@@ -182,16 +187,15 @@ function keepRoadOpen() {
   for (const c of G.cars) {
     const dz = wrapDz(c.z);
     if (c.fly || dz < 0 || dz > SEGLEN * 190) continue;
-    due.push({ c, at: dz / Math.max(vp - c.speed, 500) });
+    due.push({ c, dz, at: dz / Math.max(vp - c.speed, 500) });
   }
-  for (const r of G.rivals) if (r.spin && r.dz > 0 && r.dz < SEGLEN * 190) due.push({ c: r, at: r.dz / Math.max(vp - r.v, 500) });
+  for (const r of G.rivals) if (r.spin && r.dz > 0 && r.dz < SEGLEN * 190) due.push({ c: r, dz: r.dz, at: r.dz / Math.max(vp - r.v, 500) });
   due.sort((a, b) => a.at - b.at);
   for (let i = 0; i < due.length; i++) {
-    const group = [];
-    for (let j = i; j < due.length && due[j].at - due[i].at < G.diff.slack; j++) group.push(due[j]);
+    const first = due[i], group = due.filter((o, j) => (j >= i && o.at - first.at < G.diff.slack) || ((first.c.wreck || first.c.spin) && Math.abs(o.dz - first.dz) < ABREAST));
     if (group.length < 2 || freeRoom(group, (G.pos + vp * due[i].at) % track.length) >= MIN_GAP) continue;
-    for (const { c } of group) if (c.wreck) c.wreck.hurry = true; else if (c.spin) c.spin.t = Math.max(c.spin.t, 1);      // a rival catches its spin at once
-    const last = group.findLast(({ c }) => c.kind && !c.oncoming && !c.wreck);
+    for (const { c } of group) if (c.wreck) c.wreck.hurry = true; else if (c.spin) { c.spin.t = Math.max(c.spin.t, 1); c.spin.aside = true; }      // a rival catches its spin at once
+    const last = group.findLast(({ c }) => c.kind && c.kind !== 'ramp' && !c.oncoming && !c.wreck);
     if (last) last.c.yieldT = 0.4;
   }
 }
@@ -359,21 +363,34 @@ function announce() {
 }
 
 /* ---------- flow ---------- */
-export function toMenu() {
+/** The title screen, on the side last driven unless told otherwise. */
+export function toMenu(side = G.race.mode === 'rumble' ? 'rumble' : 'race') {
   // walking out of a race is losing it: the podiums in a row are over, and money on the table stays there
   if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && !['daily', 'rumble'].includes(G.race.mode)) { save.streak = 0; store(); }
   if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && G.race.cup !== undefined) leaveCup(G);
   G.state = ST.MENU;
   undress();                                           // only looked at in the garage
   if (!owns(CARS[G.car]) || G.race.mode === 'daily') setCar(myCar());
-  G.race = raceOf(G.level); G.storm = false; G.ghost = null;
-  if (track.wild) { buildTrack(G.race); G.pos = 0; }      // the title screen belongs to the cities
-  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.rivals = []; G.air = null; G.rum = null; G.wiggle = 0;
-  for (const id of ['overOv', 'pauseOv', 'shopOv', 'dayOv', 'rumOv']) UI.show(id, false);
+  G.storm = false; G.ghost = null;
+  G.speed = 0; G.wreck = null; G.slip = 0; G.boosting = false; G.shotT = 0; G.shield = false; G.fever = 0; G.coins = []; G.pickups = []; G.air = null; G.wiggle = 0; G.chased = false;
+  for (const id of ['overOv', 'pauseOv', 'shopOv', 'dayOv']) UI.show(id, false);
   UI.show('menu', true);
   UI.hudOn(false);
-  UI.showMenu(G);
+  setScene(side);
   Snd.quiet(false); Snd.stopEngine(); Snd.music('menu');
+}
+
+/** Drive behind the title screen where this side belongs: through the city of the level, or on the circuit that is picked. */
+export function setScene(side) {
+  const circuit = track.circuit;
+  G.side = side; G.sideT = G.t;
+  G.race = side === 'rumble' ? picked(G.bestLevel, save.rum) : raceOf(G.level);
+  if (side === 'rumble' ? circuit !== G.race.circuit : circuit || !track.length) {
+    buildTrack(G.race);
+    G.pos = side === 'rumble' ? RUMBLES[save.rum === CUP ? cupRun(G.bestLevel).i : save.rum].view * SEGLEN : 0;
+  }
+  stage(G);
+  UI.showMenu(G);
 }
 
 /** Take car i out; one that is not paid for is only shown. */
@@ -396,7 +413,7 @@ export function showDaily(race) { G.race = race; bringOut(CARS.findIndex((c) => 
 /** Choose which race to drive next, among the levels already open. */
 export function setLevel(level) {
   G.level = clamp(level, 1, G.bestLevel); G.race = raceOf(G.level);
-  if (G.state === ST.MENU) UI.showMenu(G);
+  if (G.state === ST.MENU) setScene(G.side === 'home' ? 'home' : 'race');
 }
 
 const newStat = () => ({ near: 0, tight: 0, coins: 0, drift: 0, jumps: 0, sling: 0, over: 0, down: 0, fever: 0, clean: 0, first: 0, cleanM: 0, wrecks: 0 });
@@ -429,7 +446,7 @@ export function newGame(race = raceOf(G.level)) {
   lastPlaced = null;
   for (let i = 0; i < G.diff.cars; i++) G.cars.push(placeCar({}, SEGLEN * 110, SEGLEN * 400));
   for (let i = 0; i < 4; i++) spawnCoinRow();
-  for (const id of ['menu', 'overOv', 'pauseOv', 'shopOv', 'dayOv', 'rumOv']) UI.show(id, false);
+  for (const id of ['menu', 'overOv', 'pauseOv', 'shopOv', 'dayOv']) UI.show(id, false);
   UI.hudOn(true);
   UI.setCombo(0); UI.setShield(false); UI.setFever(false);
   UI.levelBanner(race, G.stake);

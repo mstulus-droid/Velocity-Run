@@ -25,6 +25,9 @@ await page.waitForFunction(() => window.__vr, null, { timeout: 20000 });
 await page.waitForTimeout(1200);
 await page.screenshot({ path: join(SHOTS, '01-menu.png') });
 
+await page.click('#sideRace b');
+await page.waitForTimeout(1600);
+await page.screenshot({ path: join(SHOTS, '01-redline.png') });
 await page.click('#btnPlay');
 await page.waitForTimeout(700);
 await page.screenshot({ path: join(SHOTS, '02-countdown.png') });
