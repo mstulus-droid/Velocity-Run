@@ -183,6 +183,7 @@ export function plants(parent, uniforms, many) {
         vec3 l = (uAmb * (.6 + .4 * N.y) * (1. + .5 * uDay) + uSunCol * sun * mix(.5, 1.15, uDay) + uSunCol * vec3(1.05, 1.2, .35) * through * mix(.5, 1.5, uDay)) * vHow.y + uFlash * vec3(.4, .5, .7);
         l += vLamp;
         gl_FragColor = vec4(mist(c * l, vW.y - uHere, vSpot.yz), min(a, 1.));
+        gl_FragColor.rgb *= 1. - .5 * uSand;      // beside a city's road at night the leaves are not on show
         ${FINISH}
       }`,
   });

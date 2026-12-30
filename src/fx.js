@@ -57,6 +57,8 @@ export function sparksAt(z, laneX, n, side) {
 
 const TOP = 0.27;         // above this line are the mirror and the combo
 export function pop(txt, sy, color, size = 1) {
+  // a run of near misses is one line that counts up, not a wall of text over the road ahead
+  if (size < 1.5) pops = pops.filter((p) => p.from !== sy || p.size >= 1.5);
   // make room instead of overprinting: what is there moves up a line, and off the top it is dropped
   let line = sy, need = 0.036 * size + 0.012;
   for (const p of pops.filter((p) => p.sy < sy + 0.04).sort((a, b) => b.sy - a.sy)) {
@@ -64,7 +66,7 @@ export function pop(txt, sy, color, size = 1) {
     line = p.sy; need = 0.036 * p.size + 0.012;
   }
   pops = pops.filter((p) => p.sy > TOP);
-  pops.push({ sx: 0.5, sy, txt, life: size > 1.4 ? 1.2 : 0.9, age: 0, c: color, size });
+  pops.push({ sx: 0.5, sy, from: sy, txt, life: size > 1.4 ? 1.2 : 0.9, age: 0, c: color, size });
 }
 
 /** Expanding shock ring around the car. */

@@ -80,23 +80,11 @@ function sakura() {
   }
   return concat(parts);
 }
-function bamboo() {
-  const parts = [];
-  for (let i = 0; i < 9; i++) {
-    const x = (hash(i) - 0.5) * 900, z = (hash(i + 20) - 0.5) * 900, h = 2700 + hash(i + 40) * 1700, lean = (hash(i + 60) - 0.5) * 900;
-    parts.push(tube([[x, 0, z], [x + lean * 0.12, h * 0.4, z], [x + lean * 0.45, h * 0.8, z], [x + lean, h, z]], 46, 16, i % 2 ? 0x5c7a34 : 0x6f8c3a, 7));
-    for (let k = 0; k < 6; k++) {                 // leaves hang in tufts from the upper half
-      const f = 0.5 + k * 0.09, g = new THREE.ConeGeometry(130, 620, 4, 1, true); g.scale(1, 1, 0.25);
-      parts.push(tinted(placed(g, x + lean * f * f + (hash(i * 9 + k) - 0.5) * 380, h * f, z + (hash(i * 7 + k) - 0.5) * 380, 2.5, k * 1.3 + i, 0), k % 2 ? 0x3e6a2a : 0x527f34));
-    }
-  }
-  return concat(parts);
-}
-const FLORA = { palm, pine, tree, cactus, sakura, bamboo };
+const FLORA = { palm, pine, tree, cactus, sakura };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
-  ['HOTEL SENJA', 'kamar masih ada', '#f2f5f7', '#d3122f'], ['BENGKEL PAKDE', 'dari baut sampai turbo', '#0d3b33', '#9dffd6'], ['BAN SAGARA', 'cengkeram di hujan', '#101418', '#7fe9ff']];
+  ['HOTEL SENJA', 'kamar masih ada', '#4a0f1c', '#ffe9c9'], ['BENGKEL PAKDE', 'dari baut sampai turbo', '#0d3b33', '#9dffd6'], ['BAN SAGARA', 'cengkeram di hujan', '#101418', '#7fe9ff']];
 function adTexture() {
   const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H * ADS.length;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;

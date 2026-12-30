@@ -58,7 +58,7 @@ export class Wild {
     const g = this.group = new THREE.Group(); scene.add(g);
     this.track = null; this.reach = quality.lightsOnly ? 44 : quality.shadow ? 62 : 34;          // rows ahead that get grass
     const u = this.uniforms = {
-      ...shared, uCar: road.uCar, uChaser: road.uChaser, uLampsOn: { value: 1 }, uLow: { value: pal.low }, uMid: { value: pal.mid },
+      ...shared, uCar: road.uCar, uChaser: road.uChaser, uSand: road.uSand, uLampsOn: { value: 1 }, uLow: { value: pal.low }, uMid: { value: pal.mid },
       uMist: { value: 0 }, uHere: { value: 0 }, uFall: { value: 0 }, uTall: { value: 1 },
     };
     const make = (vertexShader, fragmentShader, more) => new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader: LAND + fragmentShader, ...more });
@@ -77,7 +77,7 @@ export class Wild {
       varying vec3 vN, vW, vSpot, vP;
       void main(){
         vec3 N = normalize(vN), B, c = stone(vP.xy / 1500. + vP.z / 1900. + vSpot.z * .137, N, B);
-        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8 * (1. - uLava));          // moss
+        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8 * (1. - max(uLava, uSand)));          // moss
         gl_FragColor = vec4(mist(c * lit(B, vSpot.yz, .45 + .55 * smoothstep(-260., 220., vP.y)), vW.y - uHere, vSpot.yz), 1.);
         ${FINISH}
       }`);
@@ -223,6 +223,8 @@ export class Wild {
     }), 22);
     o.rotation.y = 0;
     for (let i = 0; i < 22; i++) { const flock = i < 13 ? 0 : 1, k = flock ? i - 13 : i, rank = Math.ceil(k / 2); o.position.set((k % 2 ? 1 : -1) * rank * 900 + 300 * hash(i), 300 * hash(i + 50) + flock * 3500, -rank * 850 - flock * 9000); o.scale.setScalar(0.9 + 0.3 * hash(i + 70)); o.updateMatrix(); this.birds.setMatrixAt(i, o.matrix); }
+    const grown = new Set([...Object.values(this.plants), this.rocks, this.spires].map((s) => s.mesh));
+    this.rest = g.children.filter((m) => !grown.has(m)); this.sown = false;      // all that belongs to the circuits only
     for (const m of [this.balloons, this.birds]) { m.frustumCulled = false; this.far.add(m); }
     this.near = new THREE.InstancedMesh(ball, this.balloons.material, 1); this.near.setMatrixAt(0, new THREE.Matrix4()); this.near.frustumCulled = false; this.near.scale.setScalar(1.25); g.add(this.near);      // the one that brings the golden box
   }
@@ -331,9 +333,38 @@ export class Wild {
     for (let k = 0; k < 9; k++) put('rock', W.river.to - 2 + (k % 3), L.side * (STREAM + (k < 5 ? -1 : 1) * (1.35 + 0.35 * hash(k))), 1.2 + 1.1 * hash(k + 9), -350 + 900 * hash(k + 3));
   }
 
+  /** Beside an ordinary road through the jungle or the desert (`grow` in levels.js): the same plants and stones, on flat ground. */
+  sow(kind) {
+    const S = track.segments, all = this.list = S.map(() => []), jungle = kind === 'jungle';
+    S.forEach((s, i) => {
+      if (s.tunnel) return;
+      for (const side of [-1, 1]) {
+        const r = (m) => hash(i * m + side), far = 3.5 + 8 * r(19) ** 1.3, near = 2.15 + 1.1 * r(31), group = Math.sin(i * 0.05 + side * 1.9);
+        const put = (what, u, k) => { if (!(s.cut?.side === side && u < 3.6)) all[i].push({ kind: what, lat: side * u, f: r(13) * 0.98, k, y: 0, yaw: r(5) * 6.283, tint: r(3) }); };
+        if (jungle) {
+          if (r(11) < 0.2 + 0.14 * group) put(r(23) < 0.8 ? 'broad' : 'fir', far, 0.95 + 0.9 * r(29) ** 1.5);
+          if (r(37) < 0.3) put('bush', near, 0.7 + 0.8 * r(41));
+          if (r(47) < 0.75) put(r(43) < 0.2 ? 'bloom' : 'grass', 1.95 + 1.3 * r(53), 0.9 + 0.6 * r(59));
+        } else {
+          if (group > 0.35 && r(11) < 0.3) put('spire', far + 1.2, 0.7 + 1.5 * r(29) ** 1.6);
+          if (r(73) < 0.16) put('rock', near + 1.5 * r(61), 0.35 + 1.8 * r(79) ** 2.4);
+          if (r(17) < 0.03) put('snag', near + 0.8, 0.7 + 0.5 * r(41));
+        }
+      }
+    });
+  }
+
   update(t, glows, camera) {
-    this.group.visible = !!track.wild;
-    if (!track.wild) return;
+    const grow = !track.wild && G.race?.zone.grow;
+    this.group.visible = !!track.wild || !!grow;
+    if (!this.group.visible) return;
+    if (this.sown !== !!grow) { this.sown = !!grow; for (const m of this.rest) m.visible = !grow; }
+    if (grow) {
+      if (this.track !== track.segments) { this.track = track.segments; this.sow(grow); }
+      this.uniforms.uMist.value = pal.mist; this.uniforms.uHere.value = path.y[path.playerRow | 0];
+      this.stand(path.segIndex[0], glows, 1);
+      return;
+    }
     if (this.track !== track.segments) { this.track = track.segments; this.plant(); }
     const n = this.land.n, s0 = path.segIndex[0], night = 1 - pal.day, rowOf = (seg) => (((seg - s0) % n) + n) % n;
     this.uniforms.uMist.value = pal.mist; this.uniforms.uHere.value = path.y[path.playerRow | 0];
@@ -359,7 +390,7 @@ export class Wild {
     this.flame.color.copy(pal.lamp).multiplyScalar(night > 0.5 ? 4.5 : 0.35);
     for (let i = 0; i < ROWS - 1; i++) {
       const seg = path.segIndex[i];
-      if (seg % 12 === 0 && !track.segments[seg].tunnel) {
+      if (track.wild && seg % 12 === 0 && !track.segments[seg].tunnel) {
         const cut = track.segments[seg].cut?.side, side = cut ? -cut : seg % 24 ? 1 : -1, p = sample(i, side * (WALL + 0.12), 0, U), yaw = p.heading + (side < 0 ? Math.PI : 0), L = pal.lamp;      // its arm (+x) reaches over the road
         this.posts.add(p, yaw); this.lights.add(p, yaw);
         if (night > 0.05) glows.add(p.x + Math.cos(yaw) * 500, p.y + 2050, p.z - Math.sin(yaw) * 500, 760, L.r * night, L.g * night, L.b * night);

@@ -90,7 +90,7 @@ export function survey({ segments: S, wild: W }) {
 
 /* ---------- light: one way of falling for the whole country ---------- */
 export const LAND = HEAD + LIGHT + `
-  uniform float uMist, uHere; uniform vec3 uLow, uMid;
+  uniform float uMist, uHere, uSand; uniform vec3 uLow, uMid;
   vec3 lit(vec3 N, vec2 at, float ao){
     vec3 l = uAmb * (.55 + .45 * N.y) * ao * (1. + .9 * uDay) + uSunCol * max(dot(N, uSunDir), 0.) * clouds(at) * mix(.55, 1.15, uDay) + uFlash * vec3(.4, .5, .7);
     return l + (lampLight(vec2(at.x * .8, at.y)) * smoothstep(5., 1.6, abs(at.x)) + (beam(at, uCar, 1.) + beam(at, uChaser, 1.)) * .5) * (1. - uDay);
@@ -107,7 +107,7 @@ export const LAND = HEAD + LIGHT + `
     vec4 a = texture2D(uNoise, p), b = texture2D(uNoise, p * .27 + .3);
     float e = .012, crack = smoothstep(.0, .05, abs(b.g - b.b)), up = texture2D(uNoise, p + vec2(0., e)).g - a.g, along = texture2D(uNoise, p + vec2(e, 0.)).g - a.g;
     B = normalize(N + vec3(along, up, along) * 3.2 * exp(-vDepth / 26000.));
-    return mix(vec3(.15, .135, .12), vec3(.34, .315, .28), a.g * .7 + b.g * .5) * (.7 + .3 * crack) * (.85 + .3 * a.r) * (1. - .7 * uLava);
+    return mix(vec3(.15, .135, .12), vec3(.34, .315, .28), a.g * .7 + b.g * .5) * (.7 + .3 * crack) * (.85 + .3 * a.r) * (1. - .7 * uLava) * mix(vec3(1.), vec3(1.55, .9, .58), uSand);      // sandstone in the desert
   }`;
 
 export class Land {
