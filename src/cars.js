@@ -78,7 +78,7 @@ export const carLabel = (c, lang) => c.name + ' · ' + engineOf(c, lang);
    comes with. Colours are hex, `price` is per option of that kind. */
 const flat = (price, list) => list.map((v, i) => ({ v, price: i ? price : 0 }));
 export const LOOKS = {
-  paint: flat(80, [null, 0xf2f3f5, 0x0a0b0e, 0x6a7078, 0xc00a14, 0xff5a00, 0xf2c200, 0x2aa82a, 0x006a5a, 0x0a86ff, 0x101a80, 0x6a14c0, 0xff3a9a, 0x5a3416]),
+  paint: [...flat(80, [null, 0xf2f3f5, 0x0a0b0e, 0x6a7078, 0xc00a14, 0xff5a00, 0xf2c200, 0x2aa82a, 0x006a5a, 0x0a86ff, 0x101a80, 0x6a14c0, 0xff3a9a, 0x5a3416]), { v: 0xb87a18, price: 0, key: true }],      // the last one is not for sale: see the golden spanners in rumble.js
   finish: flat(400, ['metal', 'matte', 'candy', 'chrome']),
   stripe: flat(200, ['none', 'twin', 'wide', 'side', 'split', 'fade']),
   rim: flat(150, [null, 0x101114, 0xffffff, 0xe0a020, 0xd01020, 0x18a0ff, 0x30d060, 0xff4aa8]),

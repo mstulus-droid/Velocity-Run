@@ -93,8 +93,9 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #hud::after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .15s;box-shadow:inset 0 0 90px var(--at),inset 0 0 16px var(--at)}
 #hud[data-alert=bolt]{--at:#3f9bff}
 #hud[data-alert=locked]{--at:#fff}
-#hud[data-alert=hammer]{--at:#ff4a2a}
-#hud[data-alert=bolt]::after,#hud[data-alert=hammer]::after{opacity:.9;animation:alertPulse .3s ease-in-out infinite alternate}
+#hud:is([data-alert=hammer],[data-alert=wave]){--at:#ff4a2a}
+#hud[data-alert=twister]{--at:#e8b46a}
+#hud:is([data-alert=bolt],[data-alert=hammer],[data-alert=wave],[data-alert=twister])::after{opacity:.9;animation:alertPulse .3s ease-in-out infinite alternate}
 #hud[data-alert=locked]::after{opacity:.9;animation:alertPulse .1s linear infinite alternate}
 @keyframes alertPulse{from{opacity:.3}to{opacity:.95}}
 
@@ -431,7 +432,17 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
 .track path{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round}
 .track b{font:700 12px/1.25 'Orbitron',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 .track span{font:600 13px 'Exo 2',sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8)}
-@media(max-width:480px){.track svg{height:42px}}
+@media(max-width:480px),(max-height:480px){.track svg{height:42px}}
+.track.cup{grid-column:1/-1;display:flex;align-items:center;gap:12px;background:linear-gradient(100deg,#5a3400,#a8740f)}
+.track.cup svg{flex:none;width:30px;height:30px}
+.track.cup path,.cls path{fill:none;stroke:currentColor;stroke-width:2}
+.track.cup b,.track.cup span{display:block}
+#cupClass{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.cls{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid rgba(255,255,255,.35);border-radius:3px;background:rgba(0,0,0,.35);color:#fff;font:700 12px 'Orbitron',sans-serif;cursor:pointer}
+.cls.on{border-color:var(--yellow);background:rgba(255,197,61,.2)}
+.cls:disabled{opacity:.4;cursor:default}
+.cls svg{width:18px;height:18px}
+.m1{color:#ffd23f}.m2{color:#d5dce6}.m3{color:#d98a4a}
 #rumList{list-style:none;margin:10px 0}
 #rumList li{display:flex;gap:14px;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
 #rumList svg,#btnPower svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -517,6 +528,7 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
     "./src/audio.js": "./src/audio.js?v=8",
     "./src/cars.js": "./src/cars.js?v=8",
     "./src/config.js": "./src/config.js?v=8",
+    "./src/cup.js": "./src/cup.js?v=8",
     "./src/daily.js": "./src/daily.js?v=8",
     "./src/dayboard.js": "./src/dayboard.js?v=8",
     "./src/drive.js": "./src/drive.js?v=8",
@@ -694,7 +706,9 @@ h1.title .l2 b{font-weight:900;background:linear-gradient(180deg,#f2fdff 0%,#a8e
   <div class="panel">
     <header><h2>RUMBLE</h2></header>
     <div id="rumPick" role="group"></div>
+    <div id="rumCup" hidden><div id="cupClass" role="group"></div><p id="cupNow"></p></div>
     <div id="rumInfo"></div>
+    <p id="rumKeys"></p>
     <ul id="rumList"></ul>
     <p class="byKey" data-key="rumKeys"></p><p class="byTouch" data-key="rumKeysTouch"></p>
     <div id="rumBest"></div>

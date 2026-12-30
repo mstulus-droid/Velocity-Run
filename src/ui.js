@@ -8,7 +8,8 @@ import { prize, LEVEL_NOTE } from './levels.js';
 import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
-import { POWERS, LAPS, RUMBLES } from './rumble.js';
+import { POWERS, LAPS, RUMBLES, CUP, KEY_COUNT } from './rumble.js';
+import { CLASSES, cupOpen, cupRun, cupTable } from './cup.js';
 import { outline } from './minimap.js';
 import { icon } from './icons.js';
 
@@ -169,7 +170,7 @@ function showLooks(car, mine) {
   }
   const list = LOOKS[kind], at = look[kind], coloured = COLOURED.includes(kind);
   $('lookName').replaceChildren(el('b', '', t('lk_' + kind) + (coloured ? '' : ': ' + t('lk_' + list[at].v))), el('small', '', gotLook(kind, at) ? '' : coins(list[at].price)));
-  $('opts').replaceChildren(...list.map(({ v, price }, i) => {
+  $('opts').replaceChildren(...list.filter((o, i) => !o.key || gotLook(kind, i)).map(({ v, price }, i) => {      // what is not for sale stands last, and only once it is won
     const b = el('button', coloured ? 'dot' : 'word'), face = el('i', '', coloured ? '' : t('lk_' + v));
     mark(b, i === at); b.classList.toggle('got', gotLook(kind, i)); b.classList.toggle('rainbow', v === 'rainbow');
     if (coloured && !i && kind !== 'paint') face.textContent = '✕';
@@ -201,7 +202,7 @@ export function setFever(on) {
 /** Before the start: which race this is, and its rules or what is new on the road. */
 export function levelBanner(race, stake) {
   const b = $('lvlBanner');
-  b.querySelector('b').textContent = race.mode === 'daily' ? t('dayTitle') : race.mode === 'rumble' ? 'RUMBLE' : t('level') + ' ' + race.level;
+  b.querySelector('b').textContent = race.mode === 'daily' ? t('dayTitle') : race.cup !== undefined ? t('cup') + ' ' + t('cl_' + CLASSES[race.cup].id) : race.mode === 'rumble' ? 'RUMBLE' : t('level') + ' ' + race.level;
   b.querySelector('i').textContent = race.boss ? bossLine(race.boss) : cityName(race.zone) + (race.mode === 'daily' ? '' : ' · ' + (race.mode === 'rumble' ? t('laps').replace('{n}', LAPS) : t('md_' + race.mode)));
   const note = LEVEL_NOTE[race.level];
   b.querySelector('span').textContent = race.mode === 'race' || race.boss ? (note ? t(note) : '') : race.mode === 'daily' ? '' : ruleOf(race, stake);
@@ -232,14 +233,30 @@ export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== wha
 /** The panel before a rumble: the circuit, and what each power does and how to get away from it. */
 export function showRumble(G, onPick) {
   const race = G.race, best = save.best[race.id];
+  const cup = save.rum === CUP, trophy = el('button', 'track cup'), run = cupRun(race.level);
+  const words = el('div'); words.append(el('b', '', t('cup')), el('span', '', t('cupWhat')));
+  trophy.append(icon('cup'), words); trophy.classList.toggle('on', cup); trophy.setAttribute('aria-pressed', cup); trophy.onclick = () => onPick(CUP);
   $('rumPick').replaceChildren(...RUMBLES.map(({ circuit, zone, when }, i) => {
     const b = el('button', 'track ' + when), on = i === save.rum;
     b.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${outline(circuit.road)}"/></svg>`;
     b.append(el('b', '', cityName(zone)), el('span', '', t('at_' + when)));
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.onclick = () => onPick(i);
     return b;
-  }));
-  $('rumInfo').replaceChildren(...[cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), CARS[G.car].name].map((x) => el('span', '', x)));
+  }), trophy);
+  $('rumCup').hidden = !cup;
+  if (cup) {
+    $('cupClass').replaceChildren(...CLASSES.map(({ id }, k) => {
+      const b = el('button', 'cls', t('cl_' + id)), won = save.cup.won[k];
+      if (won <= 3) { const i = icon('cup'); i.classList.add('m' + won); b.prepend(i); }
+      mark(b, k === run.k); b.disabled = !cupOpen(k) || (!!run.i && k !== run.k);      // the class stays until the cup is over
+      b.onclick = () => { save.cup.k = k; if (save.cup.run) save.cup.run.k = k; onPick(CUP); };
+      return b;
+    }));
+    const next = CLASSES.findIndex((_, k) => !cupOpen(k));
+    $('cupNow').textContent = run.i ? cupTable(run).map(({ name, pts }, i) => i + 1 + '.\u00a0' + (name || t('you')) + '\u00a0' + pts).join(' · ') : next > 0 ? t('cupLocked').replace('{a}', t('cl_' + CLASSES[next].id)).replace('{b}', t('cl_' + CLASSES[next - 1].id)) : '';
+  }
+  $('rumKeys').textContent = t('keys').replace('{n}', save.keys.length + '/' + KEY_COUNT) + ' ' + t(save.keys.length < KEY_COUNT ? 'keysHow' : 'keysAll');
+  $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + RUMBLES.length), cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), CARS[G.car].name].filter(Boolean).map((x) => el('span', '', x)));
   $('rumList').replaceChildren(...POWERS.map((kind) => { const li = el('li'), words = el('div'); words.append(el('b', '', t('pw_' + kind)), el('span', '', t('px_' + kind))); li.append(icon(kind), words); return li; }));
   $('rumBest').textContent = [t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).join(' · ');
   show('menu', false); show('rumOv', true);
@@ -295,11 +312,14 @@ export function flash(strength = 0.35) {
 
 /* ---------- the result ---------- */
 export function showResult(s) {
+  const { cup } = s, medal = cup?.over && ['gold', 'silver', 'bronze'][cup.place - 1];
   const failed = { clock: 'clockFail', duel: 'duelFail' }[s.mode] ?? 'notYet', rumble = s.mode === 'rumble', podium = s.mode !== 'clock' && s.mode !== 'duel' && !rumble;
   $('overOv').classList.toggle('rumble', rumble);
-  $('resPlace').textContent = s.title;
+  $('resPlace').textContent = medal ? t('cup') + ' ' + t(medal) + '!' : s.title;
   $('resPlace').classList.toggle('podium', s.passed);
   $('resNote').textContent = [
+    cup && t(cup.over ? 'cupOver' : 'cupAfter').replace('{c}', t('cl_' + CLASSES[cup.k].id)).replace('{n}', cup.place).replace('{r}', cup.race + '/' + RUMBLES.length),
+    cup?.opened && t('cupOpened').replace('{c}', t('cl_' + CLASSES[cup.k + 1].id)),
     s.won && t(s.won.had ? 'bossPaid' : 'carWon').replace('{name}', s.boss.name).replace('{car}', s.won.car.name),
     s.boss && !s.beat && !save.bosses.includes(s.boss.id) && t('bossAhead').replace('{name}', s.boss.name),
     s.opened ? t('opened').replace('{n}', s.level + 1) : !s.passed && !rumble ? t(failed) : podium && !s.won ? t('stillOpen') : '',
@@ -324,7 +344,11 @@ export function showResult(s) {
     return li;
   });
   const gap = (row, i) => (s.mode === 'knockout' ? (row.out ? fmtTime(row.out) : '✓') : i ? '+' + comma((row.time - s.table[0].time).toFixed(1)) : fmtTime(row.time));
-  $('resTable').replaceChildren(...s.mode === 'clock' ? medals : s.table.map((row, i) => {
+  $('resTable').replaceChildren(...s.mode === 'clock' ? medals : cup ? cup.table.map(({ name, gain, pts }, i) => {      // in a cup the points are what counts
+    const li = el('li', name ? '' : 'me'); li.style.setProperty('--i', i);
+    li.append(el('b', '', i + 1), el('span', '', name || t('you')), el('small', '', '+' + gain), el('i', '', pts + ' ' + t('pts')));
+    return li;
+  }) : s.table.map((row, i) => {
     const li = el('li', row.me ? 'me' : '');
     li.style.setProperty('--i', i);
     li.append(el('b', '', i + 1), el('span', '', row.me ? t('you') : row.name), el('small', '', row.car.name), el('i', '', gap(row, i)));
@@ -332,13 +356,14 @@ export function showResult(s) {
   }));
   $('newTime').classList.toggle('on', s.isBest);
   const gain = (name, n) => { const li = el('li', '', name); li.append(el('b', '', (n < 0 ? '−' : '+') + num(Math.abs(n)))); return li; };
-  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), ...(s.streak ? [gain(t('rStreak').replace('{n}', save.streak), s.streak)] : []), ...(s.starPay ? [gain(t('rStar'), s.starPay)] : []), ...(s.stake ? [gain(t('rStake'), s.stake)] : []), ...(s.won?.pay ? [gain(t('rBoss'), s.won.pay)] : []), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
+  $('resPay').replaceChildren(gain(t('rPurse'), s.purse), ...(cup?.pay ? [gain(t('cup'), cup.pay)] : []), ...(s.streak ? [gain(t('rStreak').replace('{n}', save.streak), s.streak)] : []), ...(s.starPay ? [gain(t('rStar'), s.starPay)] : []), ...(s.stake ? [gain(t('rStake'), s.stake)] : []), ...(s.won?.pay ? [gain(t('rBoss'), s.won.pay)] : []), gain(t('rStyle'), s.style), gain(t('rCoins'), s.coins), ...s.jobs.map((j) => gain('✓ ' + jobText(j.id, j.goal), j.pay)));
   countUp($('resTotal'), s.total);
   $('resWallet').textContent = coins(s.wallet);
   $('finalNM').textContent = s.nearMisses; $('finalCombo').textContent = '×' + s.maxCombo; $('finalTop').textContent = Math.round(s.topKmh) + ' km/h';
   // moving on is the main button once the next level is open
   $('btnNext').style.display = s.passed && !rumble ? '' : 'none';
   $('btnNext').textContent = t('nextRace').replace('{n}', s.level + 1) + ' ▶';
+  $('btnRetry').textContent = !cup ? t('again') : cup.over ? t('cupAgain') : t('cupNext').replace('{n}', cup.race + 1 + '/' + RUMBLES.length) + ' ▶';
   $('btnRetry').className = 'btn ' + (s.passed && !rumble ? 'btn-ghost' : 'btn-primary');
   show('overOv', true);
 }

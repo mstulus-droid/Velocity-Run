@@ -1,4 +1,5 @@
 // The rumble: the circuit, every power and the way out of it, and that it leaves the levels alone.
+// CLASS=0..2 lets the drivers race in that class of the cup instead.
 // Usage: node tests/e2e/rumble.mjs [races per kind of driver] [level] [car 0-15] [parts 0-5]   (server on BASE_URL)
 
 import { chromium } from 'playwright';
@@ -13,7 +14,7 @@ await page.goto(process.env.BASE_URL ?? 'http://localhost:8950', { waitUntil: 'n
 await page.waitForFunction(() => window.__vr);
 
 const results = await page.evaluate(() => {
-  const { G, ST, newGame, rumbleRace, update, track, save, input, toMenu } = window.__vr, out = [], DT = 1 / 60;
+  const { G, ST, newGame, rumbleRace, cupRace, update, track, save, input, toMenu } = window.__vr, out = [], DT = 1 / 60;
   const is = (what, ok, more) => out.push([what, !!ok, String(more ?? '')]);
   const begin = () => { toMenu(); newGame(rumbleRace(3)); G.countT = 0.001; update(DT); input.gas = true; G.rum.boxes = []; };
   const run = (s, each) => { for (let i = 0; i < s * 60; i++) { each?.(); update(DT); } };
@@ -24,10 +25,10 @@ const results = await page.evaluate(() => {
   const pair = (gap) => { begin(); run(4, () => far()); G.speed = 7000; G.playerX = 0; G.graceT = 0; Object.assign(G.rivals[0], { dist: G.distM * 110 + gap, v: 7000, x: 0.6, vx: 0, spin: null }); };
   const spins = (s, each) => { let spun = false; run(s, () => { others(); each?.(); spun ||= !!G.rivals[0].spin; }); return spun; };
   /** That rival attacks; `each` sees the strike. Were we wrecked? */
-  const attack = (kind, each) => {
-    pair(-4000); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: kind, powerIn: 0, tries: 0 });
+  const attack = (kind, each, gap = -4000) => {
+    pair(gap); if (kind === 'wave') G.rivals[0].x = 0.1; G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: kind, powerIn: 0, tries: 0 });
     let crashed = false;
-    run(1.8, () => { others(); each?.(G.rum.strikes[0]); crashed ||= G.state === ST.CRASH; });
+    run(kind === 'twister' ? 4.5 : 1.8, () => { others(); each?.(G.rum.strikes[0], G.rum.twists[0]); crashed ||= G.state === ST.CRASH; });
     input.left = input.right = input.brake = false;
     return crashed;
   };
@@ -46,7 +47,7 @@ const results = await page.evaluate(() => {
   begin(); G.rum.boxes = [{ z: G.pos + 3000, x: G.playerX, gone: 0 }];
   run(3, () => { far(); if (!G.rum.mine) G.rum.boxes[0].x = G.playerX; });
   const kept = G.rum.mine;
-  is('a box gives a power', ['bolt', 'oil', 'hammer', 'shield'].includes(kept), kept);
+  is('a box gives a power', ['twister', 'bolt', 'hammer', 'wave', 'oil', 'shield'].includes(kept), kept);
   G.rum.boxes = [{ z: G.pos + 2000, x: G.playerX, gone: 0 }]; run(1, () => { far(); G.rum.boxes[0].x = G.playerX; });
   is('and only one at a time', G.rum.mine === kept && G.rum.boxes[0].gone === 0);
 
@@ -63,6 +64,20 @@ const results = await page.evaluate(() => {
   is('swerving once it stops following gets away', !attack('bolt', (s) => { input.right = !!s && s.t > 0.75; }));
   is('a hammer hits who drives straight on', attack('hammer'));
   is('braking gets away', !attack('hammer', (s) => { input.brake = !!s && s.t > 0.45; }));
+  is('a twister takes who stays in its line', attack('twister', null, -9000));
+  is('moving over gets away', !attack('twister', (s, w) => { input.right = !!w && w.soon < 1.6 && G.playerX - w.x < 0.7; }, -9000));
+  pair(-3000); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: 'twister', powerIn: 0, tries: 0 }); run(0.3, others);
+  is('it is not sent from right behind, where nobody could see it come', !G.rum.twists.length && G.rivals[0].power === 'twister');
+  is('a wave throws who stays close behind', attack('wave', null, 900));
+  is('braking gets away from that too', !attack('wave', (s) => { input.brake = !!s && s.t > 0.35; }, 900));
+  pair(-900); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: 'wave', powerIn: 0, tries: 0 }); run(0.3, others);
+  is('no wave on a player in front, who could not get away', !G.rum.strikes.length);
+  pair(5000); far(2); Object.assign(G.rivals[1], { dist: G.distM * 110 + 9000, v: 7000, x: 0.5, vx: 0, spin: null }); G.playerX = 0.5; G.rum.mine = 'twister'; press(); G.nmScore = 0;
+  run(3.5, () => far(2));
+  is('our twister takes everybody on its way, the second worth double', G.rum.hits === 2 && G.nmScore >= 1500, G.rum.hits + ', ' + G.nmScore);
+  pair(1500); far(2); Object.assign(G.rivals[1], { dist: G.distM * 110 - 1500, v: 7000, x: -0.6, vx: 0, spin: null }); G.rum.mine = 'wave'; press(); run(0.5, () => far(2));
+  is('our wave takes the ones around us', G.rum.hits === 2, G.rum.hits);
+  begin(); run(3, () => far()); G.rum.mine = 'wave'; press(); is('nobody around: it is kept', G.rum.mine === 'wave');
   is('a shield takes it', !attack('bolt', (s) => { if (s && !s.done) { G.shield = true; G.rum.shieldT = 5; } }) && !G.shield);
   begin(); run(3, () => far()); G.rum.mine = 'shield'; press(); is('the shield comes on', G.shield); run(10.5, () => far()); is('and wears off', !G.shield);
   const slip = (brake) => {
@@ -108,6 +123,34 @@ const results = await page.evaluate(() => {
     for (let i = 0; i < 60 * 300 && G.state !== ST.OVER; i++) update(DT);
     is('three laps there too, with a best time of its own', G.state === ST.OVER && save.best.R2 > 0, save.best.R2);
   }
+
+  /* golden spanners: every one within reach, clear of the crates, each paid once, a paint for all of them */
+  save.keys = []; save.got = [];
+  for (const pick of [0, 1]) {
+    toMenu(); newGame(rumbleRace(3, pick)); G.countT = 0.001; update(DT); input.gas = false;
+    is('three spanners on circuit ' + (pick + 1), G.rum.keys.length === 3 && G.rum.keys.every((k) => track.things.every((o) => Math.abs(o.z - k.z) > 1600 || Math.abs(o.x - k.x) > o.halfW + 0.3)));
+    for (const k of [...G.rum.keys]) { const had = save.wallet; G.distM += (k.z - G.pos) / 110; G.pos = k.z - 200; G.playerX = k.x; G.speed = 3000; for (let i = 0; i < 12; i++) { G.playerX = k.x; update(DT); } is('found ' + k.id, save.keys.includes(k.id) && save.wallet > had); }
+  }
+  is('all six bring the gold paint', save.keys.length === 6 && save.got.includes('paint14'), save.got.join());
+  toMenu(); newGame(rumbleRace(3, 1)); is('and none is there twice', !G.rum.keys.length);
+
+  /* the cup */
+  {
+    const end = (place) => { G.countT = 0.001; update(DT); G.rum.boxes = []; for (let i = 0; i < 60; i++) update(DT); const me = G.raceLen * 110 - 3000; G.pos += me - G.distM * 110; G.pos %= track.length; G.distM = me / 110; G.speed = 7000; G.rivals.forEach((r, i) => { r.dist = me + (i < place - 1 ? 9000 - i * 1000 : -30000 - i * 1500); r.v = 6000; r.spin = null; }); input.gas = true; for (let i = 0; i < 60 * 20 && G.state !== ST.OVER; i++) update(DT); };
+    toMenu(); save.rum = 3; newGame(cupRace(3, true));
+    const names = () => G.rivals.map((r) => r.name).sort().join(), five = names(), places = [];
+    end(1); places.push(G.place);
+    is('a cup race gives points, and the next one waits', save.cup.run?.i === 1 && save.cup.run.pts[''] === 10, JSON.stringify(save.cup.run?.pts));
+    is('the card shows the standing', document.querySelectorAll('#resTable li').length === 6 && document.querySelector('#resTable li.me i').textContent.startsWith('10'), document.getElementById('btnRetry').textContent);
+    save.vs.Wulan = [0, 9]; G.bestLevel = 9; document.getElementById('btnRetry').click();
+    is('the next circuit, against the same five', G.race.id === 'R2' && names() === five && G.race.level === 3, names());
+    end(2); places.push(G.place); document.getElementById('btnRetry').click(); end(1); places.push(G.place);
+    is('three races and it is won, the next class opens', !save.cup.run && save.cup.won[0] === 1 && places.join() === '1,2,1', JSON.stringify(save.cup) + ' ' + places);
+    const paid = save.wallet; is('it pays', /PIALA|CUP/.test(document.getElementById('resPay').textContent) && paid > 0);
+    G.bestLevel = 3; delete save.vs.Wulan; save.cup.k = 1; newGame(cupRace(3, true)); G.countT = 0.001; update(DT); run(1); toMenu();
+    is('walking out is coming last', save.cup.run?.i === 1 && save.cup.run.pts[''] === 1, JSON.stringify(save.cup.run?.pts));
+    save.cup.run = null; save.rum = 0; delete save.best.R1;
+  }
   toMenu(); is('the title screen goes back to the cities', !track.wild && G.race.mode !== 'rumble');
 
   /* a whole race */
@@ -125,11 +168,12 @@ const results = await page.evaluate(() => {
 for (const [what, ok, more] of results) is(what, ok, more);
 
 /* how it goes for the three kinds of driver */
-function drive({ bot, level, car, parts, pick }) {
-  const { G, ST, newGame, rumbleRace, update, input, track, save, cars, toMenu } = window.__vr, DT = 1 / 60, n = { attacked: 0, wrecked: 0, slid: 0 };
+function drive({ bot, level, car, parts, pick, k }) {
+  const { G, ST, newGame, rumbleRace, cupRace, update, input, track, save, cars, toMenu } = window.__vr, DT = 1 / 60, n = { attacked: 0, wrecked: 0, slid: 0 };
   toMenu(); G.bestLevel = G.level = level; G.car = car; save.cars = [cars[car].id]; localStorage.setItem('vr_car', cars[car].id);
   for (const id of ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'damper']) save.parts[id] = parts;
-  newGame(rumbleRace(level, pick)); G.countT = 0.001; update(DT);
+  if (k == null) newGame(rumbleRace(level, pick)); else { save.cup = { k, won: [1, 1, 1], run: { k, level, names: ['Bima', 'Sekar', 'Raka', 'Tiara', 'Dewa'], i: pick, pts: {} } }; newGame(cupRace(level)); }
+  G.countT = 0.001; update(DT);
   let think = 0, aim = 0, hold = 0, seen = null, sliding = false, state = G.state;
   const dzOf = (z) => { const L = track.length, d = (((z - G.pos) % L) + L) % L; return d; };
   while (G.state !== ST.OVER && G.raceT < 300) {
@@ -141,13 +185,14 @@ function drive({ bot, level, car, parts, pick }) {
       for (let x = -0.9; x <= 0.91; x += 0.1) {
         let cost = Math.abs(x - G.playerX) * 0.5 + Math.abs(x) * 0.1;
         for (const r of G.rivals) if (r.dz > 0 && r.dz < 5000 && Math.abs(r.x - x) < 0.55) cost += 4;
+        for (const w of G.rum.twists) if (w.soon < 2 && Math.abs(w.x - x) < 0.55) cost += 9;
         for (const o of G.rum.oils) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.45) cost += 5;
         if (!G.rum.mine) for (const b of G.rum.boxes) if (dzOf(b.z) < 9000 && b.gone <= 0 && Math.abs(b.x - x) < 0.15) cost -= 1.5;
         if (s?.kind === 'bolt' && s.t > 0.7 && Math.abs(s.x - x) < 0.5) cost += 9;
         if (cost < best) { best = cost; aim = x; }
       }
       aim += (Math.random() - 0.5) * 2 * bot.slop;
-      input.brake = (s?.kind === 'hammer' && s.t > 0.2) || G.rum.slideT > 0;
+      input.brake = ((s?.kind === 'hammer' || s?.kind === 'wave') && s.t > 0.2) || G.rum.slideT > 0;
       input.power = !input.power && !!G.rum.mine && (hold += bot.react) > 1;
       if (input.power) hold = 0;
     }
@@ -163,9 +208,9 @@ function drive({ bot, level, car, parts, pick }) {
   return { ...n, place: G.place, time: G.finishT, hits: G.rum.hits, over: G.stat.over };
 }
 const [races, level, car, parts] = [6, 3, 1, 1].map((d, i) => +(process.argv[2 + i] ?? d));
-for (const pick of [0, 1]) for (const [name, bot] of races ? Object.entries(BOTS) : []) {
+for (const cls of process.env.CLASS ? [+process.env.CLASS] : [undefined]) for (const pick of [0, 1]) for (const [name, bot] of races ? Object.entries(BOTS) : []) {
   const rows = [];
-  for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts, pick }));
+  for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts, pick, k: cls }));
   const mean = (k) => (rows.reduce((a, r) => a + r[k], 0) / races).toFixed(1);
   console.log(pick ? 'valley' : 'bay   ', name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
 }

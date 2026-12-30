@@ -5,7 +5,8 @@
 import { CARS, LOOKS } from './cars.js';
 
 const KEY = 'vr_save';
-const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, stuck: [0, 0], vs: {}, rum: 1 });
+// keys: golden spanners found (rumble.js); cup: see cup.js
+const fresh = () => ({ wallet: 0, parts: {}, cars: null, looks: {}, got: [], times: {}, jobs: ['near', 'coins', 'over'], tiers: {}, bosses: [], daily: {}, best: {}, stars: {}, streak: 0, stuck: [0, 0], vs: {}, rum: 1, keys: [], cup: { k: 0, won: [], run: null } });
 
 function read() {
   try {
@@ -121,7 +122,7 @@ export function meet(name, beaten) { (save.vs[name] ??= [0, 0])[beaten ? 0 : 1]+
 
 /* ---------- looks: options are bought once, worn per car ---------- */
 export const trial = {};                              // tried on in the garage, not paid for: kind -> option
-export const gotLook = (kind, i) => !LOOKS[kind][i].price || save.got.includes(kind + i);
+export const gotLook = (kind, i) => (!LOOKS[kind][i].price && !LOOKS[kind][i].key) || save.got.includes(kind + i);
 /** kind -> option for this car, with what is being tried on. */
 export const lookOf = (car) => ({ ...Object.fromEntries(Object.keys(LOOKS).map((k) => [k, 0])), ...save.looks[car.id], ...trial });
 export const undress = () => { for (const k in trial) delete trial[k]; };

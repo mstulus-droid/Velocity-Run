@@ -118,6 +118,7 @@ export const SFX = {
   anvil1: [11.59,0.68,'rumble'],
   anvil2: [12.61,0.88,'rumble'],
   oil: [13.65,1.9,'rumble'],
+  boom: [0.05,1.1,'rumble2'],
 };
 
 export const LOOPS = {
@@ -129,6 +130,7 @@ export const LOOPS = {
   city: [14.44,12.0,'loops2'],
   night: [26.7,10.0,'loops2'],
   crowd: [36.96,14.0,'loops2'],
+  twister: [1.95,6.0,'rumble2'],
   birds: [0.2,22.0,'wild'],
   water: [22.6,8.0,'wild'],
 };

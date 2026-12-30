@@ -19,6 +19,7 @@ import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
 import { newRumble, updateRumble, usePower, slide, lapNow, LAPS, riverNear } from './rumble.js';
+import { cupScore, leaveCup } from './cup.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
 
@@ -361,6 +362,7 @@ function announce() {
 export function toMenu() {
   // walking out of a race is losing it: the podiums in a row are over, and money on the table stays there
   if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && !['daily', 'rumble'].includes(G.race.mode)) { save.streak = 0; store(); }
+  if ([ST.PLAY, ST.CRASH].includes(G.state === ST.PAUSE ? G.prevState : G.state) && G.race.cup !== undefined) leaveCup(G);
   G.state = ST.MENU;
   undress();                                           // only looked at in the garage
   if (!owns(CARS[G.car]) || G.race.mode === 'daily') setCar(myCar());
@@ -496,7 +498,7 @@ function finish() {
   G.title = G.failed ? t('timeUp') : mode === 'clock' ? t(['gold', 'silver', 'bronze'][G.rank - 1]) : mode === 'daily' ? t('dayDone')
     : G.place === 1 ? t('won') : mode === 'duel' ? t('duelLost') : t(mode === 'knockout' ? 'knockedOut' : 'placed').replace('{n}', G.place);
   G.air = null; G.boosting = false; G.shotT = 0; G.fever = 0; G.drift = 0; G.wiggle = 0;
-  if (G.rum) Object.assign(G.rum, { strikes: [], flash: 0 });
+  if (G.rum) { Object.assign(G.rum, { strikes: [], twists: [], flash: 0 }); Snd.setTwister(0); }
   G.cars = G.cars.filter((c) => wrapDz(c.z) < 0);
   G.coins = []; G.pickups = [];
   UI.setFever(false); UI.setCombo(0); UI.hudOn(false);
@@ -543,11 +545,13 @@ function result() {
   table.sort(ko ? (a, b) => (b.out || Infinity) - (a.out || Infinity) || b.dist - a.dist : (a, b) => a.time - b.time);
   const at = table.findIndex((row) => row.me), other = table[at ? at - 1 : 1];
   if (ladder) table.forEach((row, i) => { if (!row.me) meet(row.name, i > at); });
+  const cup = G.race.cup === undefined ? null : cupScore(table.map((row) => (row.me ? '' : row.name)));
+  save.wallet += cup?.pay ?? 0;
   store();
   UI.showResult({
     talk: ladder && talkAfter({ race: G.race, beat: G.beat, won, failed: G.failed, first: !at, next: other?.name, gap: other ? Math.abs(other.time - table[at].time) : 0, stake: G.stake }),
-    car: CARS[G.car], level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay,
-    total: purse + stake + extra + (won?.pay ?? 0) + style + coins + jobs.reduce((n, j) => n + j.pay, 0), wallet: save.wallet, topKmh: G.topKmh, nearMisses: G.nearMisses, maxCombo: G.maxCombo,
+    car: CARS[G.car], level: G.level, mode, title: G.title, rank: G.rank, clock: G.clock, boss, beat: G.beat, won, passed, opened, table, isBest: isBest && !!old, purse, stake, style, coins, jobs, streak, stars, starPay, cup,
+    total: (cup?.pay ?? 0) + purse + stake + extra + (won?.pay ?? 0) + style + coins + jobs.reduce((n, j) => n + j.pay, 0), wallet: save.wallet, topKmh: G.topKmh, nearMisses: G.nearMisses, maxCombo: G.maxCombo,
   });
 }
 
@@ -604,8 +608,8 @@ function crash(c) {
 }
 
 /** Our side of it: the car spins off to `side`, keeps this share of its speed, and `time` scales how long it takes to catch it. */
-function struck(side, keep, time = 1, toss = 0) {      // `toss`: how high it is thrown
-  G.wreck = { toss, side, yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
+function struck(side, keep, time = 1, toss = 0, twirl = false) {      // `toss`: how high it is thrown; `twirl`: level like a top instead of rolling
+  G.wreck = { toss, twirl, side, yaw: G.slip, spin: -side * rnd(4.5, 7), vx: side * rnd(0.5, 0.9) + G.vx * 0.5 };
   G.stat.cleanM = G.distM; G.stat.wrecks++;
   G.speed *= keep;
   G.boosting = false; G.shotT = 0; G.drift = 0;

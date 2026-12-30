@@ -28,7 +28,8 @@ export function nemesis() {
   return lead(worst) > 0 ? worst : null;
 }
 /** Who drives in this race, fastest first. Both races of a city have the same five; the nemesis comes along everywhere, and is the one in a duel. */
-export function crewOf({ level, rivals }) {
+export function crewOf({ level, rivals, crew }) {
+  if (crew) return crew.map((name) => DRIVERS.find((d) => d.name === name));      // a cup keeps the five it began with
   const from = Math.floor((level - 1) / 2) * 3, five = Array.from({ length: 5 }, (_, i) => DRIVERS[(from + i) % DRIVERS.length]), foe = nemesis();
   if (foe && !five.includes(foe)) five[1] = foe;
   return rivals === 1 ? [foe ?? five[0]] : five.slice(0, rivals);

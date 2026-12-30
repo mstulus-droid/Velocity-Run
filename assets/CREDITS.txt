@@ -267,6 +267,15 @@ anvil0, anvil1, anvil2 (the hammer)
 oil  "Liquid Pouring: Glug Glug Sound", by Utility Sounds. CC BY 3.0
      https://www.youtube.com/watch?v=u_a82qiZI0A
 
+RUMBLE (assets/audio/rumble2.mp3)
+Cut, levelled, equalised and made to loop for the game.
+boom (the shockwave)
+     "Sonic boom from Falcon 9 rocket landing", by g0ggs. CC0
+     https://freesound.org/s/668561/
+twister (a gale with debris, not a tornado)
+     "Very high wind, debris and leaves thrown", by TheSurfboardingGiraffe. CC0
+     https://freesound.org/s/699674/
+
 LOOPS (assets/audio/loops.mp3)
 
 squeal

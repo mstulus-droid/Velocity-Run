@@ -20,7 +20,6 @@ import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
 import { Rumble } from './rumble.js';
-import { TOSS } from '../rumble.js';
 import { Wild } from './wild.js';
 import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
@@ -318,7 +317,8 @@ export class World {
     if (toss) {                              // thrown by a power: the whole car leaves the road, and the hammer rolls it right over
       this.tossed = 4 * up * (1 - up) * toss;
       this.player.position.y += this.tossed;
-      if (toss > 1000) this.player.rotation.z += side * 6.2832 * up * up * (3 - 2 * up);
+      if (G.wreck.twirl) this.player.rotation.y += side * 12.5664 * up * (2 - up);
+      else if (toss > 1000) this.player.rotation.z += side * 6.2832 * up * up * (3 - 2 * up);
       if (up === 1 && G.wreck.toss) { G.wreck.toss = 0; this.heave.v -= 1900; this.pitch.v += 1.6; G.shake = Math.max(G.shake, 12); for (let i = 0; i < 8; i++) this.smoke.puff(G.pos + rnd(-200, 200), G.playerX + rnd(-0.3, 0.3), G.speed * 0.6, 1); }
     } else if (hop < 1) this.hop = Math.sin(hop * Math.PI) * 260;
     if (this.wasCrashed || G.state !== ST.CRASH) return;
@@ -392,7 +392,7 @@ export class World {
       if (row < 1 || row > ROAD_ROWS - 8) continue;
       const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
-      const up = r.toss ? Math.min(r.toss.t / TOSS, 1) : 0, high = up ? 4 * up * (1 - up) * r.toss.h : 0, roll = up ? r.toss.roll * 6.2832 * up * up * (3 - 2 * up) : 0;
+      const up = r.toss ? Math.min(r.toss.t / r.toss.T, 1) : 0, high = up ? 4 * up * (1 - up) * r.toss.h : 0, roll = up ? r.toss.roll * 6.2832 * up * up * (3 - 2 * up) : 0;
       const o = F.add(kind, p.x, p.y + high + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1] + roll, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
       const { tail, head } = F.lamps(kind), k = (brake ? 1.3 : 0.4) * r.see;
       for (const s of [-1, 1]) {

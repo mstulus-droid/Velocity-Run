@@ -3,12 +3,12 @@
 // so nothing has to be prepared in the middle of a race.
 
 import * as THREE from 'three';
-import { SEGLEN, SEG_R, ROADW, ROAD_ROWS, LIT, CAR, UNITS_PER_M, clamp, rnd } from '../config.js';
+import { SEGLEN, SEG_R, ROADW, ROAD_ROWS, LIT, CAR, UNITS_PER_M, Z_STRETCH, clamp, rnd } from '../config.js';
 import { sample, rowForDz } from './path.js';
-import { placed, concat, tinted, shared, softDot } from './geo.js';
+import { placed, concat, tinted, shared, softDot, HEAD, FINISH } from './geo.js';
 import { Many } from './props.js';
 import { ROAD_TOP } from './road.js';
-import { LOCK } from '../rumble.js';
+import { LOCK, WAVE_R, HOLD } from '../rumble.js';
 import { G, ST, wrapDz } from '../game.js';
 
 const seen = (dz) => dz > -SEGLEN * 40 && dz < (ROAD_ROWS - 8) * SEGLEN;
@@ -90,6 +90,47 @@ function bolt() {
   return m;
 }
 
+/** The twister: a funnel of dust open at the top, two skins turning at their own pace; the shader bends it and tears holes in it. */
+const TALL = 8200;
+function twister() {
+  const skin = (wide, turn) => {
+    const at = Array.from({ length: 25 }, (_, i) => { const h = i / 24; return new THREE.Vector2(wide * (480 * Math.exp(-h * 22) + 340 + 520 * h + 1700 * h ** 2.4), h * TALL); });
+    return new THREE.Mesh(new THREE.LatheGeometry(at, 28), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { ...shared, uTurn: { value: turn }, uK: { value: 1 } },
+      vertexShader: `uniform float uT, uK; varying float vDepth, vRim; varying vec2 vUv;
+        void main(){
+          vUv = uv; float h = position.y / ${TALL}.;
+          vec3 p = position * vec3(uK, .25 + .75 * uK, uK);
+          p.xz += h * vec2(sin(uT * 2.3 - h * 4.6), cos(uT * 1.9 - h * 3.9)) * 620.;
+          vec4 mv = modelViewMatrix * vec4(p, 1.); vDepth = -mv.z;
+          vRim = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: HEAD + `uniform float uTurn, uK; varying float vRim; varying vec2 vUv;
+        void main(){
+          float h = vUv.y;
+          vec2 at = vec2(vUv.x * 2. - uT * uTurn, h * 1.1);
+          float a = texture2D(uNoise, at + vec2(-h * 1.7, 0.)).g, b = texture2D(uNoise, vec2(vUv.x * 3. - uT * uTurn * 2.1 - h * 5., h * 4.2 - vUv.x * 2.)).b;
+          float band = smoothstep(.36, .62, b), thick = .3 + .7 * smoothstep(.34, .6, a * .45 + b * .55);
+          vec3 dust = mix(vec3(.13, .1, .075), vec3(.7, .57, .41), band * .8 + a * .2);
+          vec3 light = uAmb * .75 + uSunCol * (.16 + .2 * vRim) + uLamp * .12 * (1. - h) + vec3(.05, .045, .04);
+          gl_FragColor = vec4(dust * light + uFlash * .5, thick * smoothstep(0., .42, vRim) * (1. - smoothstep(.6, 1., h)) * smoothstep(2200., 6500., vDepth) * .97 * uK);${FINISH}
+        }`,
+    }));
+  };
+  const g = new THREE.Group(); g.add(skin(0.62, 1.7), skin(1, 1.15));
+  g.children.forEach((m, i) => { m.renderOrder = 5 + i; m.frustumCulled = false; });
+  return g;
+}
+/** The golden spanner, standing on its ring. */
+function spanner() {
+  const s = new THREE.Shape(); s.moveTo(-70, -330); s.lineTo(70, -330); s.lineTo(70, 190); s.lineTo(210, 300); s.lineTo(210, 520); s.lineTo(95, 560); s.lineTo(95, 370); s.lineTo(-95, 370); s.lineTo(-95, 560); s.lineTo(-210, 520); s.lineTo(-210, 300); s.lineTo(-70, 190); s.lineTo(-70, -330);
+  const m = new THREE.Mesh(concat([placed(new THREE.ExtrudeGeometry(s, { depth: 70, bevelEnabled: true, bevelSize: 16, bevelThickness: 16, bevelSegments: 1 }), 0, 0, -35), placed(new THREE.TorusGeometry(140, 58, 10, 22), 0, -440, 0)]),
+    new THREE.MeshStandardMaterial({ color: 0xffb62a, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.7, emissive: 0xff9a00, emissiveIntensity: 0.3 }));
+  m.scale.setScalar(0.95);
+  return m;
+}
+
 /** Glowing shards. They live on the road, like the smoke in tyres.js, so they stay where the hit was while the cars drive on; they fall and bounce. */
 class Shards {
   constructor(scene, n) {
@@ -129,7 +170,7 @@ class Shards {
   }
 }
 
-const GOLD = [[2.6, 1.6, 0.25], [1.6, 0.5, 2.8], [2.6, 2.4, 1.6]], FIRE = [[3, 1.1, 0.2], [3, 2, 0.7], [1.2, 1.1, 1]], ZAP = [[0.7, 1.6, 4], [2.6, 3, 4]], ICE = [[0.3, 1.8, 2.6], [1.8, 2.6, 2.8]], OIL = [[1, 0.25, 1.9], [0.1, 0.5, 1.6], [0.5, 1.3, 0.6]];
+const GOLD = [[2.6, 1.6, 0.25], [1.6, 0.5, 2.8], [2.6, 2.4, 1.6]], FIRE = [[3, 1.1, 0.2], [3, 2, 0.7], [1.2, 1.1, 1]], ZAP = [[0.7, 1.6, 4], [2.6, 3, 4]], ICE = [[0.3, 1.8, 2.6], [1.8, 2.6, 2.8]], OIL = [[1, 0.25, 1.9], [0.1, 0.5, 1.6], [0.5, 1.3, 0.6]], DUST = [[0.7, 0.5, 0.3], [0.4, 0.3, 0.2], [1, 0.85, 0.6]];
 /** What each event in G.rum.fx looks like: shards, a wave over the road (how wide it gets, its colour), a scar, puffs of dust. */
 const SHOW = {
   box: { n: 34, wide: 1.1, high: 4200, up: 700, colors: GOLD, wave: [2600, 1.4, 0.8, 0.2] },
@@ -139,6 +180,9 @@ const SHOW = {
   splash: { n: 26, wide: 0.7, high: 3000, colors: OIL },
   bolt: { n: 46, wide: 1.8, high: 6200, colors: ZAP, wave: [6200, 0.6, 1.3, 3], scar: 1700, dust: 6 },
   hammer: { n: 54, wide: 2, high: 6600, along: 1500, colors: FIRE, wave: [9000, 2.4, 1.1, 0.4], scar: 3000, dust: 12 },
+  wave: { n: 60, wide: 2.6, high: 3200, along: 3400, colors: ICE, wave: [WAVE_R * Z_STRETCH * 2, 0.6, 1.9, 3], dust: 14 },
+  whirl: { n: 20, wide: 0.7, high: 5200, colors: DUST, dust: 8, ride: true },
+  twister: { n: 34, wide: 1.5, high: 7600, along: 1500, colors: DUST, dust: 10, ride: true },
   land: { n: 16, wide: 1, high: 2200, colors: FIRE, wave: [2800, 0.9, 0.7, 0.5], dust: 7, ride: true },
 };
 
@@ -152,7 +196,9 @@ export class Rumble {
     this.oil.mesh.renderOrder = 2;
     const pool = (make) => Array.from({ length: POOL }, () => { const m = make(); m.visible = false; scene.add(m); return m; }), mark = target();
     this.marks = pool(() => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; return m; });
-    this.hammers = pool(hammer); this.bolts = pool(bolt);
+    this.hammers = pool(hammer); this.bolts = pool(bolt); this.funnels = pool(twister); this.keys = pool(spanner);
+    this.bits = new Many(scene, new THREE.BoxGeometry(190, 40, 130), new THREE.MeshLambertMaterial({ color: 0x5a4630 }), 48);      // what it has torn loose
+    this.dots = Array.from({ length: 5 }, () => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; m.visible = false; scene.add(m); return m; });      // the line a twister will take past the player
     const ring = wave(), burnt = scar();
     this.waves = pool(() => { const m = new THREE.Mesh(flat(1), decal(ring)); m.material.blending = THREE.AdditiveBlending; m.renderOrder = 4; m.t = 9; return m; });
     this.scars = pool(() => { const m = new THREE.Mesh(flat(1), decal(burnt)); m.renderOrder = 1; m.t = 9; return m; });
@@ -180,15 +226,15 @@ export class Rumble {
 
   update(dt, t, world, racing) {
     const { glows } = world;
-    for (const m of [...this.marks, ...this.hammers, ...this.bolts, ...this.shells]) m.visible = false;
-    this.boxes.mesh.count = this.oil.mesh.count = 0;
+    for (const m of [...this.marks, ...this.hammers, ...this.bolts, ...this.shells, ...this.funnels, ...this.keys, ...this.dots]) m.visible = false;
+    this.boxes.mesh.count = this.oil.mesh.count = this.bits.mesh.count = 0;
     if (racing && G.rum) {
       if (G.state === ST.COUNT) for (const m of [...this.waves, ...this.scars]) m.t = 9;      // a new race, a clean road
       for (const e of G.rum.fx.splice(0)) this.play(e, world);
-      this.pose(G.rum, dt, t, glows);
+      this.pose(G.rum, dt, t, glows); this.twist(G.rum, dt, t, world); this.spanners(G.rum, t, glows);
     }
     this.shards.update(dt); this.spread(dt, racing && G.rum);
-    this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
+    this.bits.mesh.instanceMatrix.needsUpdate = this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
   }
 
   play({ kind, z, x, v }, world) {
@@ -256,10 +302,50 @@ export class Rumble {
     if (R.zapT > 0) { const p = sample(rowForDz(0), G.playerX, ROAD_TOP, ROADW); this.crackle(p.x, p.y, p.z, glows, Math.min(1, R.zapT * 2)); }
   }
 
+  twist(R, dt, t, world) {
+    const here = G.distM * UNITS_PER_M;
+    R.twists.slice(0, POOL).forEach((w, i) => {
+      const dz = w.dist - here, g = this.funnels[i];
+      if (w.soon < 2.2) this.dots.forEach((m, k) => {      // where it is going to pass
+        this.lay(m, 700 + k * 1000 - ((t * 2600) % 1000), w.x, 18, 0.5); m.scale.setScalar(760);
+        m.material.color.setRGB(...(w.soon < HOLD ? [2.8, 2.8, 2.2] : [2.6, 1.5, 0.45])); m.visible = true;
+      });
+      if (!seen(dz)) return;
+      const p = sample(rowForDz(dz), w.x, ROAD_TOP, ROADW), k = clamp(Math.min(w.t * 2.5, (5 - w.t) * 2), 0.02, 1);
+      g.position.set(p.x, p.y, p.z); g.visible = true;
+      for (const m of g.children) m.material.uniforms.uK.value = k;
+      if (dz > 400) for (let n = 0; n < 16; n++) {           // nothing thrown about between the camera and our car
+        const h = (n * 0.137 + t * (0.1 + 0.02 * (n % 4))) % 1, a = n * 2.4 + t * (7 - 3 * h), far = (520 + 1500 * h * h) * k;
+        this.bits.o.rotation.set(t * 5 + n, t * 4 + n * 2, n); this.bits.o.position.set(p.x + Math.cos(a) * far, p.y + 120 + h * 5200 * k, p.z + Math.sin(a) * far); this.bits.o.scale.setScalar((0.6 + 0.25 * (n % 4)) * k); this.bits.o.updateMatrix();
+        if (this.bits.mesh.count < this.bits.max) this.bits.mesh.setMatrixAt(this.bits.mesh.count++, this.bits.o.matrix);
+      }
+      if (dt > 0) for (let n = 0; n < 2; n++) world.smoke.puff(G.pos + dz + rnd(-260, 260), w.x + rnd(-0.32, 0.32), w.v * 0.9, 1);
+      if (dt > 0 && Math.random() < dt * 9) this.shards.burst(G.pos + dz, w.x, 3, { wide: 0.6, high: 7000, along: 700, vz: w.v, colors: DUST });
+    });
+  }
+  /** Only near by do they give themselves away with a glint. */
+  spanners(R, t, glows) {
+    R.keys.forEach((k, i) => {
+      const dz = wrapDz(k.z), m = this.keys[i];
+      if (!seen(dz)) return;
+      const p = sample(rowForDz(dz), k.x, ROAD_TOP + 760 + Math.sin(t * 3 + i) * 70, ROADW), near = clamp(1 - dz / 9000, 0, 1);
+      m.position.set(p.x, p.y, p.z); m.rotation.set(0, p.heading + t * 2.2, 0.35); m.visible = true;
+      glows.add(p.x, p.y, p.z, 900, 0.7 * near, 0.45 * near, 0.08 * near);
+    });
+  }
+
   /** The mark first: blue while the bolt still follows, white once it does not; red and growing under the hammer. */
   strike(s, i, t, glows) {
     const dz = s.dist - G.distM * UNITS_PER_M, left = s.land - s.t, isBolt = s.kind === 'bolt', mark = this.marks[i];
     if (!seen(dz)) return;
+    if (s.kind === 'wave') {                                // a red ring grows round whoever is about to set it off, as far as it will reach
+      if (s.done || !s.by) return;
+      const k = Math.min(1, s.t / s.land);
+      this.lay(mark, dz, s.x, 24, 2);
+      mark.scale.setScalar(WAVE_R * Z_STRETCH * 2 * (1 - (1 - k) ** 3)); mark.material.color.setRGB(3, 0.35, 0.15).multiplyScalar(0.6 + 0.4 * Math.sin(t * (12 + 26 * k)));
+      mark.visible = true;
+      return;
+    }
     if (!s.done) {
       // the bolt's aim closes in until it locks
       const w = isBolt ? 1900 + 2600 * (1 - Math.min(1, s.t / LOCK)) ** 2 : 900 + 2700 * (s.t / s.land);

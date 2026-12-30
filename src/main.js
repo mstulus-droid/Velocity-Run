@@ -14,7 +14,8 @@ import { openDay, beginRun, sendAgain, currentDaily } from './dayboard.js';
 import { Renderer } from './render/renderer.js';
 import { World } from './render/world.js';
 import { dailyRace } from './races.js';
-import { rumbleRace, RUMBLES } from './rumble.js';
+import { rumbleRace, RUMBLES, CUP } from './rumble.js';
+import { cupRace, cupRun } from './cup.js';
 
 /* ---------- quality: pick once from the device, drop if the frame rate says so ---------- */
 function detectQuality() {
@@ -55,7 +56,8 @@ function goFull() {
 }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pauseGame(); });      // the back gesture leaves it
 
-const again = () => newGame(G.state === ST.OVER && G.race.mode === 'rumble' ? rumbleRace(G.bestLevel, save.rum) : undefined);
+const rumbleOf = (pick, begin) => (pick === CUP ? cupRace(G.bestLevel, begin) : rumbleRace(G.bestLevel, pick));
+const again = () => newGame(G.state === ST.OVER && G.race.mode === 'rumble' ? rumbleOf(save.rum, true) : undefined);
 const start = () => { goFull(); Snd.ensure(); again(); };
 const isOn = (id) => $(id).classList.contains('on'), busy = () => isOn('shopOv') || isOn('dayOv') || isOn('rumOv');
 initInput({
@@ -108,14 +110,14 @@ $('dayStart').onclick = () => { if (beginRun()) { goFull(); Snd.ensure(); newGam
 $('dayAgain').onclick = sendAgain;
 
 /* ---------- the rumble ---------- */
-/** Show circuit `i`, with the car already driving on it behind the panel. */
+/** Show circuit `i` or the cup, with the car already driving on it behind the panel. */
 function pickRumble(i) {
   save.rum = i; store();
-  G.race = rumbleRace(G.bestLevel, i); buildTrack(G.race); G.pos = RUMBLES[i].view * SEGLEN;
+  G.race = rumbleOf(i); buildTrack(G.race); G.pos = RUMBLES[i === CUP ? cupRun(G.bestLevel).i : i].view * SEGLEN;
   UI.showRumble(G, pickRumble);
 }
 $('btnRumble').onclick = () => { Snd.ensure(); pickRumble(save.rum); };
-$('rumStart').onclick = () => { goFull(); Snd.ensure(); newGame(rumbleRace(G.bestLevel, save.rum)); };
+$('rumStart').onclick = () => { goFull(); Snd.ensure(); newGame(rumbleOf(save.rum, true)); };
 
 UI.buildShop({
   onCar: (i) => { setCar(i); Snd.ensure(); Snd.rev(); },
@@ -198,4 +200,4 @@ world.update(0, 0); R.prepare();         // also what is out of sight, or the fi
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { goFull, G, ST, newGame, setLevel, setCar, dailyRace, rumbleRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { goFull, G, ST, newGame, setLevel, setCar, dailyRace, rumbleRace, cupRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };

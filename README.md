@@ -14,7 +14,8 @@ one finish line, a road full of traffic. UI in Indonesian and English.
 - **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
 - **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
 - **RUMBLE** (its own button): three laps of a closed circuit (the bay at dusk, or Pine Valley by day or by night, whose road crosses over itself on a stone bridge), no traffic, and boxes on the road with a power in
-  them: lightning, oil, a hammer, a shield. One is carried at a time; the rivals use them too, and each can be dodged. A map shows where everybody is.
+  them: a twister, lightning, a hammer, a shockwave, oil, a shield. One is carried at a time; the rivals use them too, and each can be dodged. A map shows where everybody is.
+  The **cup** is all three races against the same five for points, in three classes; winning one opens the next. Six golden spanners are hidden on the circuits.
 - **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
@@ -91,7 +92,8 @@ src/
   solid.js            car against car: turned boxes, momentum by weight, wrecks clear the lanes
   races.js            which kind of race a level is, the bosses, stakes, checkpoints, the race of the day
   minimap.js          the circuit from above, with a dot for everybody
-  rumble.js           the rumble: the circuits, the boxes, the four powers and the way out of each
+  rumble.js           the rumble: the circuits, the boxes, the six powers and the way out of each, the golden spanners
+  cup.js              three rumbles for points: classes, standing, prize
   ghost.js            your best run, recorded every 0.1 s, for the time gap
   daily.js            what page and server agree on for the race of the day
   dayboard.js         its panel, and the talk with the server
@@ -113,7 +115,7 @@ src/
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
     garage.js         the garage: a room of its own, and where its camera looks for each part
-    rumble.js         boxes, oil, marks, hammer and bolt of the rumble; shards, waves and scars of every hit
+    rumble.js         boxes, spanners, oil, marks, hammer, bolt, twister and wave of the rumble; shards, waves and scars of every hit
     land.js           the open country of Pine Valley: hills, gorge, river bed, and the light on them
     plants.js         its trees, bushes and grass, made of cards of leaves
     wild.js           what stands there: river, fall, stone viaduct, lanterns, camps, balloons, birds
@@ -141,7 +143,7 @@ npm run test:e2e              # wreck, takedown, winning, garage, losing, pause,
 node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: level 6, car 1, parts at 2
 node tests/e2e/career.mjs regular 40 1   # the economy: a bot starts with nothing and spends what it wins over 40 races
 node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
-node tests/e2e/rumble.mjs 6 3 1 1   # the rumble's rules, then 6 races per bot: level 3, car 1, parts at 1
+node tests/e2e/rumble.mjs 6 3 1 1   # the rumble's rules, then 6 races per bot: level 3, car 1, parts at 1 (CLASS=0..2: in a class of the cup)
 node tests/e2e/solid.mjs      # nobody inside anybody, no accident closes the road
 npm run perf                  # frame time and draw calls per quality setting
 npm run shots                 # writes review screenshots to tests/e2e/shots/
