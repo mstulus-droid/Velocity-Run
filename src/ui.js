@@ -237,7 +237,7 @@ export function rollPower(kind) {
   b.dataset.at = kind; b.classList.add('roll');
   b.firstElementChild.replaceChildren(icon(kind));
 }
-/** The edge of the screen while something is about to land on the player: 'bolt', 'locked', 'hammer' or ''. */
+/** The edge of the screen while something is about to land on the player: 'bolt', 'locked', 'bumper' or ''. */
 export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== what) h.dataset.alert = what; }
 
 let pickRumble = () => {}, power = null;

@@ -78,7 +78,7 @@ function addNitro(bottles) {
 /** The road at progress p of this race; on a circuit it belongs to the racers alone. */
 const road = (race, p) => ({ ...difficulty(race.level, p), ...(race.mode === 'rumble' && { cars: 0, oncomingEvery: 0, rampEvery: 0 }) });
 
-export function maxSpeed() { return G.diff.speed * G.stats.top * (G.boosting ? 1.45 : 1); }
+export function maxSpeed() { return G.diff.speed * G.stats.top * (G.boosting ? 1.45 : G.rum?.hunt || 1); }
 
 /* ---------- spawning ---------- */
 export function wrapDz(z) {
@@ -460,6 +460,7 @@ export function newGame(race = raceOf(G.level)) {
 
 /** Is somebody about to come past? Close behind us, or there within moments; once seen, kept in sight a little longer. */
 function chased() {
+  if (G.rum?.lookT > 0) return true;                 // our oil is back there
   if (![ST.PLAY, ST.CRASH, ST.PAUSE].includes(G.state)) return false;
   const more = G.chased ? 1.5 : 1;
   return G.rivals.some((r) => { const gap = -r.dz; return !r.out && gap > 0 && (gap < 2800 * more || (gap < 7000 * more && gap < (r.v - G.speed) * 2.5 * more)); });

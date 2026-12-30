@@ -79,6 +79,8 @@ function overlap(a, b) {
   return { d: least, nx, nz };
 }
 
+/** How high a car thrown by a power is right now. */
+export const tossY = ({ t, T, h }) => { const up = Math.min(t / T, 1); return 4 * up * (1 - up) * h; };
 const shape = (b, yaw, len) => { b.sin = Math.sin(yaw); b.cos = Math.cos(yaw); b.hl = len / 2; b.far = Math.hypot(b.hl, b.hw); return b; };
 
 /** Everybody on this stretch of road. */
@@ -86,7 +88,7 @@ function bodies(G, wrapDz) {
   const list = [], yaw = G.wreck ? G.wreck.yaw : -(G.steerS * 0.08 + G.vx * 0.045 + G.slip);
   list.push(shape({ me: true, x: G.playerX * ROADW, z: 0, y: G.air?.y ?? 0, h: 760, hw: RACER_W * ROADW, m: 1.3, vx: (G.wreck ? G.wreck.vx : G.vx) * ROADW, vz: G.speed * Z_STRETCH }, yaw, CAR.length));
   for (const r of G.rivals) if (r.dz < NEAR && r.dz > -NEAR) {
-    list.push(shape({ r, x: r.x * ROADW, z: r.dz * Z_STRETCH, y: 0, h: 760, hw: RACER_W * ROADW, m: 1.3, vx: r.vx * ROADW, vz: r.v * Z_STRETCH }, r.yaw, CAR.length));
+    list.push(shape({ r, x: r.x * ROADW, z: r.dz * Z_STRETCH, y: r.toss ? tossY(r.toss) : 0, h: 760, hw: RACER_W * ROADW, m: 1.3, vx: r.vx * ROADW, vz: r.v * Z_STRETCH }, r.yaw, CAR.length));
   }
   for (const c of G.cars) {
     const dz = wrapDz(c.z);

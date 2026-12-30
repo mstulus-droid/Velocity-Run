@@ -20,6 +20,8 @@ import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
 import { Rumble } from './rumble.js';
+import { SHIELD_T } from '../rumble.js';
+import { tossY } from '../solid.js';
 import { Bay } from './bay.js';
 import { Wild } from './wild.js';
 import { Garage } from './garage.js';
@@ -125,7 +127,7 @@ export class World {
     this.skids = new SkidMarks(scene, 70);
     this.fleet = new Fleet(scene);
     this.player = makePlayerCar();
-    scene.add(this.player);
+    scene.add(this.player); this.player.userData.sprung.add(this.rumble.rams[0]);
 
     this.pitch = new Spring(150, 11);     // suspension: a little loose, so it settles after a jolt
     this.lean = new Spring(130, 10);
@@ -295,6 +297,8 @@ export class World {
     for (const f of u.flames) { f.visible = boost; f.scale.set(1, size || 1, 1); if (boost) this.glows.on(o, f.position.x, 260, f.position.z - 260, 720, hot.r * 0.65 + 0.12, hot.g * 0.65 + 0.12, hot.b * 0.65 + 0.12); }
     const running = G.rum && G.rum.shieldT < 2 && Math.sin(t * 26) < 0;      // the shield flickers before it runs out
     u.shell.visible = racing && ((G.shield && !running) || fever) && G.state !== ST.OVER;
+    const fresh = G.rum && !fever ? clamp((SHIELD_T - G.rum.shieldT) / 0.35, 0, 1) - 1 : 0;      // it springs up round the car
+    u.shell.scale.set(960, 780, 1750).multiplyScalar(1 + 2.7 * fresh ** 3 + 1.7 * fresh ** 2);
     u.shell.material.uniforms.uColor.value.set(fever ? 0xffa31a : 0x4fe3ff);
 
     this.tyres(dt, t, racing);
@@ -315,7 +319,7 @@ export class World {
     const [px, pz] = tiltOf(pp.slope, G.wreck.yaw);
     this.player.rotation.set(px, pp.heading + G.wreck.yaw, pz);
     const { toss, side } = G.wreck, up = Math.min(since / Math.min(0.8, G.crashFor * 0.9), 1);
-    if (toss) {                              // thrown by a power: the whole car leaves the road, and the hammer rolls it right over
+    if (toss) {                              // thrown by a power: the whole car leaves the road, and some roll it right over
       this.tossed = 4 * up * (1 - up) * toss;
       this.player.position.y += this.tossed;
       if (G.wreck.twirl) this.player.rotation.y += side * 12.5664 * up * (2 - up);
@@ -393,8 +397,8 @@ export class World {
       if (row < 1 || row > ROAD_ROWS - 8) continue;
       const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
-      const up = r.toss ? Math.min(r.toss.t / r.toss.T, 1) : 0, high = up ? 4 * up * (1 - up) * r.toss.h : 0, roll = up ? r.toss.roll * 6.2832 * up * up * (3 - 2 * up) : 0;
-      const o = F.add(kind, p.x, p.y + high + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw, r.vx * 0.03 + tilt[1] + roll, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
+      const up = r.toss ? Math.min(r.toss.t / r.toss.T, 1) : 0, high = r.toss ? tossY(r.toss) : 0, turns = up ? (r.toss.turns ?? 0) * 6.2832 * up * (2 - up) : 0, roll = up ? r.toss.roll * 6.2832 * up * up * (3 - 2 * up) : 0;
+      const o = F.add(kind, p.x, p.y + high + Math.sin(t * 19 + r.voice * 2 + r.pace * 90) * 3, p.z, r.dip + tilt[0], p.heading + r.yaw + turns, r.vx * 0.03 + tilt[1] + roll, r.color, brake, 0, 0, p.y, this.inTheWay(r, -r.dz * 3, r.x, CAR.length, 0.27, dt), tilt);
       const { tail, head } = F.lamps(kind), k = (brake ? 1.3 : 0.4) * r.see;
       for (const s of [-1, 1]) {
         L.on(o, s * tail.x, tail.y, -CAR.length / 2 - 20, brake ? 560 : 400, k, k * 0.06, k * 0.03, -1);

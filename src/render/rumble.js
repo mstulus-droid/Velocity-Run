@@ -1,14 +1,14 @@
 // What the rumble puts on the road: boxes, oil, the mark where something is about
-// to land, the hammer and the bolt. All of it is in the scene from the start,
+// to land, the bumper and the bolt. Every attack is seen to leave the car it comes from. All of it is in the scene from the start,
 // so nothing has to be prepared in the middle of a race.
 
 import * as THREE from 'three';
-import { SEGLEN, SEG_R, ROADW, ROAD_ROWS, LIT, CAR, UNITS_PER_M, Z_STRETCH, clamp, rnd } from '../config.js';
+import { SEGLEN, SEG_R, ROADW, ROAD_ROWS, LIT, UNITS_PER_M, Z_STRETCH, clamp, rnd } from '../config.js';
 import { sample, rowForDz } from './path.js';
 import { placed, concat, tinted, shared, softDot, HEAD, FINISH } from './geo.js';
 import { Many } from './props.js';
 import { ROAD_TOP } from './road.js';
-import { LOCK, WAVE_R, HOLD, ROCK_T, ROCK_LIFE } from '../rumble.js';
+import { LOCK, WAVE_R, HOLD, ROCK_T, ROCK_LIFE, RAM_T, WIND } from '../rumble.js';
 import { G, ST, wrapDz } from '../game.js';
 
 const seen = (dz) => dz > -SEGLEN * 40 && dz < (ROAD_ROWS - 8) * SEGLEN;
@@ -69,16 +69,52 @@ const scar = () => paint(256, (x) => {
 });
 const flat = (w, l = w) => placed(new THREE.PlaneGeometry(w, l), 0, 0, 0, -Math.PI / 2);
 
-const REACH = 4300;       // from the end of the handle to the middle of the head
-function hammer() {
-  const g = new THREE.Group(), side = Math.PI / 2;
-  // the handle ends in the origin, the head is at the far end: turning the group swings it
-  g.add(new THREE.Mesh(concat([
-    tinted(placed(new THREE.CylinderGeometry(110, 130, 4200, 12), 0, 2100, 0), 0x6a3b18),
-    tinted(placed(new THREE.CylinderGeometry(760, 760, 1900, 20), 0, REACH, 0, 0, 0, side), 0x9aa2ac),
-    ...[-1, 1].map((s) => tinted(placed(new THREE.CylinderGeometry(840, 840, 260, 20), s * 880, REACH, 0, 0, 0, side), 0xffb020)),
-  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75, envMapIntensity: 1.5 })));
-  return g;
+/** The bumper: a fat red bar on two rams, wider than the car so that the driver sees it on both sides; its ends sweep back. */
+function bumper() {
+  const side = Math.PI / 2, bar = (r, l, x, z, turn, c) => tinted(placed(new THREE.CylinderGeometry(r, r, l, 16), x, 430, z, 0, turn, side), c);
+  return new THREE.Mesh(concat([
+    bar(250, 1500, 0, 1900, 0, 0xe01018), ...[-1, 1].flatMap((s) => [
+      tinted(placed(new THREE.SphereGeometry(250, 16, 12), s * 750, 430, 1900), 0xe01018),
+      bar(250, 700, s * 980, 1640, s * 0.85, 0xe01018), bar(262, 150, s * 1010, 1606, s * 0.85, 0xf4f4f4), bar(225, 130, s * 1255, 1326, s * 0.85, 0x16181c),
+      bar(268, 150, s * 420, 1900, 0, 0xf4f4f4), tinted(placed(new THREE.CylinderGeometry(95, 95, 900, 10), s * 400, 400, 1400, side), 0xaab2bc),
+    ]),
+  ]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.25, envMapIntensity: 1.3, emissive: 0x3a0406 }));
+}
+/** Lightning from one car to another, along the road and a little above it: two crossed ribbons, drawn anew every frame. */
+const LINKS = 15;
+class Arc {
+  constructor(scene) {
+    const geo = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(LINKS * 2 * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', this.pos);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.35, 3), side: THREE.DoubleSide, fog: false }));
+    this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh);
+  }
+  /** a, b: [units ahead of the player, across]. `far`: how much of the way it has come, `k`: how thick. */
+  draw(a, b, far, k, glows) {
+    const out = this.pos.array; let at = 0, last = null;
+    for (let i = 0; i <= LINKS; i++) {
+      const f = (i / LINKS) ** 1.7 * far, loose = Math.sin(Math.min(1, f * 1.15) * Math.PI), p = sample(rowForDz(a[0] + (b[0] - a[0]) * f), a[1] + (b[1] - a[1]) * f + rnd(-0.24, 0.24) * loose, ROAD_TOP + 800 - 350 * f + 650 * loose + rnd(-450, 450) * loose, ROADW);
+      const w = k * (30 + 0.0035 * Math.abs(a[0] + (b[0] - a[0]) * f) * Z_STRETCH), now = [p.x, p.y, p.z, w];
+      if (last) for (const [ox, oy] of [[0, 1], [1, 0]]) for (const [q, s] of [[last, -1], [last, 1], [now, -1], [now, -1], [last, 1], [now, 1]]) { out[at++] = q[0] + ox * s * q[3]; out[at++] = q[1] + oy * s * q[3]; out[at++] = q[2]; }
+      if (i % 3 === 0) glows.add(p.x, p.y, p.z, 500 + w * 4, 0.01 * k, 0.03 * k, 0.12 * k);
+      last = now;
+    }
+    this.pos.needsUpdate = true; this.mesh.visible = true;
+  }
+}
+/** The front of the shockwave: a shell of light that swells out of the car. */
+function dome() {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, 6.2832, 0, Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 } },
+    vertexShader: 'varying vec3 vN, vV; varying float vH; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); vH = position.y; vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
+    fragmentShader: `uniform float uK; varying vec3 vN, vV; varying float vH;
+      void main(){ float rim = pow(max(1. - abs(dot(normalize(vN), normalize(vV))), 0.), 1.6); gl_FragColor = vec4(vec3(.35, 1.5, 2.2) * (rim * .8 + .5 * pow(1. - vH, 5.) + .05) * uK, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  m.frustumCulled = false; m.t = 9;
+  return m;
 }
 /** Two crossed pairs of ribbons that zigzag down from the clouds; turned anew for every flicker. */
 function bolt() {
@@ -182,16 +218,19 @@ const GOLD = [[2.6, 1.6, 0.25], [1.6, 0.5, 2.8], [2.6, 2.4, 1.6]], FIRE = [[3, 1
 /** What each event in G.rum.fx looks like: shards, a wave over the road (how wide it gets, its colour), a scar, puffs of dust. */
 const SHOW = {
   box: { n: 34, wide: 1.1, high: 4200, up: 700, colors: GOLD, wave: [2600, 1.4, 0.8, 0.2] },
-  throw: { n: 14, wide: 0.5, high: 5200, up: 700, colors: FIRE, ride: true },
+  throw: { n: 12, wide: 0.4, high: 2600, up: 900, colors: ZAP, ride: true },
+  discharge: { n: 22, wide: 0.5, high: 3400, up: 1100, colors: ZAP, ride: true, kick: [1.6, -500] },
+  bumper: { n: 26, wide: 0.9, high: 3400, up: 500, ahead: 600, colors: FIRE, ride: true, kick: [-1.8, 300] },
+  bump: { n: 60, wide: 2, high: 6600, along: 1500, up: 600, colors: FIRE, wave: [6400, 2.6, 1.3, 0.5], dust: 8, ride: true, kick: [2, 0] },
+  spill: { n: 0, dust: 0, kick: [-1.2, 400] },
   shield: { n: 22, wide: 0.9, high: 2600, up: 500, colors: ICE, wave: [3600, 0.2, 1.3, 1.8], ride: true },
   block: { n: 46, wide: 1.7, high: 4600, up: 700, colors: ICE, wave: [5200, 0.4, 1.8, 2.4], ride: true },
   splash: { n: 26, wide: 0.7, high: 3000, colors: OIL },
   bolt: { n: 46, wide: 1.8, high: 6200, colors: ZAP, wave: [6200, 0.6, 1.3, 3], scar: 1700, dust: 6 },
-  hammer: { n: 54, wide: 2, high: 6600, along: 1500, colors: FIRE, wave: [9000, 2.4, 1.1, 0.4], scar: 3000, dust: 12 },
   rock: { n: 44, wide: 1.7, high: 5600, along: 1200, colors: FIRE, wave: [5600, 2.6, 0.8, 0.15], scar: 2600, dust: 9 },
   surf: { n: 40, wide: 0.9, high: 4600, along: 1300, up: 900, colors: FOAM, dust: 5 },
-  wave: { n: 60, wide: 2.6, high: 3200, along: 3400, colors: ICE, wave: [WAVE_R * Z_STRETCH * 2, 0.6, 1.9, 3], dust: 14 },
-  whirl: { n: 20, wide: 0.7, high: 5200, colors: DUST, dust: 8, ride: true },
+  wave: { n: 60, wide: 2.6, high: 3200, along: 3400, colors: ICE, wave: [WAVE_R * Z_STRETCH * 2, 0.6, 1.9, 3], dome: true, dust: 8, ride: true, kick: [0, 1900] },
+  whirl: { n: 20, wide: 0.7, high: 5200, colors: DUST, dust: 8, ride: true, kick: [1.4, -300] },
   twister: { n: 34, wide: 1.5, high: 7600, along: 1500, colors: DUST, dust: 10, ride: true },
   land: { n: 16, wide: 1, high: 2200, colors: FIRE, wave: [2800, 0.9, 0.7, 0.5], dust: 7, ride: true },
 };
@@ -209,7 +248,10 @@ export class Rumble {
     this.stones = new Many(scene, lump, new THREE.MeshBasicMaterial({ map: crust(), color: new THREE.Color(1.7, 1.5, 1.4) }), 6);
     const pool = (make) => Array.from({ length: POOL }, () => { const m = make(); m.visible = false; scene.add(m); return m; }), mark = target();
     this.marks = pool(() => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; return m; });
-    this.hammers = pool(hammer); this.bolts = pool(bolt); this.funnels = pool(twister); this.keys = pool(spanner);
+    this.rams = pool(bumper);                                // the first is ours: world.js puts it on the car
+    this.arcs = Array.from({ length: POOL }, () => new Arc(scene)); this.domes = pool(dome);
+    this.drips = new Many(scene, new THREE.SphereGeometry(62, 10, 8), new THREE.MeshStandardMaterial({ color: 0x120820, roughness: 0.12, metalness: 0.5, envMapIntensity: 1.6, emissive: 0x1c0636 }), 44);      // oil on its way out of the tail
+    this.bolts = pool(bolt); this.funnels = pool(twister); this.keys = pool(spanner);
     this.bits = new Many(scene, new THREE.BoxGeometry(190, 40, 130), new THREE.MeshLambertMaterial({ color: 0x5a4630 }), 48);      // what it has torn loose
     this.dots = Array.from({ length: 5 }, () => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; m.visible = false; scene.add(m); return m; });      // the line a twister will take past the player
     const ring = wave(), burnt = scar();
@@ -240,20 +282,22 @@ export class Rumble {
 
   update(dt, t, world, racing) {
     const { glows } = world;
-    for (const m of [...this.marks, ...this.hammers, ...this.bolts, ...this.shells, ...this.funnels, ...this.keys, ...this.dots, ...this.spots]) m.visible = false;
-    this.stones.mesh.count = this.boxes.mesh.count = this.oil.mesh.count = this.bits.mesh.count = 0;
+    for (const m of [...this.marks, ...this.rams, ...this.arcs.map((a) => a.mesh), ...this.bolts, ...this.shells, ...this.funnels, ...this.keys, ...this.dots, ...this.spots]) m.visible = false;
+    this.stones.mesh.count = this.boxes.mesh.count = this.oil.mesh.count = this.bits.mesh.count = this.drips.mesh.count = 0;
     if (racing && G.rum) {
-      if (G.state === ST.COUNT) for (const m of [...this.waves, ...this.scars]) m.t = 9;      // a new race, a clean road
+      if (G.state === ST.COUNT) for (const m of [...this.waves, ...this.scars, ...this.domes]) m.t = 9;      // a new race, a clean road
       for (const e of G.rum.fx.splice(0)) this.play(e, world);
-      this.pose(G.rum, dt, t, glows); this.twist(G.rum, dt, t, world); this.spanners(G.rum, t, glows); this.fallout(G.rum, dt, t, glows);
+      this.pose(G.rum, dt, t, glows); this.twist(G.rum, dt, t, world); this.spanners(G.rum, t, glows); this.fallout(G.rum, dt, t, glows); this.bumpers(G.rum, t, glows);
     }
     this.shards.update(dt); this.spread(dt, racing && G.rum);
-    this.stones.mesh.instanceMatrix.needsUpdate = this.bits.mesh.instanceMatrix.needsUpdate = this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
+    this.drips.mesh.instanceMatrix.needsUpdate = this.stones.mesh.instanceMatrix.needsUpdate = this.bits.mesh.instanceMatrix.needsUpdate = this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  play({ kind, z, x, v }, world) {
-    const S = SHOW[kind], vz = S.ride ? v * 0.8 : 0;
-    this.shards.burst(z, x, S.n, { ...S, vz });
+  play({ kind, z, x, v, me }, world) {
+    const S = SHOW[kind], vz = S.ride ? v * 0.96 : 0;
+    if (me && S.kick) { world.pitch.v += S.kick[0]; world.heave.v += S.kick[1]; }      // the car feels it go
+    if (S.dome) Object.assign(this.domes[(this.next + 1) % POOL], { t: 0, z, x, vz: v });
+    this.shards.burst(z + (S.ahead ?? 0), x, S.n, { ...S, vz });
     const m = this.next = (this.next + 1) % POOL;
     if (S.wave) Object.assign(this.waves[m], { t: 0, z, x, vz, look: S.wave });
     if (S.scar) Object.assign(this.scars[m], { t: 0, z, x, size: S.scar });
@@ -269,6 +313,12 @@ export class Rumble {
       const [w, r, g, b] = m.look, k = (1 - m.t) ** 1.5;
       m.z += m.vz * dt; m.material.color.setRGB(r * k, g * k, b * k);
       put(m, 500 + (w - 500) * (1 - (1 - m.t) ** 3), 3, 60);
+    }
+    for (const m of this.domes) {
+      m.t += dt / 0.6; m.visible = false;
+      if (m.t >= 1) continue;
+      m.z += m.vz * dt; put(m, 1, 3, 0);
+      const r = 700 + (WAVE_R * Z_STRETCH - 700) * (1 - (1 - m.t) ** 2.4); m.scale.set(r, r * 0.42, r); m.material.uniforms.uK.value = (1 - m.t) ** 1.3;
     }
     for (const m of this.scars) {
       m.t += dt / 5; m.visible = false;
@@ -305,6 +355,10 @@ export class Rumble {
       this.lay(M.o, dz, o.x, 10, 1.3); M.o.scale.setScalar(o.t < 0.9 ? Math.max(0.15, 1 - Math.exp(-o.t * 6) * Math.cos(o.t * 13)) : 1);      // slaps down and settles
       M.o.updateMatrix();
       M.mesh.setMatrixAt(M.mesh.count++, M.o.matrix);
+      if (!o.by && o.t < 0.8) for (let i = 0; i < 44; i++) {  // ours is seen pouring out of the tail
+        const s = (o.t - i * 0.009) / 0.4;
+        if (s > 0 && s < 1) this.drips.add(sample(rowForDz(-430 - 900 * s), G.playerX + 0.16 * Math.sin(i * 2.4) * (0.4 + s), ROAD_TOP + 330 * (1 - s) + 3600 * s * (1 - s) * (0.6 + 0.4 * Math.cos(i * 1.7)), ROADW), 0, 0.7 + 0.6 * Math.abs(Math.sin(i * 3.1)));
+      }
       glows.add(M.o.position.x, M.o.position.y + 260, M.o.position.z, 1300, 0.5, 0.14, 0.9);
     }
     R.strikes.slice(0, POOL).forEach((s, i) => this.strike(s, i, t, glows));
@@ -320,14 +374,43 @@ export class Rumble {
     if (R.zapT > 0) { const p = sample(rowForDz(0), G.playerX, ROAD_TOP, ROADW); this.crackle(p.x, p.y, p.z, glows, Math.min(1, R.zapT * 2)); }
   }
 
+  /** Out it shoots, a little too far; it punches when it hits, and trembles before it goes. */
+  bumpers(R, t, glows) {
+    const out = (left) => { const age = RAM_T - left, k = Math.min(1, age / 0.3); return (left < 0.25 ? left / 0.25 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2) * (left < 1.2 && Math.sin(t * 40) > 0.3 ? 0.93 : 1); };
+    const [own, ...pool] = this.rams;
+    if (R.ramT > 0) {
+      const k = out(R.ramT); own.visible = true; own.scale.set(0.5 + 0.5 * k, 0.5 + 0.5 * k, 1); own.position.set(0, 0, -900 * (1 - k) + 700 * Math.sin(Math.min(1, R.punchT / 0.3) * Math.PI));
+      const p = sample(rowForDz(700), G.playerX, ROAD_TOP + 350, ROADW); glows.add(p.x, p.y, p.z, 2300, 0.55, 0.07, 0.04);
+    }
+    G.rivals.filter((r) => r.ramT > 0 && seen(r.dz)).slice(0, pool.length).forEach((r, i) => {
+      const m = pool[i], k = out(r.ramT); this.lay(m, r.dz, r.x, 0, 2); m.rotateY(r.yaw); m.translateZ(-900 * (1 - k)); m.scale.set(0.5 + 0.5 * k, 0.5 + 0.5 * k, 1); m.visible = true;
+      const p = sample(rowForDz(r.dz + 600), r.x, ROAD_TOP + 400, ROADW); glows.add(p.x, p.y, p.z, 2300, 0.7, 0.09, 0.05);
+    });
+    const r = R.rusher;
+    if (r && r.soon < 2.6) this.path(r.line, r.soon < HOLD, t);
+  }
+  /** Dots running up the road where something is going to pass; white once it keeps its line. */
+  path(x, locked, t) {
+    this.dots.forEach((m, k) => {
+      this.lay(m, 700 + k * 1000 - ((t * 2600) % 1000), x, 18, 0.5); m.scale.setScalar(760);
+      m.material.color.setRGB(...(locked ? [2.8, 2.8, 2.2] : [2.6, 1.5, 0.45])); m.visible = true;
+    });
+  }
+
   twist(R, dt, t, world) {
     const here = G.distM * UNITS_PER_M;
     R.twists.slice(0, POOL).forEach((w, i) => {
       const dz = w.dist - here, g = this.funnels[i];
-      if (w.soon < 2.2) this.dots.forEach((m, k) => {      // where it is going to pass
-        this.lay(m, 700 + k * 1000 - ((t * 2600) % 1000), w.x, 18, 0.5); m.scale.setScalar(760);
-        m.material.color.setRGB(...(w.soon < HOLD ? [2.8, 2.8, 2.2] : [2.6, 1.5, 0.45])); m.visible = true;
-      });
+      if (w.soon < 2.2) this.path(w.x, w.soon < HOLD, t);
+      if (w.by === null && w.t < WIND * 1.4) {              // ours winds up round the car, and is let go from its nose
+        const s = w.t / (WIND * 1.4);
+        for (let n = 0; n < 18; n++) {
+          const a = n * 0.349 + t * 16, r = 1250 * (1 - 0.6 * s), q = sample(rowForDz(dz * s ** 2 * 0.7 + (Math.sin(a) * r) / Z_STRETCH), G.playerX + (Math.cos(a) * r) / ROADW, ROAD_TOP + 150 + 700 * ((n * 0.37 + s * 2) % 1), ROADW);
+          this.bits.o.rotation.set(t * 5 + n, t * 4 + n * 2, n); this.bits.o.position.set(q.x, q.y, q.z); this.bits.o.scale.setScalar(0.5 + 0.12 * (n % 4)); this.bits.o.updateMatrix();
+          if (this.bits.mesh.count < this.bits.max) this.bits.mesh.setMatrixAt(this.bits.mesh.count++, this.bits.o.matrix);
+        }
+        if (dt > 0) for (let n = 0; n < 3; n++) { const a = t * 16 + n * 2.1; world.smoke.puff(G.pos + Math.sin(a) * 420, G.playerX + Math.cos(a) * 0.5, G.speed, 0.8); }
+      }
       if (!seen(dz)) return;
       const p = sample(rowForDz(dz), w.x, ROAD_TOP, ROADW), k = clamp(Math.min(w.t * 2.5, (5 - w.t) * 2), 0.02, 1);
       g.position.set(p.x, p.y, p.z); g.visible = true;
@@ -368,12 +451,25 @@ export class Rumble {
     });
   }
 
-  /** The mark first: blue while the bolt still follows, white once it does not; red and growing under the hammer. */
+  /** The mark first: blue while the bolt still follows, white once it does not. It gathers on the roof of whoever sends it, and leaps from there. */
   strike(s, i, t, glows) {
-    const dz = s.dist - G.distM * UNITS_PER_M, left = s.land - s.t, isBolt = s.kind === 'bolt', mark = this.marks[i];
+    const dz = s.dist - G.distM * UNITS_PER_M, left = s.land - s.t, mark = this.marks[i];
+    const fromDz = s.by ? s.by.dz : 0, fromX = s.by ? s.by.x : G.playerX, open = s.kind === 'bolt' && fromDz > -300 && seen(fromDz);      // from behind the camera it would run across the lens
+    if (open && s.t < s.land + 0.1) {
+      const p = sample(rowForDz(fromDz), fromX, ROAD_TOP, ROADW), k = Math.min(1, s.t / s.land);
+      glows.add(p.x, p.y + 950, p.z, 450 + 350 * k, 0.15 * k, 0.15 + 0.25 * k, 0.5 + 0.7 * k); if (Math.random() < 0.3) this.crackle(p.x, p.y, p.z, glows, 0.1 + 0.15 * k);
+    }
+    if (open && left > -0.4 && s.t > LOCK * 0.5) {          // it feels its way first, then it is there at once
+      const end = [clamp(dz, -SEGLEN * 30, (ROAD_ROWS - 12) * SEGLEN), s.x], feel = left > 0.1;
+      if (!feel || Math.sin(t * 60) > -0.2) this.arcs[i].draw([fromDz - 90, fromX], end, feel ? 0.25 + 0.5 * (s.t / s.land) : 1 - Math.max(left, 0) * 3, feel ? 0.35 : 1.25, glows);
+    }
     if (!seen(dz)) return;
     if (s.kind === 'wave') {                                // a red ring grows round whoever is about to set it off, as far as it will reach
-      if (s.done || !s.by) return;
+      if (s.done) return;
+      if (!s.by) {                                          // ours is drawn in under the car before it goes
+        this.lay(mark, 0, G.playerX, 24, 2); mark.scale.setScalar(5200 * (1 - s.t / s.land) + 900); mark.material.color.setRGB(0.5, 1.8, 2.8); mark.visible = true;
+        return;
+      }
       const k = Math.min(1, s.t / s.land);
       this.lay(mark, dz, s.x, 24, 2);
       mark.scale.setScalar(WAVE_R * Z_STRETCH * 2 * (1 - (1 - k) ** 3)); mark.material.color.setRGB(3, 0.35, 0.15).multiplyScalar(0.6 + 0.4 * Math.sin(t * (12 + 26 * k)));
@@ -382,28 +478,18 @@ export class Rumble {
     }
     if (!s.done) {
       // the bolt's aim closes in until it locks
-      const w = isBolt ? 1900 + 2600 * (1 - Math.min(1, s.t / LOCK)) ** 2 : 900 + 2700 * (s.t / s.land);
       this.lay(mark, dz, s.x, 16, 1);
-      mark.scale.set(w, 1, w * (isBolt ? 1 : (CAR.length * 1.7) / 2600));
-      mark.material.color.setRGB(...(!isBolt ? [3, 0.35, 0.15] : s.t < LOCK ? [0.3, 1.2, 3] : [2.8, 2.8, 2.2])).multiplyScalar(0.7 + 0.3 * Math.sin(t * 24));
-      if (isBolt) mark.rotateY(t * 3);
+      mark.scale.setScalar(1900 + 2600 * (1 - Math.min(1, s.t / LOCK)) ** 2);
+      mark.material.color.setRGB(...(s.t < LOCK ? [0.3, 1.2, 3] : [2.8, 2.8, 2.2])).multiplyScalar(0.7 + 0.3 * Math.sin(t * 24));
+      mark.rotateY(t * 3);
       mark.visible = true;
     }
-    if (isBolt) {
-      if (left > 0 || left < -0.34) return;
-      const b = this.bolts[i], p = sample(rowForDz(dz), s.x, ROAD_TOP, ROADW);
-      b.position.set(p.x, p.y, p.z); b.rotation.y = Math.floor(t * 22) * 2.4; b.visible = Math.sin(t * 70) > -0.6;
-      // on ourselves it would fill the screen, cut off by the road: the flash is enough there
-      if (s.target) glows.add(p.x, p.y + 500, p.z, 3400, 0.5, 0.8, 1.8);
-      return;
-    }
-    // it stands beside the spot, draws back, comes down across the road and is up and away at once: what it did has to be seen
-    const h = this.hammers[i], fall = Math.max(0, 1 - left / 0.32), up = Math.max(0, -left - 0.1) / 0.34, side = s.x > 0 ? 1 : -1;
-    const q = sample(rowForDz(dz), s.x + (side * REACH) / ROADW, ROAD_TOP + 1050, ROADW);
-    h.position.set(q.x, q.y, q.z);
-    const wind = clamp((s.t - 0.35) / (s.land - 0.7), 0, 1), back = -0.25 - 0.45 * wind * wind * (3 - 2 * wind), since = Math.max(0, -left);
-    const down = 1.5708 - 0.2 * Math.abs(Math.sin(since * 20)) * Math.exp(-since * 9);
-    h.rotation.set(0, q.heading, -side * (s.done ? down * (1 - Math.min(up, 1) * 0.95) : back + (1.5708 - back) * fall ** 3), 'YXZ');
-    h.scale.setScalar(Math.max(0.01, Math.min(1, 0.3 + s.t * 3) * (1 - up ** 3))); h.visible = up < 1;
+    if (left > 0 || left < -0.34) return;
+    const p = sample(rowForDz(dz), s.x, ROAD_TOP, ROADW);
+    // on ourselves it would fill the screen, cut off by the road: the flash is enough there
+    if (s.target) glows.add(p.x, p.y + 500, p.z, 3400, 0.5, 0.8, 1.8);
+    if (open) return;
+    const b = this.bolts[i];                                 // sent by somebody out of sight: out of the clouds
+    b.position.set(p.x, p.y, p.z); b.rotation.y = Math.floor(t * 22) * 2.4; b.visible = Math.sin(t * 70) > -0.6;
   }
 }

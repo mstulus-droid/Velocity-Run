@@ -164,9 +164,10 @@ export function updateRivals(G, traffic, dt) {
       const ahead = seen ? inFront(r, G, traffic) : [];
       if ((r.thinkT -= dt) <= 0) { r.thinkT = 0.1; r.aim = clearest(r, ahead); }
       // a champion's habits, as long as they do not end in the back of a truck
+      if (r.charge) r.aim = r.charge.x;                    // behind the bumper it goes for somebody, see rumble.js
       const near = r.boss && ((r.boss.shove && Math.abs(r.dz) < 1500) || (r.boss.block && r.dz > 900 && r.dz < 4500));
       if (near && ahead.every((c) => c.me || c.gap > 3500 || Math.abs(c.x - G.playerX) > c.halfW + 0.36)) r.aim = clamp(G.playerX, -0.95, 0.95);
-      for (const c of ahead) {
+      for (const c of r.charge ? [] : ahead) {
         if (c.oil || c.gap <= -100 || c.gap > 1300 + Math.max(r.v - c.v, 0) * 0.2 || Math.abs(c.x - r.x) > c.halfW + 0.27) continue;
         if (c.car && c.gap < 280) {                        // too late to brake
           if (r.v - c.v > 2200) {
@@ -181,7 +182,7 @@ export function updateRivals(G, traffic, dt) {
       }
       const s = r.car.stat, x = Math.min(r.v / (cruise * r.pace * 1.2), 1);        // their cars pull, stop and turn like ours do
       const pull = cruise * (want > r.v ? s.pull(x) * (1 - x ** 3) * (r.boostT > 0 ? 3.4 : 1) : 1.7 * s.brake);
-      r.v += clamp((want - r.v) * 4, -pull, pull) * dt;
+      r.v += r.charge ? (r.charge.v - r.v) * Math.min(1, dt * 2.5) : clamp((want - r.v) * 4, -pull, pull) * dt;
       const turn = clamp((r.aim - r.x) * 5, -1.5, 1.5) * Math.min(1, r.v / 2500);
       r.vx += (turn - r.vx) * Math.min(1, dt * 9 * s.nimble * s.grip);
       if (!r.spin) r.yaw = -r.vx * 0.06;

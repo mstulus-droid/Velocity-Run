@@ -93,9 +93,9 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #hud::after{content:'';position:absolute;inset:0;opacity:0;transition:opacity .15s;box-shadow:inset 0 0 90px var(--at),inset 0 0 16px var(--at)}
 #hud[data-alert=bolt]{--at:#3f9bff}
 #hud[data-alert=locked]{--at:#fff}
-#hud:is([data-alert=hammer],[data-alert=wave]){--at:#ff4a2a}
+#hud:is([data-alert=bumper],[data-alert=wave]){--at:#ff4a2a}
 #hud[data-alert=twister]{--at:#e8b46a}
-#hud:is([data-alert=bolt],[data-alert=hammer],[data-alert=wave],[data-alert=twister])::after{opacity:.9;animation:alertPulse .3s ease-in-out infinite alternate}
+#hud:is([data-alert=bolt],[data-alert=bumper],[data-alert=wave],[data-alert=twister])::after{opacity:.9;animation:alertPulse .3s ease-in-out infinite alternate}
 #hud[data-alert=locked]::after{opacity:.9;animation:alertPulse .1s linear infinite alternate}
 @keyframes alertPulse{from{opacity:.3}to{opacity:.95}}
 

@@ -11,7 +11,7 @@ import { CUP, rumbleRace } from './rumble.js';
 export const STAGES = [0, 1, 3];
 export const POINTS = [10, 8, 6, 4, 2, 1];
 /** even: the fastest rival's pace as a share of what the player's car can do; peace: seconds between two attacks on the player; pay: times the first prize of a race. */
-export const CLASSES = [{ id: 'rookie', even: 1, peace: 10, pay: 1 }, { id: 'pro', even: 1.045, peace: 8, pay: 1.5 }, { id: 'legend', even: 1.085, peace: 6, pay: 2 }];
+export const CLASSES = [{ id: 'rookie', even: 1.035, peace: 10, pay: 1 }, { id: 'pro', even: 1.08, peace: 8, pay: 1.5 }, { id: 'legend', even: 1.11, peace: 6, pay: 2 }];
 const AGAIN = 0.4;                                 // of the prize money for a cup already won as well as this
 
 export const cupOpen = (k) => !k || save.cup.won[k - 1] === 1;

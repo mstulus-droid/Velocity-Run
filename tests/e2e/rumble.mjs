@@ -29,7 +29,7 @@ const results = await page.evaluate(async () => {
   const attack = (kind, each, gap = -4000) => {
     pair(gap); if (kind === 'wave') G.rivals[0].x = 0.1; G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: kind, powerIn: 0, tries: 0 });
     let crashed = false;
-    run(kind === 'twister' ? 4.5 : 1.8, () => { others(); each?.(G.rum.strikes[0], G.rum.twists[0]); crashed ||= G.state === ST.CRASH; });
+    run(kind === 'twister' || kind === 'bumper' ? 4.5 : 1.8, () => { others(); each?.(G.rum.strikes[0], G.rum.twists[0], G.rum.rusher); crashed ||= G.state === ST.CRASH; });
     input.left = input.right = input.brake = false;
     return crashed;
   };
@@ -48,7 +48,7 @@ const results = await page.evaluate(async () => {
   begin(); G.rum.boxes = [{ z: G.pos + 3000, x: G.playerX, gone: 0 }];
   run(3, () => { far(); if (!G.rum.mine) G.rum.boxes[0].x = G.playerX; });
   const kept = G.rum.mine;
-  is('a box gives a power', ['twister', 'bolt', 'hammer', 'wave', 'oil', 'shield'].includes(kept), kept);
+  is('a box gives a power', ['twister', 'bolt', 'bumper', 'wave', 'oil', 'shield'].includes(kept), kept);
   G.rum.boxes = [{ z: G.pos + 2000, x: G.playerX, gone: 0 }]; run(1, () => { far(); G.rum.boxes[0].x = G.playerX; });
   is('and only one at a time', G.rum.mine === kept && G.rum.boxes[0].gone === 0);
 
@@ -56,15 +56,34 @@ const results = await page.evaluate(async () => {
   is('our bolt spins the car ahead', spins(1.6) && !G.rum.mine && G.rum.hits === 1);
   pair(8000); G.rum.mine = 'bolt'; G.rivals[0].shieldT = 9; press();
   is('but not through a shield', !spins(1.6) && G.rivals[0].shieldT <= 0);
-  pair(7000); G.rum.mine = 'hammer'; press(); is('our hammer lands on the car ahead', spins(1.6));
-  begin(); run(3, () => far()); G.rum.mine = 'hammer'; press(); is('nobody in range: it is kept', G.rum.mine === 'hammer');
+  begin(); run(3, () => far()); G.rum.mine = 'bolt'; G.rivals.forEach((r) => { r.dist -= 60000; }); press(); is('nobody in range: it is kept', G.rum.mine === 'bolt');
+  /** Straight on behind our bumper, or without one: what becomes of the two cars ahead. */
+  const charge = (on, shield) => {
+    pair(2500); far(2); Object.assign(G.rivals[1], { dist: G.distM * 110 + 4300, v: 7000, x: 0, vx: 0, spin: null }); for (const r of G.rivals) r.bottles = r.boostT = 0; if (shield) G.rivals[0].shieldT = 9;
+    if (on) { G.rum.mine = 'bumper'; press(); }
+    let high = 0, turned = 0, own = 0; G.nmScore = 0;
+    run(6.5, () => { far(2); G.playerX = G.vx = 0; G.rivals.slice(0, 2).forEach((r) => { if (!r.spin) r.x = r.vx = 0; if (r.toss) { high = Math.max(high, r.toss.h); turned = Math.max(turned, Math.abs(r.toss.turns)); } }); own += G.state === ST.CRASH ? 1 : 0; });
+    return { hits: G.rum.hits, high, turned, own, pay: G.nmScore, left: G.rum.ramT };
+  };
+  const rammed = charge(true), plain = charge(false), kept2 = charge(true, true);
+  is('our bumper throws who we run into, spinning, and the next one for more', rammed.hits === 2 && rammed.high > 2500 && rammed.turned >= 2 && rammed.pay >= 1500 && !rammed.own, JSON.stringify(rammed));
+  is('without it nobody flies', plain.hits === 0 && plain.high === 0, JSON.stringify(plain));
+  is('a shield takes the first knock', kept2.hits <= 2 && G.rivals[0].shieldT <= 0, JSON.stringify(kept2));
+  begin(); run(9, () => far()); Object.assign(G.rivals[0], { dist: G.distM * 110 + 3500, v: G.speed, x: 0, vx: 0, spin: null, bottles: 0 }); G.rum.boxes = []; G.rum.mine = 'bumper'; press();
+  { let got = 0; run(6, () => { others(); G.playerX = G.vx = 0; if (!G.rivals[0].spin) G.rivals[0].x = 0; if (!got && G.rum.hits) got = G.raceT; }); is('a car 30 m ahead at full speed is caught in time', got > 0, got); }
+  begin(); run(3, () => far()); G.rum.mine = 'bumper'; press(); run(2, () => far()); const alone = G.rum.hunt; Object.assign(G.rivals[0], { dist: G.distM * 110 + 4000, v: G.speed }); run(0.1, () => far(1)); const after = G.rum.hunt; run(4.5, () => far());
+  is('it pulls us towards somebody ahead, not away from the rest, and wears off', !alone && after && G.rum.ramT <= 0 && !G.rum.hunt);
   pair(-6000); G.rum.mine = 'oil'; press(); G.rum.oils[0].wary.fill(false); G.rivals[0].v = 8000;
   is('our oil catches the one behind', spins(2, () => { if (G.rum.oils[0]) Object.assign(G.rivals[0], { x: G.rum.oils[0].x, vx: 0 }); }));
 
   is('a bolt hits who drives straight on', attack('bolt'));
   is('swerving once it stops following gets away', !attack('bolt', (s) => { input.right = !!s && s.t > 0.75; }));
-  is('a hammer hits who drives straight on', attack('hammer'));
-  is('braking gets away', !attack('hammer', (s) => { input.brake = !!s && s.t > 0.45; }));
+  let warned = 0;
+  is('a bumper takes who drives straight on, seen coming for a second and a half', attack('bumper', (s, w, r) => { if (r && G.state === ST.PLAY) warned++; }, -5500) && warned > 90, (warned / 60).toFixed(1) + ' s');
+  is('moving over late gets away', !attack('bumper', (s, w, r) => { input.right = !!r && r.soon < 0.85 && G.playerX - r.line < 0.7; }, -5500));
+  is('a shield takes that too', !attack('bumper', (s, w, r) => { if (r) { G.shield = true; G.rum.shieldT = 5; } }, -5500) && !G.shield);
+  pair(-3000); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: 'bumper', powerIn: 0, tries: 0 }); run(0.3, others);
+  is('nor from right behind', !G.rum.rusher && G.rivals[0].power === 'bumper');
   is('a twister takes who stays in its line', attack('twister', null, -9000));
   is('moving over gets away', !attack('twister', (s, w) => { input.right = !!w && w.soon < 1.6 && G.playerX - w.x < 0.7; }, -9000));
   pair(-3000); G.rum.peaceAt = 0; Object.assign(G.rivals[0], { power: 'twister', powerIn: 0, tries: 0 }); run(0.3, others);
@@ -233,11 +252,13 @@ function drive({ bot, level, car, parts, pick, k }) {
   for (const id of ['engine', 'turbo', 'gearbox', 'grip', 'aero', 'brake', 'damper']) save.parts[id] = parts;
   if (k == null) newGame(rumbleRace(level, pick)); else { save.cup = { k, won: [1, 1, 1], run: { k, level, names: ['Bima', 'Sekar', 'Raka', 'Tiara', 'Dewa'], i: pick, pts: {} } }; newGame(cupRace(level)); }
   G.countT = 0.001; update(DT);
-  let think = 0, aim = 0, hold = 0, seen = null, sliding = false, state = G.state;
+  let think = 0, aim = 0, hold = 0, seen = null, chaser = null, sliding = false, state = G.state;
   const dzOf = (z) => { const L = track.length, d = (((z - G.pos) % L) + L) % L; return d; };
   while (G.state !== ST.OVER && G.raceT < 300) {
     const s = G.rum.strikes.find((o) => !o.target && !o.done);
     if (s && s !== seen) { seen = s; n.attacked++; }
+    if (G.rum.rusher && G.rum.rusher !== chaser) n.attacked++;
+    chaser = G.rum.rusher;
     if ((think -= DT) <= 0) {
       think = bot.react * (0.7 + Math.random() * 0.6);
       let best = Infinity;
@@ -245,6 +266,7 @@ function drive({ bot, level, car, parts, pick, k }) {
         let cost = Math.abs(x - G.playerX) * 0.5 + Math.abs(x) * 0.1;
         for (const r of G.rivals) if (r.dz > 0 && r.dz < 5000 && Math.abs(r.x - x) < 0.55) cost += 4;
         for (const w of G.rum.twists) if (w.soon < 2 && Math.abs(w.x - x) < 0.55) cost += 9;
+        if (G.rum.rusher && Math.abs(G.rum.rusher.line - x) < 0.55) cost += 9;
         for (const o of G.rum.rocks) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.6) cost += 9;
         for (const o of G.rum.surf) if (dzOf(o.z) < G.speed * bot.look + 1700 && x < 0) cost += 6;
         for (const o of G.rum.oils) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.45) cost += 5;
@@ -253,7 +275,7 @@ function drive({ bot, level, car, parts, pick, k }) {
         if (cost < best) { best = cost; aim = x; }
       }
       aim += (Math.random() - 0.5) * 2 * bot.slop;
-      input.brake = ((s?.kind === 'hammer' || s?.kind === 'wave') && s.t > 0.2) || G.rum.slideT > 0;
+      input.brake = (s?.kind === 'wave' && s.t > 0.2) || G.rum.slideT > 0;
       input.power = !input.power && !!G.rum.mine && (hold += bot.react) > 1;
       if (input.power) hold = 0;
     }
