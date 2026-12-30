@@ -14,9 +14,10 @@ one finish line, a road full of traffic. UI in Indonesian and English.
   you most follows you around and is the one waiting in a duel. Beaten bosses return in another car.
 - **Your best time is there to beat**: the gap to it shows as you drive; a level always has the same road.
 - **The race of the day**: one road, one car, one leaderboard for everybody, new every day.
-- **RUMBLE** (the other half of the title screen): three laps of a closed circuit (the bay at dusk, or Pine Valley by day or by night, whose road crosses over itself on a stone bridge), no traffic, and boxes on the road with a power in
+- **RUMBLE** (the other half of the title screen): three laps of a closed circuit, no traffic, and boxes on the road with a power in
   them: a twister, lightning, a hammer, a shockwave, oil, a shield. One is carried at a time; the rivals use them too, and each can be dodged. A map shows where everybody is.
-  The **cup** is all three races against the same five for points, in three classes; winning one opens the next. Six golden keys are hidden on the circuits.
+  Three circuits, each with a trick of its own: in the bay at dusk a wave sweeps the side of the sea, over Pine Valley (by day or by night, its road crosses itself on a stone bridge) a balloon drops golden boxes, and at Dragon Crater lava rocks come down on the road.
+  The **cup** is all three circuits against the same five for points, in three classes; winning one opens the next. Nine golden keys are hidden on the circuits.
 - **The road has surprises**: short cuts behind the barrier, road works, rain halfway.
 - **Five rivals** drive through the same traffic, use nitro, make mistakes and
   spin. Lean on them, or hit them from behind with nitro to take them out.
@@ -117,9 +118,10 @@ src/
     gates.js          start and finish gantries
     garage.js         the garage: a room of its own, and where its camera looks for each part
     rumble.js         boxes, spanners, oil, marks, hammer, bolt, twister and wave of the rumble; shards, waves and scars of every hit
-    land.js           the open country of Pine Valley: hills, gorge, river bed, and the light on them
+    bay.js            the harbour of the bay circuit: big wheel, lighthouse, boats, and the wave over the wall
+    land.js           the open country of Pine Valley and Dragon Crater: hills, gorge, river bed, lava, and the light on them
     plants.js         its trees, bushes and grass, made of cards of leaves
-    wild.js           what stands there: river, fall, stone viaduct, lanterns, camps, balloons, birds
+    wild.js           what stands there: river, fall, stone viaduct, lanterns, camps, balloons, birds; the volcano
     works.js          road works, crates and signs of the short cuts
     world.js          poses everything from game state; cameras
     renderer.js       reflection pass, HDR frame + bloom, rear-view mirror

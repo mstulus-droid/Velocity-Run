@@ -19,7 +19,7 @@ import { t, LANG } from './i18n.js';
 import { difficulty, prize, PODIUM } from './levels.js';
 import { raceOf, zoneNow, KO_FIRST, KO_EVERY, CHECKPOINT, MEDAL, legTime, stakeOf, DAILY_TANK, dailyPay } from './races.js';
 import { newRumble, updateRumble, usePower, slide, lapNow, LAPS, riverNear, RUMBLES, CUP } from './rumble.js';
-import { cupScore, leaveCup, cupRun, picked } from './cup.js';
+import { cupScore, leaveCup, cupRun, picked, STAGES } from './cup.js';
 import { stage } from './attract.js';
 import { newTrace, trace, loadGhost, saveGhost, ghostTime } from './ghost.js';
 import { CARS } from './cars.js';
@@ -387,7 +387,7 @@ export function setScene(side) {
   G.race = side === 'rumble' ? picked(G.bestLevel, save.rum) : raceOf(G.level);
   if (side === 'rumble' ? circuit !== G.race.circuit : circuit || !track.length) {
     buildTrack(G.race);
-    G.pos = side === 'rumble' ? RUMBLES[save.rum === CUP ? cupRun(G.bestLevel).i : save.rum].view * SEGLEN : 0;
+    G.pos = side === 'rumble' ? RUMBLES[save.rum === CUP ? STAGES[cupRun(G.bestLevel).i] : save.rum].view * SEGLEN : 0;
   }
   stage(G);
   UI.showMenu(G);

@@ -232,7 +232,7 @@ export class Road {
           float row = floor(u * 3.4), lift = texture2D(uNoise, vec2(s / 3., u * .6)).g - .5; vec2 b = vec2(s * 1.15 + .37 * row + lift * .5, u * 3.4 + lift * .7), f = fract(b), w = fwidth(b);
           float gap = smoothstep(.0, .1 + w.x, min(f.x, 1. - f.x)) * smoothstep(0., .14 + w.y, min(f.y, 1. - f.y)), one = fract(sin(dot(floor(b), vec2(12.98, 78.2))) * 43758.5);
           vec3 rock = mix(vec3(.24, .22, .19), vec3(.44, .41, .35), one) * (.65 + .6 * n.g) * mix(.25, 1., gap);
-          rock = mix(rock, vec3(.09, .13, .03), smoothstep(.55, .75, texture2D(uNoise, vec2(s / 12., u * .5)).b + .12 * u) * .7);
+          rock = mix(rock, vec3(.09, .13, .03), smoothstep(.55, .75, texture2D(uNoise, vec2(s / 12., u * .5)).b + .12 * u) * .7 * (1. - uLava)) * (1. - .6 * uLava);
           vec3 day = uAmb * 1.2 + uSunCol * (.3 + .55 * smoothstep(.9, 1.1, u)) * clouds(at);
           gl_FragColor = vec4(rock * mix(l, day, uDay * (1. - vRoad.z)) * (.6 + .4 * smoothstep(0., .5, u)), 1.);
           ${FINISH}

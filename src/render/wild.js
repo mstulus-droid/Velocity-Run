@@ -4,8 +4,9 @@
 
 import * as THREE from 'three';
 import { ROADW as U, SEG_R, clamp } from '../config.js';
-import { path, ROWS, sample } from './path.js';
+import { path, ROWS, sample, rowForDz } from './path.js';
 import { track } from '../track.js';
+import { G, wrapDz } from '../game.js';
 import { concat, placed, tinted, hash, shared, FINISH } from './geo.js';
 import { ROAD_TOP, WALL } from './road.js';
 import { Many } from './props.js';
@@ -72,14 +73,20 @@ export class Wild {
       P.setXYZ(i, x * 500 * k, y * 390 * k, z * 560 * k);
     }
     lump.computeVertexNormals();
-    this.rocks = new Stand(g, lump, make('attribute vec3 aSpot; varying vec3 vN, vW, vSpot, vP; varying float vDepth; void main(){ vSpot = aSpot; vP = position; vN = mat3(instanceMatrix) * normal; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }', `
+    const boulder = make('attribute vec3 aSpot; varying vec3 vN, vW, vSpot, vP; varying float vDepth; void main(){ vSpot = aSpot; vP = position; vN = mat3(instanceMatrix) * normal; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }', `
       varying vec3 vN, vW, vSpot, vP;
       void main(){
         vec3 N = normalize(vN), B, c = stone(vP.xy / 1500. + vP.z / 1900. + vSpot.z * .137, N, B);
-        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8);          // moss
+        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8 * (1. - uLava));          // moss
         gl_FragColor = vec4(mist(c * lit(B, vSpot.yz, .45 + .55 * smoothstep(-260., 220., vP.y)), vW.y - uHere, vSpot.yz), 1.);
         ${FINISH}
-      }`), 90);
+      }`);
+    this.rocks = new Stand(g, lump, boulder, 150);
+    // basalt: a bunch of six-sided columns, broken off at different heights
+    this.spires = new Stand(g, concat(Array.from({ length: 13 }, (_, i) => {
+      const a = i * 2.39996, r = 165 * Math.sqrt(i), h = 2900 * (1 - 0.052 * i) * (0.55 + 0.6 * hash(i * 5 + 2)), col = new THREE.CylinderGeometry(150, 158, h, 6).toNonIndexed(); col.computeVertexNormals();
+      return placed(col, Math.cos(a) * r, h / 2 - 300, Math.sin(a) * r);
+    })), boulder, 110);
 
     /* water: aAt = lat, seg, and 0 at the bank .. 1 in the middle */
     const water = this.water = make('attribute vec3 aAt; varying vec3 vAt, vW; ' + PLACE + 'vAt = aAt; vW = w.xyz; }', `
@@ -88,6 +95,15 @@ export class Wild {
         vec2 at = vAt.xy, p = vec2(at.x * .55, at.y / 8.); vec3 V = normalize(cameraPosition - vW); float edge = vAt.z;
         vec4 a = texture2D(uNoise, p + vec2(0., uT * .11)), b = texture2D(uNoise, p * vec2(2.3, 2.) + vec2(uT * .03, uT * .19)), c = texture2D(uNoise, vec2(p.x * .23, at.y / 32. + uT * .03));
         vec3 N = normalize(vec3((a.a + b.a - 1.) * .42, 1., (a.g + b.g - 1.) * .42)), R = reflect(-V, N);
+        if (uLava > .5) {                       // lava: dark plates drift apart, white-hot where it is free
+          vec4 q = texture2D(uNoise, vec2(at.x * .42, at.y / 13. + uT * .045)), r = texture2D(uNoise, vec2(at.x * 1.1 + uT * .01, at.y / 5. + uT * .07));
+          float gap = abs(q.g - q.b) + .25 * abs(r.g - r.b), hot = smoothstep(.17, .015, gap) + .55 * smoothstep(.3, 0., edge) * r.r + .8 * smoothstep(12., 0., uFall - at.y) * step(at.y, uFall + 1.);
+          hot = clamp(hot, 0., 1.);
+          vec3 lava = mix(vec3(.09, .018, .008) * (.6 + .8 * r.g), mix(vec3(1.7, .2, .015), vec3(4.2, 1.7, .32), hot * hot), smoothstep(.04, .5, hot));
+          gl_FragColor = vec4(mist(lava, 0., at), smoothstep(0., .05, edge));
+          ${FINISH}
+          return;
+        }
         float fres = .03 + .97 * pow(1. - clamp(dot(N, V), 0., 1.), 4.);
         vec3 sky = mix(uLow, uMid, smoothstep(0., .35, R.y)) * mix(.8, 1., uDay);
         sky = mix(sky, uAmb * vec3(.12, .2, .07), smoothstep(.3, .1, R.y + (c.g - .5) * .2) * .75);              // the trees on the far bank
@@ -110,6 +126,15 @@ export class Wild {
         vec4 a = texture2D(uNoise, vec2(vUv.x * 1.7, vUv.y * .5 + uT * .62)), b = texture2D(uNoise, vec2(vUv.x * 4.3, vUv.y * .8 + uT * .95));
         float s = a.g * .55 + b.b * .45, edge = smoothstep(0., .16, vUv.x + (a.b - .5) * .16) * smoothstep(1., .84, vUv.x + (b.g - .5) * .16);
         vec3 c = mix(vec3(.2, .36, .38), vec3(.93, .97, 1.), smoothstep(.36, .62, s + .3 * smoothstep(.3, 0., vUv.y))) * (uAmb * mix(1.7, 1.1, uDay) + uSunCol * mix(.75, .42, uDay));
+        if (uLava > .5) {                       // lava comes down slowly, in strands that run together lower down
+          float y = vUv.y, x = vUv.x + (texture2D(uNoise, vec2(.3, y * .5)).g - .5) * .22, strand = 0.;
+          a = texture2D(uNoise, vec2(vUv.x * 1.3, y * .4 + uT * .13)); b = texture2D(uNoise, vec2(vUv.x * 3.7, y * .7 + uT * .19));
+          for (int i = 0; i < 4; i++) { float f = float(i), wide = .03 + .035 * mod(f * 1.7, 1.) + .17 * (1. - y) * (1. - y); strand = max(strand, smoothstep(wide, wide * .35, abs(x - mix(.5, .16 + f * .22, .35 + .65 * y) + (a.b - .5) * .08)) * smoothstep(1. - .07 * mod(f * 2.3, 1.7), .8, y)); }
+          float hot = smoothstep(.36, .62, a.g * .55 + b.b * .45);
+          gl_FragColor = vec4(mix(vec3(.55, .045, .006), vec3(3., .95, .13), hot * strand), strand);
+          ${FINISH}
+          return;
+        }
         gl_FragColor = vec4(c, edge * (.72 + .28 * smoothstep(.35, .6, s)) * smoothstep(1., .96, vUv.y));
         ${FINISH}
       }`, thin)); this.fall.renderOrder = 2;
@@ -170,6 +195,7 @@ export class Wild {
         ${FINISH}
       }`);
     this.build(5040);
+    this.volcano(g, u);
 
     /* far off: balloons and birds; they hang on the horizon like the mountains */
     this.far = new THREE.Group(); g.add(this.far);
@@ -198,6 +224,47 @@ export class Wild {
     o.rotation.y = 0;
     for (let i = 0; i < 22; i++) { const flock = i < 13 ? 0 : 1, k = flock ? i - 13 : i, rank = Math.ceil(k / 2); o.position.set((k % 2 ? 1 : -1) * rank * 900 + 300 * hash(i), 300 * hash(i + 50) + flock * 3500, -rank * 850 - flock * 9000); o.scale.setScalar(0.9 + 0.3 * hash(i + 70)); o.updateMatrix(); this.birds.setMatrixAt(i, o.matrix); }
     for (const m of [this.balloons, this.birds]) { m.frustumCulled = false; this.far.add(m); }
+    this.near = new THREE.InstancedMesh(ball, this.balloons.material, 1); this.near.setMatrixAt(0, new THREE.Matrix4()); this.near.frustumCulled = false; this.near.scale.setScalar(1.25); g.add(this.near);      // the one that brings the golden box
+  }
+
+  /** The mountain itself on the horizon, drawn on one upright sheet: the cone with its streams, the fountain and the smoke lit from below. */
+  volcano(g, u) {
+    const W = 150000, T = 62000;
+    this.cone = new THREE.Mesh(new THREE.PlaneGeometry(W, T).translate(0, T / 2 - 5000, 0).rotateY(Math.PI), new THREE.ShaderMaterial({
+      uniforms: u, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        uniform sampler2D uNoise; uniform float uT; uniform vec3 uFog, uAmb; varying vec2 vUv;
+        void main(){
+          float x = (vUv.x - .5) * 2., y = vUv.y, rough = texture2D(uNoise, vec2(x * 1.6, y * 2.4)).g - .5;
+          const float RIM = .43;
+          float k = clamp(1. - y / RIM, 0., 1.), wide = .085 + .8 * pow(k, 1.55) + rough * .05 * (1. - k * .5);
+          float cone = smoothstep(.006, -.006, abs(x) - wide) * step(y, RIM + rough * .03 + .02 * abs(x / .085) );
+          vec4 n = texture2D(uNoise, vec2(x * 3.1 / (wide + .3), y * 1.7)), m = texture2D(uNoise, vec2(x * 9., y * 5.));
+          vec3 rock = mix(vec3(.02, .013, .014), vec3(.085, .055, .05), n.g * .7 + m.r * .3) * (.7 + uAmb * 1.6);
+          rock += vec3(.5, .1, .02) * smoothstep(.3, 0., k) * .35;
+          // streams from the rim down, wandering
+          float run = 0.;
+          for (int i = 0; i < 4; i++) { float f = float(i), at = (f - 1.4) * .33 * wide + .05 * sin(y * 19. + f * 2.3) * (1. - y) + (m.b - .5) * .02; run += smoothstep(.013 + .012 * k, .002, abs(x - at)) * smoothstep(.02 + .1 * f, .2 + .06 * f, y); }
+          rock += vec3(3., .7, .08) * run * (.6 + .4 * texture2D(uNoise, vec2(x * 4., y * 3. + uT * .02)).g);
+          rock = mix(rock, uFog, smoothstep(.75, 1., k) * .95 + .12);
+          // smoke rolling out and up, red underneath
+          float up = max(y - RIM, 0.), drift = x + up * .55, reach = .07 + up * .72;
+          float puff = texture2D(uNoise, vec2(drift * 1.5, up * 1.7 - uT * .012)).g * .6 + texture2D(uNoise, vec2(drift * 3.7 + .3, up * 4.1 - uT * .03)).b * .4;
+          float smoke = smoothstep(reach, reach * .35, abs(drift) + (puff - .5) * .22) * smoothstep(1., .72, y) * step(RIM - .01, y) * smoothstep(.3, .52, puff + .22);
+          vec3 ash = mix(vec3(.035, .024, .026), vec3(.17, .11, .1), smoothstep(.35, .7, puff)) + vec3(1.5, .34, .06) * exp(-up * 9.) * (.45 + puff);
+          // the fountain
+          float jet = smoothstep(.055, .0, abs(x + .006 * sin(uT * 3.)) - up * .16) * smoothstep(.17 + .03 * sin(uT * 2.1), .0, up) * step(RIM - .015, y) * smoothstep(.32, .6, texture2D(uNoise, vec2(x * 9., up * 4. - uT * .5)).g + .22 * exp(-up * 14.));
+          vec3 c = mix(ash, rock, cone); float a = max(cone * smoothstep(0., .07, y), smoke * .92);
+          c = mix(c, vec3(4.2, 1.35, .2), jet * (1. - cone)); a = max(a, jet);
+          float halo = exp(-length(vec2(x * 1.1, y - RIM - .03)) * 6.5) * smoothstep(1., .75, y);
+          c = c * a + vec3(1.1, .24, .04) * halo * (1. - cone * .8); a = max(a, halo * .35);
+          gl_FragColor = vec4(c / max(a, .001), a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.cone.frustumCulled = false; this.cone.renderOrder = -93; g.add(this.cone);
   }
 
   /** The crossing for a road this high above the other. */
@@ -224,17 +291,24 @@ export class Wild {
   /** What grows and lies where, once per track. */
   plant() {
     const L = this.land = survey(track), W = track.wild, S = track.segments, n = S.length, all = this.list = S.map(() => []);
-    this.build(L.clear);
+    if (L.clear) this.build(L.clear);
     /** Is there room at this place, `room` lane units round it? */
     const free = (seg, lat, room) => {
       const s = S[seg], u = Math.abs(lat), side = Math.sign(lat), wet = side === L.side;
       return !(s.tunnel && u < 2.2) && !(s.cut?.side === side && u < 3.45 + Math.max(room, 0)) && !(wet && Math.abs(u - L.river(seg)) < RIVER_W + 0.3 + room) && L.gap(seg, W.over) > 46 && !(L.gap(seg, W.under) < 13 && u > 1.7)
-        && !(wet && seg > W.river.to - 3 && seg < W.river.to + 8 && u < 8) && !W.camps.some((c) => L.gap(seg, c.seg) < 9 && Math.abs(lat - c.lat) < 1.5);
+        && u + room < L.reach(seg, lat) - 0.3 && !(wet && seg > W.river.to - 3 && seg < W.river.to + 8 && u < 8) && !W.camps.some((c) => L.gap(seg, c.seg) < 9 && Math.abs(lat - c.lat) < 1.5);
     };
     const flat = (seg, lat) => Math.abs(L.at(seg, lat * 1.12) - L.at(seg, lat * 0.88)) < 1100 * Math.abs(lat) * 0.24 && Math.abs(L.at(seg + 1, lat) - L.at(seg - 1, lat)) < 1100;
     const put = (kind, seg, lat, k, y) => { const r = (m) => hash(seg * m + Math.round(lat * 100)), f = r(13) * 0.98; all[seg].push({ kind, lat, f, k, y: y ?? L.at(seg + f, lat), yaw: r(5) * 6.283, tint: r(3) }); };
     for (let i = 0; i < n; i++) {
-      for (const side of [-1, 1]) {
+      for (const side of W.lava ? [-1, 1] : []) {           // the volcano: columns in groups, burnt trunks, stones everywhere
+        const r = (m) => hash(i * m + side), group = Math.sin((i / n) * 6.283 * 11 + side * 1.9), inner = clamp((S[i].curve * side) / 4, 0, 1);
+        const far = side * (3.6 + 8 * r(19) ** 1.4), near = side * (2.7 + 3.4 * r(31));
+        if (group > 0.15 && r(11) < 0.42 * (1 - 0.75 * inner) && free(i, far, 0.4)) put('spire', i, far, 0.55 + 1.1 * r(29) ** 1.7);
+        if (group < 0.3 && r(17) < 0.09 && free(i, near, 0.3)) put('snag', i, near, 0.7 + 0.7 * r(41));
+        if (r(73) < 0.26 && free(i, near, 0.1)) put('rock', i, near, 0.3 + 1.5 * r(79) ** 2.4);
+      }
+      for (const side of W.lava ? [] : [-1, 1]) {
         const r = (m) => hash(i * m + side);
         // forest and clearings take turns; the inside of a bend stays open, one looks through there
         const turn = (i / n) * 6.283, wood = 0.5 + 0.5 * Math.sin(turn * 9 + side * 1.4) * Math.cos(turn * 5 + side), inner = clamp((S[i].curve * side) / 4, 0, 1);
@@ -251,7 +325,7 @@ export class Wild {
         if (r(73) < 0.07) low('rock', side * (2.5 + 5 * r(71)), 0.1, 0.5 + 1.6 * r(79) ** 2);
       }
       const mid = L.river(i);
-      if (mid < 9 && hash(i * 83) < 0.3 && L.gap(i, W.under) > 8) put('rock', i, L.side * (mid + (hash(i * 89) - 0.5) * 2 * (RIVER_W + 0.35)), 0.45 + 0.9 * hash(i * 97), WATER - 90);
+      if (mid < 9 && hash(i * 83) < 0.3 && L.gap(i, W.under) > 8 && (!W.lava || i % 3 === 0)) put('rock', i, L.side * (mid + (hash(i * 89) - 0.5) * 2 * (RIVER_W + 0.35)), 0.45 + 0.9 * hash(i * 97), WATER - 90);
     }
     // the rock round the waterfall
     for (let k = 0; k < 9; k++) put('rock', W.river.to - 2 + (k % 3), L.side * (STREAM + (k < 5 ? -1 : 1) * (1.35 + 0.35 * hash(k))), 1.2 + 1.1 * hash(k + 9), -350 + 900 * hash(k + 3));
@@ -269,13 +343,17 @@ export class Wild {
     this.flow(rowOf(track.wild.river.to), s0, t, glows);
     this.bridge(rowOf(track.wild.over), rowOf(track.wild.under));
 
-    this.far.position.copy(camera.position); this.far.rotation.y = path.north; this.birds.visible = pal.day > 0.5;
+    this.far.position.copy(camera.position); this.far.rotation.y = path.north; this.birds.visible = pal.day > 0.5; this.balloons.visible = !track.wild.lava;
+    this.cone.visible = !!track.wild.lava; this.cone.position.copy(camera.position); const a0 = path.north + 0.13; this.cone.position.x += Math.sin(a0) * 100000; this.cone.position.z += Math.cos(a0) * 100000; this.cone.rotation.y = a0;
+    const gift = G.rum?.boxes.find((b) => b.gold), away = gift ? wrapDz(gift.z) : 1e9;
+    this.near.visible = Math.abs(away) < 40000 && away > -4000;
+    if (this.near.visible) { const p = sample(rowForDz(away), gift.x, 9200, U); this.near.position.set(p.x, p.y, p.z); this.near.rotation.y = t * 0.1; }
     const a = t * 0.045; this.birds.position.set(Math.sin(a) * 26000, 8500 + 1500 * Math.sin(t * 0.11), 21000 + Math.cos(a * 1.3) * 15000); this.birds.rotation.y = a + 1.57;
   }
 
   /** Plants, stones and lanterns on the visible rows, from the nearest on: whoever finds no place is far away. */
   stand(s0, glows, night) {
-    const all = [...Object.values(this.plants), this.rocks], me = path.playerRow, last = me + this.reach;
+    const all = [...Object.values(this.plants), this.rocks, this.spires], me = path.playerRow, last = me + this.reach;
     for (const s of all) s.begin();
     this.posts.mesh.count = this.lights.mesh.count = 0;
     this.flame.color.copy(pal.lamp).multiplyScalar(night > 0.5 ? 4.5 : 0.35);
@@ -291,7 +369,7 @@ export class Wild {
         const low = e.kind === 'grass' || e.kind === 'bloom';
         if (low && (i > last || i < me - 12)) continue;
         const p = sample(i + e.f, e.lat, e.y - (low ? 0 : 60), U);
-        ((i > me + 26 && this.plants[e.kind + 'Far']) || this.plants[e.kind] || this.rocks).add(p, p.heading + e.yaw, e.k, low ? e.k * clamp((last - i) / 14, 0.05, 1) : e.k, e, s0 + i + e.f);
+        ((i > me + 26 && this.plants[e.kind + 'Far']) || this.plants[e.kind] || (e.kind === 'spire' ? this.spires : this.rocks)).add(p, p.heading + e.yaw, e.k, low ? e.k * clamp((last - i) / 14, 0.05, 1) : e.k, e, s0 + i + e.f);
       }
     }
     for (const s of all) s.end();
@@ -324,11 +402,15 @@ export class Wild {
       }
     }
     pos.needsUpdate = at.needsUpdate = true; this.river.visible = any;
+    if (track.wild.lava && any) for (let i = 4; i < ROWS - 4; i += 5) {      // the heat over it
+      const mid = L.river(path.segIndex[i]); if (mid > 9) continue;
+      const q = sample(i, L.side * mid, WATER + 500, U), k = 0.8 + 0.2 * Math.sin(t * 1.3 + path.segIndex[i]); glows.add(q.x, q.y, q.z, 5200, 0.34 * k, 0.075 * k, 0.01);
+    }
     this.uniforms.uFall.value = s0 + head;
     this.fall.visible = head < ROWS - 4 && head > 2;
     if (!this.fall.visible) return;
-    const p = sample(head, L.side * (STREAM + 0.05), 1900, U), c = 0.07; this.fall.position.set(p.x, p.y, p.z); this.fall.rotation.y = p.heading + Math.PI;
-    for (let k = 0; k < 5; k++) { const q = sample(head - 1.5 - (k % 2), L.side * (4.1 + k * 0.42), WATER + 250 + 260 * Math.abs(Math.sin(t * 0.9 + k * 2)), U); glows.add(q.x, q.y, q.z, 1900, c, c * 1.05, c * 1.1); }      // spray
+    const p = sample(head, L.side * (STREAM + 0.05), 1900, U), c = track.wild.lava ? 0.16 : 0.07, cool = track.wild.lava ? 0.2 : 1; this.fall.position.set(p.x, p.y, p.z); this.fall.rotation.y = p.heading + Math.PI;
+    for (let k = 0; k < 5; k++) { const q = sample(head - 1.5 - (k % 2), L.side * (4.1 + k * 0.42), WATER + 250 + 260 * Math.abs(Math.sin(t * 0.9 + k * 2)), U); glows.add(q.x, q.y, q.z, 1900, c, c * 1.05 * cool, c * 1.1 * cool ** 2); }      // spray
   }
 
   /** The crossing, seen from whichever of its two roads we are on. */

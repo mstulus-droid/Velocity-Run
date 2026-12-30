@@ -8,8 +8,8 @@ import { path } from './path.js';
 import { G } from '../game.js';
 
 const COLOR_KEYS = ['top', 'mid', 'low', 'fog', 'sunA', 'sunB', 'halo', 'edge', 'lamp', 'ground', 'asphalt', 'far', 'near', 'hemi', 'win', 'shade', 'shine'];
-const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city', 'neon', 'haze', 'day', 'wild', 'mist'];
-const PLAIN = { shade: 0xffffff, shine: 0xffffff, neon: 0, haze: 0, day: 0, wild: 0, mist: 0 };          // for the cities that do not say
+const NUMBERS = ['aurora', 'sun', 'sunY', 'sunK', 'cloud', 'stars', 'wet', 'city', 'neon', 'haze', 'day', 'wild', 'mist', 'lava'];
+const PLAIN = { shade: 0xffffff, shine: 0xffffff, neon: 0, haze: 0, day: 0, wild: 0, mist: 0, lava: 0 };          // for the cities that do not say
 const SIDES = ['sea', 'sand', 'snow'];          // the ground beside the road; none of them = paved
 
 /** The palette on screen right now; the render pieces read it every frame. */

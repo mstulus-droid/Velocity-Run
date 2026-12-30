@@ -20,6 +20,7 @@ import { shared, softDot } from './geo.js';
 import { zoneNow } from '../races.js';
 import { Works } from './works.js';
 import { Rumble } from './rumble.js';
+import { Bay } from './bay.js';
 import { Wild } from './wild.js';
 import { Garage } from './garage.js';
 import { CARS, LOOKS } from '../cars.js';
@@ -115,6 +116,7 @@ export class World {
     this.gates = new Gates(scene);
     this.works = new Works(scene);
     this.wild = new Wild(scene, quality, this.road.uniforms);
+    this.bay = new Bay(scene);
     this.rumble = new Rumble(scene, quality.particles ? 260 : 90);
     this.around = new Surroundings(R.renderer, scene);
     this.trail = quality.particles ? new Trail(scene, 300) : null;
@@ -165,7 +167,7 @@ export class World {
     shared.uT.value = t % 1000;
     this.scene.fog.color.copy(pal.fog);
     shared.uAmb.value.copy(pal.hemi).lerp(GREY, 0.35).multiplyScalar(0.34);
-    shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5 * (1 - 0.97 * pal.day)); shared.uDay.value = pal.day;
+    shared.uLamp.value.copy(pal.lamp).multiplyScalar(1.5 * (1 - 0.97 * pal.day)); shared.uDay.value = pal.day; shared.uLava.value = pal.lava;
     shared.uSunCol.value.copy(pal.sunB).lerp(pal.sunA, 0.4).multiplyScalar(pal.sunK * 0.5);
     const yaw = path.north + path.sun;
     shared.uSunDir.value.set(Math.sin(yaw), Math.max(pal.sunY, 0.05) + 0.02, Math.cos(yaw)).normalize();
@@ -204,6 +206,7 @@ export class World {
     this.neon.end();
     this.items.update(racing ? G : EMPTY, t, this.glows);
     this.wild.update(t, this.glows, this.camera);
+    this.bay.update(t, this.glows, cast);
     this.gates.update(G, racing);
     this.works.update(t, this.glows, racing);
     this.rumble.update(dt, t, this, cast);

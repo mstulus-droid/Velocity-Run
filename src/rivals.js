@@ -125,6 +125,14 @@ function inFront(r, G, traffic) {
     const gap = wrap(o.z - G.pos) - r.dz;
     if (o.wary[r.voice] && gap > 0 && gap < 9000) list.push({ gap, x: o.x, v: 0, halfW: 0.14, oil: true });
   }
+  for (const o of G.rum?.rocks ?? []) {
+    const gap = wrap(o.z - G.pos) - r.dz;
+    if (o.wary[r.voice] && gap > 0 && gap < 9000) list.push({ gap, x: o.x, v: 0, halfW: 0.18, oil: true });
+  }
+  for (const o of G.rum?.surf ?? []) {
+    const gap = wrap(o.z - G.pos) - r.dz;
+    if (o.wary[r.voice] && gap > -1500 && gap < 9000) list.push({ gap: Math.max(gap - 1500, 100), x: -0.65, v: 2600, halfW: 0.4 });
+  }
   if (r.dz < 900 && r.dz > -5000) list.push({ gap: -r.dz, x: G.playerX, v: G.speed, halfW: 0.27, me: true });
   return list;
 }

@@ -13,7 +13,8 @@ page.on('pageerror', (e) => is('page error ' + e, false));
 await page.goto(process.env.BASE_URL ?? 'http://localhost:8950', { waitUntil: 'networkidle' });
 await page.waitForFunction(() => window.__vr);
 
-const results = await page.evaluate(() => {
+const results = await page.evaluate(async () => {
+  const { survey } = await import('/src/render/land.js');
   const { G, ST, newGame, rumbleRace, cupRace, update, track, save, input, toMenu } = window.__vr, out = [], DT = 1 / 60;
   const is = (what, ok, more) => out.push([what, !!ok, String(more ?? '')]);
   const begin = () => { toMenu(); newGame(rumbleRace(3)); G.countT = 0.001; update(DT); input.gas = true; G.rum.boxes = []; };
@@ -124,27 +125,84 @@ const results = await page.evaluate(() => {
     is('three laps there too, with a best time of its own', G.state === ST.OVER && save.best.R2 > 0, save.best.R2);
   }
 
+  /* the crater: three hairpins that must close, the land beside them, and stones from the sky */
+  toMenu(); newGame(rumbleRace(3, 3)); G.countT = 0.001; update(DT); input.gas = true;
+  {
+    const V = track.segments, n = V.length, at = [[0, 0]], way = [0]; let head = 0;
+    for (const s of V) { head -= s.curve * 0.003; way.push(head); const [x, z] = at.at(-1); at.push([x + Math.sin(head) * 600, z + Math.cos(head) * 600]); }
+    const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), gap = (a, b) => { const d = Math.abs(a - b) % n; return Math.min(d, n - d); };
+    is('the crater turns once, to the left, and closes', Math.abs(Math.abs(head) - 2 * Math.PI) < 0.06 && off(at[0], at[n]) < 1200 && Math.abs(V.at(-1).y) < 5 && n % 96 === 0, `${head.toFixed(3)}, ${off(at[0], at[n]).toFixed(0)}, ${V.at(-1).y.toFixed(2)}, ${n} segments`);
+    is('its legs keep their distance', at.slice(0, n).every((a, i) => at.slice(0, n).every((b, k) => gap(i, k) < 60 || off(a, b) > 12 * 2200)));
+    const L = survey(track); let worst = -Infinity;
+    for (let i = 0; i < n; i += 2) for (const side of [-1, 1]) for (let u = 2; u < 29; u++) {
+      const x = at[i][0] - Math.cos(way[i]) * side * u * 2200, z = at[i][1] + Math.sin(way[i]) * side * u * 2200, y = V[i].y0 * 0.35 + L.at(i, side * u);
+      for (let j = 0; j < n; j += 3) if (gap(i, j) > 9 && gap(i, j) < 300 && Math.hypot(at[j][0] - x, at[j][1] - z) < 2400) worst = Math.max(worst, y - V[j].y0 * 0.35);
+    }
+    is('no land lies across another leg of the road', worst < -30, worst.toFixed(0));
+    const stone = (each, x = 0) => {
+      toMenu(); newGame(rumbleRace(3, 3)); G.countT = 0.001; update(DT); input.gas = true; run(5, () => { far(); G.rum.rockAt = 1e9; });
+      G.graceT = 0; G.playerX = x; G.rum.boxes = []; G.rum.rocks = [{ z: (G.pos + Math.max(G.speed, 4500) * 3.2) % track.length, x, t: 0, down: false, wary: [] }];
+      let crashed = false, shown = 0;
+      run(6, () => { far(); G.rum.rockAt = 1e9; each?.(G.rum.rocks[0]); if (G.rum.rocks[0] && !crashed) shown++; crashed ||= G.state === ST.CRASH; });
+      input.left = input.right = input.brake = false;
+      return { crashed, shown: shown / 60 };
+    };
+    const straight = stone();
+    is('a stone wrecks who drives on into it, in sight for two seconds', straight.crashed && straight.shown > 2, straight.shown.toFixed(1));
+    is('moving over late gets away', !stone((o) => { input.right = !!o && o.t > 1.6 && G.playerX < 0.75; }).crashed);
+    toMenu(); newGame(rumbleRace(3, 3)); G.countT = 0.001; update(DT); input.gas = true;
+    const fell = []; let tight = 0, inside = 0, met = new Set();
+    run(70, () => { far(); G.graceT = 1; for (const o of G.rum.rocks) { if (!met.has(o)) { met.add(o); fell.push(G.raceT); inside += V[Math.floor(o.z / 200)].tunnel ? 1 : 0; } for (const p of G.rum.rocks) if (p !== o && Math.abs(p.z - o.z) < 6000) tight++; } });
+    is('one at a time, none in the tunnel, always a way past', fell.length > 5 && fell[0] >= 9 && fell.every((a, i) => !i || a - fell[i - 1] >= 4.9) && !inside && !tight, fell.map((a) => a.toFixed(0)).join() + ` | ${inside} ${tight}`);
+    toMenu(); newGame(rumbleRace(3, 3)); G.countT = 0.001; update(DT); input.gas = true;
+    for (let i = 0; i < 60 * 300 && G.state !== ST.OVER; i++) update(DT);
+    is('three laps of the crater, with a best time of its own', G.state === ST.OVER && save.best.R3 > 0, save.best.R3);
+  }
+
+  /* the bay's wave and the valley's golden box */
+  {
+    const wash = (each, x = -0.6) => {
+      begin(); run(5, () => { far(); G.rum.surfAt = 1e9; }); G.graceT = 0; G.playerX = x; G.rum.boxes = [];
+      G.rum.surf = [{ z: (G.pos + Math.max(G.speed, 4500) * 3) % track.length, t: 0, over: false, had: new Set(), wary: [] }];
+      let slid = 0, crashed = false; const v = G.speed; let least = v;
+      run(5, () => { far(); G.rum.surfAt = 1e9; each?.(G.rum.surf[0]); slid = Math.max(slid, G.rum.slideT); crashed ||= G.state === ST.CRASH; least = Math.min(least, G.speed / v); });
+      input.left = input.right = false;
+      return { slid, crashed, least };
+    };
+    const wet = wash(() => { if (G.rum.slideT <= 0) G.playerX = -0.6; }), dry = wash((s) => { input.right = !!s && s.t > 1 && G.playerX < 0.4; });
+    is('the wave sweeps who stays on the side of the sea, without a wreck', wet.slid > 0.5 && !wet.crashed && wet.least < 0.85, `${wet.slid.toFixed(2)}, ${wet.least.toFixed(2)}`);
+    is('the other half of the road stays dry', dry.slid === 0 && !dry.crashed);
+    begin(); const seen = []; let last = null, tunnel = 0;
+    run(70, () => { far(); G.graceT = 1; const s = G.rum.surf.at(-1); if (s && s !== last) { last = s; seen.push(G.raceT); tunnel += track.segments[Math.floor(s.z / 200)].tunnel ? 1 : 0; } });
+    is('waves come now and then, never in the tunnel', seen.length > 3 && seen[0] >= 8 && !tunnel, seen.map((a) => a.toFixed(0)).join());
+    toMenu(); newGame(rumbleRace(3, 1)); G.countT = 0.001; update(DT); input.gas = true;
+    const count = G.rum.boxes.length; let gold = null;
+    run(16, () => { far(); G.graceT = 1; G.rum.mine = 'oil'; gold ??= G.rum.boxes.find((b) => b.gold); if (gold && G.rum.boxes.includes(gold)) G.playerX = gold.x; });
+    is('a golden box comes down in the valley, pays, and leaves the power in hand', gold && gold.gone === Infinity && G.nmScore >= 500 && G.rum.mine === 'oil' && G.rum.rollT <= 0, G.nmScore);
+    is('it is there once', G.rum.boxes.filter((b) => !b.gold).length === count);
+  }
+
   /* golden spanners: every one within reach, clear of the crates, each paid once, a paint for all of them */
   save.keys = []; save.got = [];
-  for (const pick of [0, 1]) {
+  for (const pick of [0, 1, 3]) {
     toMenu(); newGame(rumbleRace(3, pick)); G.countT = 0.001; update(DT); input.gas = false;
     is('three spanners on circuit ' + (pick + 1), G.rum.keys.length === 3 && G.rum.keys.every((k) => track.things.every((o) => Math.abs(o.z - k.z) > 1600 || Math.abs(o.x - k.x) > o.halfW + 0.3)));
     for (const k of [...G.rum.keys]) { const had = save.wallet; G.distM += (k.z - G.pos) / 110; G.pos = k.z - 200; G.playerX = k.x; G.speed = 3000; for (let i = 0; i < 12; i++) { G.playerX = k.x; update(DT); } is('found ' + k.id, save.keys.includes(k.id) && save.wallet > had); }
   }
-  is('all six bring the gold paint', save.keys.length === 6 && save.got.includes('paint14'), save.got.join());
+  is('all nine bring the gold paint', save.keys.length === 9 && save.got.includes('paint14'), save.got.join());
   toMenu(); newGame(rumbleRace(3, 1)); is('and none is there twice', !G.rum.keys.length);
 
   /* the cup */
   {
     const end = (place) => { G.countT = 0.001; update(DT); G.rum.boxes = []; for (let i = 0; i < 60; i++) update(DT); const me = G.raceLen * 110 - 3000; G.pos += me - G.distM * 110; G.pos %= track.length; G.distM = me / 110; G.speed = 7000; G.rivals.forEach((r, i) => { r.dist = me + (i < place - 1 ? 9000 - i * 1000 : -30000 - i * 1500); r.v = 6000; r.spin = null; }); input.gas = true; for (let i = 0; i < 60 * 20 && G.state !== ST.OVER; i++) update(DT); };
-    toMenu(); save.rum = 3; newGame(cupRace(3, true));
+    toMenu(); save.rum = 4; newGame(cupRace(3, true));
     const names = () => G.rivals.map((r) => r.name).sort().join(), five = names(), places = [];
     end(1); places.push(G.place);
     is('a cup race gives points, and the next one waits', save.cup.run?.i === 1 && save.cup.run.pts[''] === 10, JSON.stringify(save.cup.run?.pts));
     is('the card shows the standing', document.querySelectorAll('#resTable li').length === 6 && document.querySelector('#resTable li.me i').textContent.startsWith('10'), document.getElementById('btnRetry').textContent);
     save.vs.Wulan = [0, 9]; G.bestLevel = 9; document.getElementById('btnRetry').click();
     is('the next circuit, against the same five', G.race.id === 'R2' && names() === five && G.race.level === 3, names());
-    end(2); places.push(G.place); document.getElementById('btnRetry').click(); end(1); places.push(G.place);
+    end(2); places.push(G.place); document.getElementById('btnRetry').click(); is('and the last one is the crater', G.race.id === 'R3'); end(1); places.push(G.place);
     is('three races and it is won, the next class opens', !save.cup.run && save.cup.won[0] === 1 && places.join() === '1,2,1', JSON.stringify(save.cup) + ' ' + places);
     const paid = save.wallet; is('it pays', /PIALA|CUP/.test(document.getElementById('resPay').textContent) && paid > 0);
     G.bestLevel = 3; delete save.vs.Wulan; save.cup.k = 1; newGame(cupRace(3, true)); G.countT = 0.001; update(DT); run(1); toMenu();
@@ -187,6 +245,8 @@ function drive({ bot, level, car, parts, pick, k }) {
         let cost = Math.abs(x - G.playerX) * 0.5 + Math.abs(x) * 0.1;
         for (const r of G.rivals) if (r.dz > 0 && r.dz < 5000 && Math.abs(r.x - x) < 0.55) cost += 4;
         for (const w of G.rum.twists) if (w.soon < 2 && Math.abs(w.x - x) < 0.55) cost += 9;
+        for (const o of G.rum.rocks) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.6) cost += 9;
+        for (const o of G.rum.surf) if (dzOf(o.z) < G.speed * bot.look + 1700 && x < 0) cost += 6;
         for (const o of G.rum.oils) if (dzOf(o.z) < G.speed * bot.look && Math.abs(o.x - x) < 0.45) cost += 5;
         if (!G.rum.mine) for (const b of G.rum.boxes) if (dzOf(b.z) < 9000 && b.gone <= 0 && Math.abs(b.x - x) < 0.15) cost -= 1.5;
         if (s?.kind === 'bolt' && s.t > 0.7 && Math.abs(s.x - x) < 0.5) cost += 9;
@@ -209,12 +269,19 @@ function drive({ bot, level, car, parts, pick, k }) {
   return { ...n, place: G.place, time: G.finishT, hits: G.rum.hits, over: G.stat.over };
 }
 const [races, level, car, parts] = [6, 3, 1, 1].map((d, i) => +(process.argv[2 + i] ?? d));
-for (const cls of process.env.CLASS ? [+process.env.CLASS] : [undefined]) for (const pick of [0, 1]) for (const [name, bot] of races ? Object.entries(BOTS) : []) {
+for (const cls of process.env.CLASS ? [+process.env.CLASS] : [undefined]) for (const pick of process.env.CLASS ? [0, 1, 2] : [0, 1, 3]) for (const [name, bot] of races ? Object.entries(BOTS) : []) {
   const rows = [];
   for (let k = 0; k < races; k++) rows.push(await page.evaluate(drive, { bot, level, car, parts, pick, k: cls }));
   const mean = (k) => (rows.reduce((a, r) => a + r[k], 0) / races).toFixed(1);
-  console.log(pick ? 'valley' : 'bay   ', name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
+  console.log(['bay   ', 'valley'][pick] ?? 'crater', name.padEnd(9), 'places', rows.map((r) => r.place).sort().join(' '), '|', mean('time'), 's | hit others', mean('hits'), '| attacked', mean('attacked'), 'wrecked', mean('wrecked'), 'slid', mean('slid'), '| overtakes', mean('over'));
 }
+
+// an old save: the cup was number 3 before the crater came
+const old = await browser.newPage();
+await old.addInitScript(() => localStorage.setItem('vr_save', JSON.stringify({ wallet: 777, rum: 3, keys: ['R1:0'], best: { R2: 99 } })));
+await old.goto(process.env.BASE_URL ?? 'http://localhost:8950'); await old.waitForFunction(() => window.__vr);
+const kept = await old.evaluate(() => { const { save, rumbleRace } = __vr; return [save.rum, save.wallet, save.keys.length, save.best.R2, rumbleRace(3, 3).id]; });
+is('an old save still opens on the cup, with all it had', JSON.stringify(kept) === '[4,777,1,99,"R3"]', JSON.stringify(kept));
 console.log(bad ? bad + ' failure(s)' : 'rumble OK');
 await browser.close();
 process.exit(bad ? 1 : 0);

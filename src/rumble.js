@@ -9,10 +9,14 @@
 //   wave     goes out all round whoever sets it off, after a warning: brake, fall back
 //   shield   takes one hit of anything
 //
+// Every circuit has a trick of its own besides. The crater throws stones: where one comes down
+// glows first. The bay sends a wave over the wall on the sea's side: it swells first, and the
+// right half of the road stays dry. In the valley a balloon drops a golden box.
+//
 // Distances along the road are `dist`, game units from the player's place on the grid (see rivals.js).
 
 import { UNITS_PER_M, SEGLEN, clamp, rnd } from './config.js';
-import { ZONES, VALLEY, prize } from './levels.js';
+import { ZONES, VALLEY, CRATER, prize } from './levels.js';
 import { track } from './track.js';
 import { spinOut } from './rivals.js';
 import { Snd } from './audio.js';
@@ -38,6 +42,8 @@ export const BAY = {
   ],
   tunnel: [560, 640],
   cuts: [{ from: 682, to: 918, side: 1 }],
+  surf: [10, 15],                                     // seconds between two waves
+  harbour: { wheel: 300, light: 830, boats: [[60, -7], [140, -11], [215, -6.5], [470, -8], [525, -12], [735, -7], [905, -10], [985, -6.5], [1120, -8], [1210, -12], [1330, -7]] },
   boxes: [300, 540, 800, 1130],
   keys: [[600, -1.2], [858, 2.24], [1040, 1.2]],      // golden spanners, [segment, across]: on the shoulder of the tunnel, up the short cut, on the inside of a bend
 };
@@ -55,11 +61,29 @@ export const PINES = {
     [30, 55, 20, 5.2779, -24], [15, 20, 15, -2.5, 0], [25, 80, 30, 6.3334, -20],
   ],
   tunnel: [694, 782],
+  drops: [14, 20],                                       // seconds between two golden boxes
   cuts: [{ from: 1262, to: 1478, side: 1 }],
   boxes: [330, 610, 900, 1150, 1520],
   keys: [[408, -1.2], [740, 1.2], [1418, 2.24]],
   // segments where the one road passes over the other, the river beside the lower one, and who has pitched a tent
   wild: { over: 1211, under: 408, river: { from: 270, to: 536, side: -1 }, camps: [{ seg: 96, lat: 3.9 }, { seg: 352, lat: 4.2 }, { seg: 604, lat: 4.4 }, { seg: 1010, lat: 4.6 }] },
+};
+/* The crater: up the volcano by three hairpins, down past the river of lava and home
+   through a lava tube; the only one that turns to the left. Solved for like the valley. */
+export const HORNS = {
+  road: [
+    [30, 150, 30, 0, 10], [34, 108, 34, -7.8728, 35],    // the straight past the line, first hairpin
+    [20, 50, 20, 0, 30], [34, 104, 34, 7.0305, 35],
+    [20, 60, 20, 0, 25], [34, 106, 34, -7.4412, 0],      // round the rim
+    [20, 150, 20, 0, -80],                               // down along the lava
+    [28, 54, 28, -6.0557, -20], [20, 68, 20, 0, -20], [28, 54, 28, -6.2511, -15],
+  ],
+  tunnel: [1230, 1312],
+  cuts: [{ from: 900, to: 1108, side: 1 }],
+  boxes: [260, 545, 840, 1170, 1370],
+  keys: [[1270, -1.2], [1062, 2.24], [560, 1.2]],
+  stones: [5, 8],                                        // seconds between two of them
+  wild: { river: { from: 890, to: 1100, side: -1 }, camps: [], lava: true },
 };
 /** How loud the river is at this segment, 0..1: a murmur along it, a roar at the fall. */
 export const riverNear = ({ from, to }, seg) => 0.3 * clamp((seg - from - 40) / 30, 0, 1) * clamp((to + 12 - seg) / 12, 0, 1) + 0.7 * Math.exp(-Math.abs(seg - to) / 22);
@@ -68,8 +92,12 @@ export const RUMBLES = [
   { id: 'R1', circuit: BAY, when: 'dusk', zone: { ...ZONES[2], id: 'Sirkuit Teluk', en: 'Bay Circuit' }, view: 700 },
   { id: 'R2', circuit: PINES, when: 'day', zone: VALLEY.day, view: 330 },
   { id: 'R2', circuit: PINES, when: 'night', zone: VALLEY.night, view: 330 },
+  { id: 'R3', circuit: HORNS, when: 'lava', zone: CRATER, view: 965 },
 ];
 export const CUP = RUMBLES.length;  // what `save.rum` is when the cup (cup.js) is chosen rather than a circuit
+// the cup's number moves up with every new circuit, and may be the choice that was kept
+if (save.rum === (save.rumOf ?? 3)) save.rum = CUP;
+save.rumOf = CUP;
 export const LINE = 80;             // metres from the player's place on the grid to the line: just past the front row
 export const LAPS = 3;
 const lapSegs = (c) => c.road.reduce((n, [a, b, d]) => n + a + b + d, 0);
@@ -126,7 +154,7 @@ export function newRumble(G) {
   const { boxes: rows, cuts } = G.race.circuit, boxes = rows.flatMap((seg) => ROW.map((x) => ({ z: seg * SEGLEN, x, gone: 0 })));
   for (const c of cuts) boxes.push({ z: (c.from + 118) * SEGLEN, x: c.side * 2.24, gone: 0 });      // and one for taking the short cut
   setMap(true, G.rivals, LINE);
-  return { boxes, oils: [], strikes: [], twists: [], keys: keysLeft(G.race.id), fx: [], mine: null, rollT: 0, zapT: 0, shieldT: 0, peaceAt: 14, lap: 1, flash: 0, slideT: 0, slideDir: 1, hits: 0 };
+  return { boxes, oils: [], strikes: [], twists: [], keys: keysLeft(G.race.id), fx: [], rocks: [], rockAt: 9, surf: [], surfAt: 8, dropAt: 10, mine: null, rollT: 0, zapT: 0, shieldT: 0, peaceAt: 14, lap: 1, flash: 0, slideT: 0, slideDir: 1, hits: 0 };
 }
 
 const me = (G) => G.distM * UNITS_PER_M, carsOf = (G) => [null, ...G.rivals];
@@ -211,7 +239,7 @@ export function usePower(G) {
 /** mine: what it does to the player (share of the speed kept, how long, how high, level like a top); h, T, roll: how high a rival flies, how long, and whether it turns over. */
 const HITS = {
   bolt: { mine: [0.55, 0.75, 500], h: 800 }, hammer: { mine: [0.45, 1, 1250], h: 2100, roll: true }, wave: { mine: [0.55, 0.85, 900], h: 1100, roll: true },
-  twister: { mine: [0.5, 1.15, 3000, true], h: 3600, T: 1.35 },
+  twister: { mine: [0.5, 1.15, 3000, true], h: 3600, T: 1.35 }, rock: { mine: [0.5, 0.8, 700], h: 1100, roll: true },
 };
 /** It lands on somebody, the `n`th one of this attack. `hurt` is `struck` in game.js: it wrecks the player's car. */
 function hit(G, c, kind, by, hurt, n = 1) {
@@ -272,6 +300,80 @@ function twist(G, dt, hurt) {
   Snd.setTwister(near, side);
 }
 
+/* ---------- stones out of the crater ----------
+   One at a time comes down up the road, in sight for a second and more before anybody gets there, and lies burning for a while. */
+export const ROCK_T = 1.3, ROCK_LIFE = 7;                                  // seconds in the air, and until it has burnt out
+const ROCK_W = 0.42, ROCK_FAR = 3.2, NOBODY = { name: '' };                // how far beside it is safe; seconds up the road
+function stones(G, dt, hurt) {
+  const R = G.rum, every = G.race.circuit.stones, here = me(G);
+  if (every && G.raceT > R.rockAt) {
+    R.rockAt = G.raceT + rnd(...every);
+    const far = Math.max(G.speed, 4500) * ROCK_FAR, z = (G.pos + far) % track.length, seg = track.segments[Math.floor(z / SEGLEN)];
+    const busy = R.strikes.some((s) => !s.target) || R.twists.some((w) => w.soon < 4) || R.rocks.some((o) => Math.abs(o.z - z) < 9000);      // one thing to get away from at a time
+    if (!seg.tunnel && !busy && (G.distM * UNITS_PER_M + far) < G.raceLen * UNITS_PER_M) {
+      const x = Math.random() < 0.5 ? clamp(G.playerX, -0.75, 0.75) : ROW[Math.floor(Math.random() * ROW.length)];
+      R.rocks.push({ z, x, t: 0, down: false, wary: G.rivals.map(() => Math.random() < 0.85) });
+      if (Math.abs(x - G.playerX) < ROCK_W) FX.pop(t('rockComing'), 0.34, '#ff8a3c', 1.4);
+    }
+  }
+  for (const o of R.rocks) {
+    o.t += dt;
+    if (o.t < ROCK_T) continue;
+    const d = ahead(G, o.z), at = here + d;
+    if (!o.down) { o.down = true; show(G, 'rock', undefined, at, o.x); const near = clamp(1 - Math.abs(d) / 40000, 0, 1); Snd.boom(near * 0.8, clamp(o.x - G.playerX, -1, 1) * 0.5); G.shake = Math.max(G.shake, 9 * near ** 4); }
+    for (const c of carsOf(G)) {
+      const gap = at - distOf(G, c), v = c ? c.v : G.speed;
+      if (gap > 420 || gap < -300 - v * dt || Math.abs(xOf(G, c) - o.x) > ROCK_W || c?.time || (!c && G.air)) continue;
+      show(G, 'rock', undefined, at, o.x); hit(G, c, 'rock', NOBODY, hurt); o.t = Infinity;
+      break;
+    }
+  }
+  R.rocks = R.rocks.filter((o) => o.t < ROCK_LIFE);
+}
+
+/* ---------- the wave over the wall ---------- */
+export const SURF_UP = 2.3, SURF_DOWN = 3.7, SURF_LONG = 1700, SURF_EDGE = -0.08;      // seconds until it is over the wall and until it runs back; half its length; how far across it comes
+function surf(G, dt) {
+  const R = G.rum, every = G.race.circuit.surf, here = me(G);
+  if (every && G.raceT > R.surfAt) {
+    R.surfAt = G.raceT + rnd(...every);
+    const far = Math.max(G.speed, 4500) * 3, z = (G.pos + far) % track.length, seg = track.segments[Math.floor(z / SEGLEN)];
+    if (!seg.tunnel && !R.strikes.some((s) => !s.target) && !R.twists.some((w) => w.soon < 4) && here + far < G.raceLen * UNITS_PER_M) {
+      R.surf.push({ z, t: 0, over: false, had: new Set(), wary: G.rivals.map(() => Math.random() < 0.75) });
+      if (G.playerX < 0.25) FX.pop(t('surfComing'), 0.34, '#7fe3ff', 1.8);
+    }
+  }
+  for (const s of R.surf) {
+    s.t += dt;
+    if (s.t < SURF_UP || s.t > SURF_DOWN) continue;
+    const d = ahead(G, s.z), at = here + d;
+    if (!s.over) { s.over = true; for (const k of [-0.6, 0, 0.6]) show(G, 'surf', undefined, at + k * SURF_LONG, -0.75); if (Math.abs(d) < 26000) Snd.oil(); }
+    for (const c of carsOf(G)) {
+      if (s.had.has(c) || Math.abs(distOf(G, c) - at) > SURF_LONG || xOf(G, c) > SURF_EDGE - 0.12 || c?.time || (!c && (G.air || G.graceT > 0))) continue;
+      s.had.add(c); show(G, 'surf', c);
+      if (c) { if (c.shieldT > 0) c.shieldT = 0; else c.v *= 0.72; continue; }
+      if (G.shield) { hit(G, null, 'oil', NOBODY); continue; }
+      R.slideT = 0.7; R.slideDir = 1; G.speed *= 0.78; G.stat.cleanM = G.distM; Snd.oil(); FX.pop(t('surfHit'), 0.42, '#7fe3ff', 1.3);      // it costs time, no wreck
+    }
+  }
+  R.surf = R.surf.filter((s) => s.t < SURF_DOWN + 1);
+}
+
+/* ---------- the balloon's golden box ----------
+   It takes as long to come down as the player needs to get there. Whoever takes it draws like the last one: the strong ones. */
+export const DROP_T = 2.6;
+const DROP_PAY = 500;
+function drops(G) {
+  const R = G.rum, every = G.race.circuit.drops, far = Math.max(G.speed, 4500) * 3.6;
+  if (!every || G.raceT < R.dropAt) return;
+  R.dropAt = G.raceT + rnd(...every);
+  const z = (G.pos + far) % track.length;
+  if (track.segments[Math.floor(z / SEGLEN)].tunnel || me(G) + far > G.raceLen * UNITS_PER_M) return;
+  R.boxes = R.boxes.filter((b) => !b.gold);
+  R.boxes.push({ z, x: ROW[Math.floor(Math.random() * ROW.length)], gone: 0, gold: true, air: DROP_T });
+  FX.pop(t('dropComing'), 0.34, '#ffd23f', 1.6);
+}
+
 export function updateRumble(G, dt, hurt) {
   const R = G.rum, cars = carsOf(G), here = me(G), order = cars.map((c) => distOf(G, c)).sort((a, b) => b - a);
   const lap = lapNow(G);
@@ -289,13 +391,16 @@ export function updateRumble(G, dt, hurt) {
   if (R.shieldT > 0 && (R.shieldT -= dt) <= 0 && G.shield) { G.shield = false; UI.setShield(false); }
 
   for (const b of R.boxes) {
+    if (b.air > 0) { b.air -= dt; continue; }
     if (b.gone > 0) { b.gone -= dt; continue; }
     const at = here + ahead(G, b.z);
     for (const c of cars) {
       const d = at - distOf(G, c), v = c ? c.v : G.speed;
-      if (d > 280 || d < -100 - v * dt || Math.abs(xOf(G, c) - b.x) > REACH || c?.time || (c ? c.power : R.mine)) continue;
-      b.gone = BACK_IN; show(G, 'box', undefined, at, b.x);
-      const kind = draw(1 + order.indexOf(distOf(G, c)), G.rivals.length);
+      if (d > 280 || d < -100 - v * dt || Math.abs(xOf(G, c) - b.x) > REACH || c?.time || (c ? c.power : R.mine && !b.gold)) continue;
+      b.gone = b.gold ? Infinity : BACK_IN; show(G, 'box', undefined, at, b.x);
+      const kind = draw(b.gold ? cars.length : 1 + order.indexOf(distOf(G, c)), G.rivals.length);
+      if (b.gold && !c) { G.nmScore += DROP_PAY; FX.pop(t('dropGot') + ' +' + DROP_PAY, 0.34, '#ffd23f', 1.6); }
+      if (!c && R.mine) break;                               // the pay, but the power in hand stays
       if (c) { c.power = kind; c.powerIn = rnd(1.5, 6); c.tries = 0; } else {
         R.mine = kind; R.rollT = ROLL; Snd.bottle();
       }
@@ -305,6 +410,9 @@ export function updateRumble(G, dt, hurt) {
 
   findKeys(G, here, dt);
   twist(G, dt, hurt);
+  stones(G, dt, hurt);
+  surf(G, dt);
+  drops(G);
 
   for (const r of G.rivals) {
     if (r.shieldT > 0) r.shieldT -= dt;

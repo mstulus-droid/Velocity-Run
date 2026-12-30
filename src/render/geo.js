@@ -83,13 +83,14 @@ export const shared = {
   uSunCol: { value: new THREE.Color() },
   uFlash: { value: 0 },                       // lightning
   uDay: { value: 0 },                         // 1 under a high sun, 0 from dusk till dawn
+  uLava: { value: 0 },                        // 1 on the volcano: black rock that glows in its cracks
 };
 /** End of a fragment shader: fog, then what the output needs. `vDepth` is the view depth. */
 export const FINISH = `
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, smoothstep(uFogRange.x, uFogRange.y, vDepth));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
-export const HEAD = 'uniform sampler2D uNoise; uniform float uT, uFlash, uDay; uniform vec3 uFog, uAmb, uLamp, uSunDir, uSunCol; uniform vec2 uFogRange; varying float vDepth;\n';
+export const HEAD = 'uniform sampler2D uNoise; uniform float uT, uFlash, uDay, uLava; uniform vec3 uFog, uAmb, uLamp, uSunDir, uSunCol; uniform vec2 uFogRange; varying float vDepth;\n';
 
 /** A white dot fading out, for glows and pools of light. */
 let dot = null;

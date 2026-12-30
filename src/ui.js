@@ -10,7 +10,7 @@ import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ra
 import { talkBefore, bossCar } from './rivals.js';
 import { POWERS, LAPS, RUMBLES, CUP, KEY_COUNT } from './rumble.js';
 import { icon } from './icons.js';
-import { CLASSES, cupOpen, cupRun, cupTable } from './cup.js';
+import { STAGES, CLASSES, cupOpen, cupRun, cupTable } from './cup.js';
 import { outline } from './minimap.js';
 
 const comma = (text) => (LANG === 'en' ? text : text.replace('.', ','));
@@ -246,7 +246,7 @@ export const onPickRumble = (f) => { pickRumble = f; };
 function showRumble(G) {
   const race = G.race, best = save.best[race.id];
   const cup = save.rum === CUP, trophy = el('button', 'track cup'), run = cupRun(race.level);
-  const words = el('div'); words.append(el('b', '', t('cup')), el('span', '', t('cupTile').replace('{n}', RUMBLES.length)));
+  const words = el('div'); words.append(el('b', '', t('cup')), el('span', '', t('cupTile').replace('{n}', STAGES.length)));
   trophy.append(icon('cup'), words); trophy.classList.toggle('on', cup); trophy.setAttribute('aria-pressed', cup); trophy.onclick = () => pickRumble(CUP);
   $('rumPick').replaceChildren(...RUMBLES.map(({ circuit, zone, when }, i) => {
     const b = el('button', 'track ' + when), on = i === save.rum;
@@ -267,9 +267,9 @@ function showRumble(G) {
     const next = CLASSES.findIndex((_, k) => !cupOpen(k));
     $('cupNow').textContent = run.i ? cupTable(run).map(({ name, pts }, i) => i + 1 + '.\u00a0' + (name || t('you')) + '\u00a0' + pts).join(' · ') : t('cupWhat') + ' ' + (next > 0 ? t('cupLocked').replace('{a}', t('cl_' + CLASSES[next].id)).replace('{b}', t('cl_' + CLASSES[next - 1].id)) : '');
   }
-  $('rumKeys').textContent = t('keys').replace('{n}', save.keys.length + '/' + KEY_COUNT) + ' ' + t(save.keys.length < KEY_COUNT ? 'keysHow' : 'keysAll');
+  $('rumKeys').textContent = t('keys').replace('{n}', save.keys.length + '/' + KEY_COUNT) + ' ' + t(save.keys.length < KEY_COUNT && !save.got.includes('paint14') ? 'keysHow' : 'keysAll');
   $('rumName').textContent = cup ? t('cup') + ' ' + t('cl_' + CLASSES[run.k].id) : cityName(race.zone);
-  $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + RUMBLES.length), cup && cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).map((x) => el('span', '', x)));
+  $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + STAGES.length), cup && cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).map((x) => el('span', '', x)));
   $('rumList').replaceChildren(...POWERS.map((kind) => {
     const b = el('button', 'pow');
     b.append(icon(kind)); b.setAttribute('aria-label', t('pw_' + kind)); mark(b, kind === power);
@@ -335,7 +335,7 @@ export function showResult(s) {
   $('resPlace').textContent = medal ? t('cup') + ' ' + t(medal) + '!' : s.title;
   $('resPlace').classList.toggle('podium', s.passed);
   $('resNote').textContent = [
-    cup && t(cup.over ? 'cupOver' : 'cupAfter').replace('{c}', t('cl_' + CLASSES[cup.k].id)).replace('{n}', cup.place).replace('{r}', cup.race + '/' + RUMBLES.length),
+    cup && t(cup.over ? 'cupOver' : 'cupAfter').replace('{c}', t('cl_' + CLASSES[cup.k].id)).replace('{n}', cup.place).replace('{r}', cup.race + '/' + STAGES.length),
     cup?.opened && t('cupOpened').replace('{c}', t('cl_' + CLASSES[cup.k + 1].id)),
     s.won && t(s.won.had ? 'bossPaid' : 'carWon').replace('{name}', s.boss.name).replace('{car}', s.won.car.name),
     s.boss && !s.beat && !save.bosses.includes(s.boss.id) && t('bossAhead').replace('{name}', s.boss.name),
@@ -380,7 +380,7 @@ export function showResult(s) {
   // moving on is the main button once the next level is open
   $('btnNext').style.display = s.passed && !rumble ? '' : 'none';
   $('btnNext').textContent = t('nextRace').replace('{n}', s.level + 1) + ' ▶';
-  $('btnRetry').textContent = !cup ? t('again') : cup.over ? t('cupAgain') : t('cupNext').replace('{n}', cup.race + 1 + '/' + RUMBLES.length) + ' ▶';
+  $('btnRetry').textContent = !cup ? t('again') : cup.over ? t('cupAgain') : t('cupNext').replace('{n}', cup.race + 1 + '/' + STAGES.length) + ' ▶';
   $('btnRetry').className = 'btn ' + (s.passed && !rumble ? 'btn-ghost' : 'btn-primary');
   show('overOv', true);
 }

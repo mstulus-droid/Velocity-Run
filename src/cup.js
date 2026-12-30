@@ -5,8 +5,10 @@
 import { save, store } from './save.js';
 import { prize } from './levels.js';
 import { crewOf } from './rivals.js';
-import { RUMBLES, CUP, rumbleRace } from './rumble.js';
+import { CUP, rumbleRace } from './rumble.js';
 
+/** Which circuits, by their place in RUMBLES: each of them once, the valley by day. */
+export const STAGES = [0, 1, 3];
 export const POINTS = [10, 8, 6, 4, 2, 1];
 /** even: the fastest rival's pace as a share of what the player's car can do; peace: seconds between two attacks on the player; pay: times the first prize of a race. */
 export const CLASSES = [{ id: 'rookie', even: 1, peace: 10, pay: 1 }, { id: 'pro', even: 1.045, peace: 8, pay: 1.5 }, { id: 'legend', even: 1.085, peace: 6, pay: 2 }];
@@ -18,7 +20,7 @@ export const cupRun = (level) => save.cup.run ?? { k: save.cup.k, level, names: 
 export function cupRace(level, begin) {
   const run = cupRun(level), { even, peace } = CLASSES[run.k];
   if (begin) { save.cup.run = run; store(); }
-  return { ...rumbleRace(run.level, run.i), cup: run.k, crew: run.names, even, peace };
+  return { ...rumbleRace(run.level, STAGES[run.i]), cup: run.k, crew: run.names, even, peace };
 }
 
 /** What was picked on the rumble's side of the title screen: a circuit or the cup. */
@@ -34,7 +36,7 @@ export function cupScore(order) {
   run.i++;
   // level on points: whoever did better in the last race
   const table = order.map((name, i) => ({ name, gain: POINTS[i], pts: run.pts[name] })).sort((a, b) => b.pts - a.pts || b.gain - a.gain);
-  const place = 1 + table.findIndex((r) => !r.name), out = { table, place, k, race: run.i, over: run.i === RUMBLES.length, pay: 0, opened: false };
+  const place = 1 + table.findIndex((r) => !r.name), out = { table, place, k, race: run.i, over: run.i === STAGES.length, pay: 0, opened: false };
   if (out.over) {
     const best = cup.won[k] ?? 6;
     if (place <= 3) out.pay = Math.round((prize(run.level, place) * CLASSES[k].pay * (place < best ? 1 : AGAIN)) / 5) * 5;

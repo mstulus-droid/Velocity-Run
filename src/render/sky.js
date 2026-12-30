@@ -150,7 +150,7 @@ function makeRidge(radius, amp, seed, key) {
     uniforms: { ...shared, uCol: { value: pal[key] }, uWild: { value: 0 } },
     vertexShader: RING_VERT,
     fragmentShader: `
-      uniform sampler2D uNoise; uniform vec3 uCol, uFog, uSunCol, uAmb; uniform float uWild, uDay; varying float vH; varying vec2 vUv;
+      uniform sampler2D uNoise; uniform vec3 uCol, uFog, uSunCol, uAmb; uniform float uWild, uDay, uLava; varying float vH; varying vec2 vUv;
       void main(){
         float rock = texture2D(uNoise, vec2(vUv.x * 26., vH * 1.4)).g;
         vec3 c = uCol * (.75 + .5 * rock);
@@ -159,7 +159,7 @@ function makeRidge(radius, amp, seed, key) {
           vec3 light = uAmb * 1.1 + uSunCol * clamp(.42 + (face - next) * 4.5, 0., 1.);
           vec3 slope_ = mix(uCol * .9, vec3(.27, .27, .29), smoothstep(.34, .52, vH + (rock - .5) * .35));
           slope_ = mix(slope_, vec3(.88, .92, 1.), smoothstep(.6, .72, vH + (face - .75) * .5));
-          c = mix(c, slope_ * light, uWild);
+          c = mix(c, mix(slope_, vec3(.05, .038, .038) * (.6 + .8 * face), uLava) * light, uWild);
         }
         gl_FragColor = vec4(mix(uFog, c, smoothstep(.12, .62, vH) * mix(1., .8, uWild * uDay)), 1.);
         #include <tonemapping_fragment>

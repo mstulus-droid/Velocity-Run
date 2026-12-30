@@ -7,7 +7,7 @@
 // lap. Patterns repeat within 96 segments, and the lap is a multiple of that.
 
 import * as THREE from 'three';
-import { ROADW as U, SEG_R, Y_SCALE, clamp } from '../config.js';
+import { ROADW as U, SEG_R, Y_SCALE, CURVE_RAD, clamp } from '../config.js';
 import { path, ROWS } from './path.js';
 import { hash, HEAD, FINISH } from './geo.js';
 import { LIGHT, WALL } from './road.js';
@@ -23,8 +23,8 @@ const hillAt = (u) => { for (let i = 1; i < HILL.length; i++) if (u < HILL[i][0]
 /** Everything about the land beside this track that does not change while driving. */
 export function survey({ segments: S, wild: W }) {
   const n = S.length, H = [0, 1].map(() => new Float32Array(n * K)), R = W.river;
-  const gap = (a, b) => { const d = Math.abs(a - b) % n; return Math.min(d, n - d); };
-  const clear = (S[W.over].y0 - S[W.under].y0) * Y_SCALE;       // how high the one road is above the other
+  const gap = (a, b) => { if (b === undefined) return Infinity; const d = Math.abs(a - b) % n; return Math.min(d, n - d); };
+  const clear = W.over === undefined ? 0 : (S[W.over].y0 - S[W.under].y0) * Y_SCALE;       // how high the one road is above the other
   /** Smooth noise that closes round the lap: about one lump every `every` segments. */
   const lumps = (seg, y, every, salt) => {
     const m = Math.round(n / every), x = (seg / n) * m, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b), at = (p, q) => hash((p % m) * 7919 + q * 131 + salt);
@@ -36,10 +36,33 @@ export function survey({ segments: S, wild: W }) {
   /** The river's middle at this segment, lane units; Infinity where there is none. It comes down a rock at `to` and leaves behind the hills at `from`. */
   const river = (seg) => (seg < R.from || seg > R.to ? Infinity : STREAM + 11 * (1 - ease(R.from, R.from + 55, seg)) + 0.35 * Math.sin(seg * 0.07));
 
+  /* Where the road doubles back, the land of the one leg ends half way to the other, and both meet there at the same height.
+     Without this it lay across the other road. reach = lane units to that seam, seam = its height above this road. */
+  const reach = [0, 1].map(() => new Float32Array(n).fill(99)), seam = [0, 1].map(() => new Float32Array(n)), lowest = Math.min(...S.map((s) => s.y0));
+  if (W.over === undefined) {
+    const X = [0], Z = [0], T = [0], EVERY = 4;
+    S.forEach((s, i) => { T.push(T[i] - s.curve * CURVE_RAD); X.push(X[i] + Math.sin(T[i + 1]) * SEG_R); Z.push(Z[i] + Math.cos(T[i + 1]) * SEG_R); });
+    for (const s of [0, 1]) {
+      const side = s ? 1 : -1, found = [];
+      for (let i = 0; i < n; i += EVERY) {
+        let f = [99, 0];
+        for (let u = 2.5; u < LATS[K - 1] && f[0] > 90; u += 0.5) {
+          const x = X[i] - Math.cos(T[i]) * side * u * U, z = Z[i] + Math.sin(T[i]) * side * u * U; const near = (u * U - 200) ** 2; let sum = 0, m = 0;
+          for (let j = 0; j < n; j += EVERY) if ((X[j] - x) ** 2 + (Z[j] - z) ** 2 < near && gap(i, j) > 12) { sum += S[j].y0; m++; }
+          if (m) f = [u - 0.5, ((sum / m - S[i].y0) / 2) * Y_SCALE];
+        }
+        found.push(f);
+      }
+      for (let i = 0; i < n; i++) { const a = found[Math.floor(i / EVERY)], b = found[(Math.floor(i / EVERY) + 1) % found.length], t = (i % EVERY) / EVERY; reach[s][i] = mix(a[0], b[0], t); seam[s][i] = mix(a[1], b[1], t); }
+    }
+  }
+  const wide = (s, i, k) => (k && LATS[k - 1] < reach[s][i] ? Math.min(LATS[k], reach[s][i]) : LATS[k]);
+
   for (const s of [0, 1]) for (let i = 0; i < n; i++) {
     const side = s ? 1 : -1, low = mix(1, 0.16, clamp((bend[i] * side) / 3.5, 0, 1)), dig = toTunnel(i), over = gap(i, W.over), under = gap(i, W.under), mid = side === R.side ? river(i) : Infinity;
-    LATS.forEach((u, k) => {
-      let h = ease(3, 10.5, u) * (500 + 5600 * lumps(i, u / 6, 56, 11) ** 1.6) * low + 420 * ease(2.8, 4.6, u) * (lumps(i, u / 1.5, 11, 53) - 0.35);
+    LATS.forEach((_, k) => {
+      const u = wide(s, i, k);
+      let h = ease(3, 10.5, u) * (500 + (W.lava ? 7400 : 5600) * lumps(i, u / 6, 56, 11) ** 1.6) * low + 420 * ease(2.8, 4.6, u) * (lumps(i, u / 1.5, 11, 53) - 0.35);
       h -= 90 * ease(1.8, 2.1, u) * (1 - ease(2.4, 3.1, u));             // a ditch
       if (u > 15) h *= u > 20 ? -0.1 : 0.7;
       if (dig < 18) h = mix(h, hillAt(u) + 300 * lumps(i, u, 9, 91), (dig ? ease(2.2, 3.4, u) : 1) * (1 - ease(1, 17, dig)));
@@ -51,6 +74,7 @@ export function survey({ segments: S, wild: W }) {
         const floor = -clear + (Math.abs(at) < 11 ? 0 : mix(WATER - 420, 260 * lumps(i, u, 9, 17), ease(5, 8.5, stream)));
         h = mix(floor, h, ease(33, 44, over));
       }
+      if (reach[s][i] < 90) h = u > reach[s][i] ? (lowest - S[i].y0) * Y_SCALE - 900 : mix(h, seam[s][i], ease(reach[s][i] - 5, reach[s][i], u));      // past the seam only a floor, for when the other leg is out of view
       H[s][i * K + k] = h;
     });
   }
@@ -58,10 +82,10 @@ export function survey({ segments: S, wild: W }) {
   const at = (seg, lat) => {
     const u = Math.abs(lat), h = H[lat > 0 ? 1 : 0], i = Math.floor(seg);
     let k = 0; while (k < K - 2 && LATS[k + 1] < u) k++;
-    const t = clamp((u - LATS[k]) / (LATS[k + 1] - LATS[k]), 0, 1), row = (j) => { const o = (((j % n) + n) % n) * K + k; return mix(h[o], h[o + 1], t); };
+    const row = (j) => { const m = ((j % n) + n) % n, s = lat > 0 ? 1 : 0, o = m * K + k, a = wide(s, m, k); return mix(h[o], h[o + 1], clamp((u - a) / (wide(s, m, k + 1) - a), 0, 1)); };
     return mix(row(i), row(i + 1), seg - i);
   };
-  return { n, H, clear, gap, river, at, side: R.side };
+  return { n, H, clear, gap, river, at, wide, reach: (seg, lat) => reach[lat > 0 ? 1 : 0][seg], side: R.side };
 }
 
 /* ---------- light: one way of falling for the whole country ---------- */
@@ -83,7 +107,7 @@ export const LAND = HEAD + LIGHT + `
     vec4 a = texture2D(uNoise, p), b = texture2D(uNoise, p * .27 + .3);
     float e = .012, crack = smoothstep(.0, .05, abs(b.g - b.b)), up = texture2D(uNoise, p + vec2(0., e)).g - a.g, along = texture2D(uNoise, p + vec2(e, 0.)).g - a.g;
     B = normalize(N + vec3(along, up, along) * 3.2 * exp(-vDepth / 26000.));
-    return mix(vec3(.15, .135, .12), vec3(.34, .315, .28), a.g * .7 + b.g * .5) * (.7 + .3 * crack) * (.85 + .3 * a.r);
+    return mix(vec3(.15, .135, .12), vec3(.34, .315, .28), a.g * .7 + b.g * .5) * (.7 + .3 * crack) * (.85 + .3 * a.r) * (1. - .7 * uLava);
   }`;
 
 export class Land {
@@ -112,8 +136,16 @@ export class Land {
           c = mix(c, mix(vec3(.13, .115, .09), vec3(.42, .38, .32), smoothstep(.35, .75, texture2D(uNoise, p * 2.7).r)), shore * (1. - steep * .6));      // pebbles
           float under = smoothstep(-230., -330., h) * vAt.w;
           c *= 1. - .45 * under;                                                              // wet
-          vec3 l = lit(N, at, 1. - .35 * smoothstep(.48, .62, d.g)) + under * caustic(vec2(at.x * .55, at.y / 8.)) * (uSunCol * 1.1 + uAmb * .5);
-          gl_FragColor = vec4(mist(c * l, h, at), 1.);
+          float glow = 0.;
+          if (uLava > .01) {                    // cooled lava: black plates, ash in the hollows, fire in the cracks where the ground is thin
+            float plate = abs(b.g - b.b), fine = abs(a.g - a.b), thin = smoothstep(.5, .66, d.b);
+            vec3 crust = mix(vec3(.03, .026, .027), vec3(.12, .1, .092), a.r * .55 + b.b * .45) * (.55 + .45 * smoothstep(0., .05, fine));
+            c = mix(c, mix(crust, c * .8, steep), uLava);
+            glow = uLava * (1. - steep) * thin * smoothstep(.05, .004, plate + fine * .12) * (.65 + .35 * sin(uT * .8 + at.y * .4)) * smoothstep(1.9, 2.4, x);
+          }
+          vec3 l = lit(N, at, 1. - .35 * smoothstep(.48, .62, d.g)) + under * caustic(vec2(at.x * .55, at.y / 8.)) * (uSunCol * 1.1 + uAmb * .5) * (1. - uLava);
+          l += uLava * vAt.w * vec3(3.4, .95, .16) * smoothstep(900., -330., h);              // the river of lava lights its banks
+          gl_FragColor = vec4(mist(c * l, h, at) + glow * vec3(3.2, .75, .08), 1.);
           ${FINISH}
         }`,
     });
@@ -125,16 +157,16 @@ export class Land {
     });
   }
 
-  update({ n, H: both, river }) {
+  update({ n, H: both, river, wide }) {
     const s0 = path.segIndex[0];
     for (const { side, pos, at, nor } of this.sides) {
-      const H = both[side > 0 ? 1 : 0], P = pos.array, A = at.array, N = nor.array;
+      const s = side > 0 ? 1 : 0, H = both[s], P = pos.array, A = at.array, N = nor.array;
       for (let i = 0, o = 0, q4 = 0; i < ROWS; i++) {
         const wet = river(path.segIndex[i]) < Infinity ? 1 : 0, seg = path.segIndex[i], sn = Math.sin(path.heading[i]), cs = Math.cos(path.heading[i]), here = seg * K, next = ((seg + 1) % n) * K, last = ((seg + n - 1) % n) * K;
         for (let k = 0; k < K; k++, o += 3, q4 += 4) {
-          const h = H[here + k], q = Math.min(k + 1, K - 1), r = Math.max(k - 1, 0), w = side * LATS[k] * U;       // the road's right is (-cs, 0, sn), see path.js
+          const h = H[here + k], q = Math.min(k + 1, K - 1), r = Math.max(k - 1, 0), lat = side * wide(s, seg, k), w = lat * U;       // the road's right is (-cs, 0, sn), see path.js
           P[o] = path.x[i] - cs * w; P[o + 1] = path.y[i] + h; P[o + 2] = path.z[i] + sn * w;
-          A[q4] = side * LATS[k]; A[q4 + 1] = s0 + i; A[q4 + 2] = h; A[q4 + 3] = wet;
+          A[q4] = lat; A[q4 + 1] = s0 + i; A[q4 + 2] = h; A[q4 + 3] = wet;
           const across = (side * (H[here + q] - H[here + r])) / ((LATS[q] - LATS[r]) * U), along = (H[next + k] - H[last + k]) / (2 * SEG_R);
           const x = cs * across - sn * along, z = -sn * across - cs * along, len = 1 / Math.hypot(x, 1, z);
           N[o] = x * len; N[o + 1] = len; N[o + 2] = z * len;

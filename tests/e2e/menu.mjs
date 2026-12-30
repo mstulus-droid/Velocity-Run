@@ -121,6 +121,21 @@ for (const [width, height, phone] of [[390, 844, true], [360, 640, true], [844, 
   console.log('done', width, 'x', height);
 }
 
+// in a hurry: the race of the day or the garage opened before the picture has turned
+for (const [open, close] of [['#btnDaily', '#btnDayClose'], ['#btnShop', '#btnShopClose']]) {
+  const page = await browser.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__vr);
+  await page.evaluate((sel) => { document.getElementById('sideRace').click(); document.querySelector(sel).click(); }, open);
+  await page.waitForTimeout(1200);
+  await page.click(close);
+  assert.deepEqual(errors, [], 'errors after ' + open);
+  assert.equal(await page.evaluate(() => __vr.G.side), 'race', 'back on the side that was picked, ' + open);
+  await page.locator('#btnPlay').click({ trial: true });
+  await page.close();
+}
+
 // the keyboard alone is enough
 const page = await browser.newPage();
 await page.goto(BASE, { waitUntil: 'networkidle' });

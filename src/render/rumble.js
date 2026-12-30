@@ -8,7 +8,7 @@ import { sample, rowForDz } from './path.js';
 import { placed, concat, tinted, shared, softDot, HEAD, FINISH } from './geo.js';
 import { Many } from './props.js';
 import { ROAD_TOP } from './road.js';
-import { LOCK, WAVE_R, HOLD } from '../rumble.js';
+import { LOCK, WAVE_R, HOLD, ROCK_T, ROCK_LIFE } from '../rumble.js';
 import { G, ST, wrapDz } from '../game.js';
 
 const seen = (dz) => dz > -SEGLEN * 40 && dz < (ROAD_ROWS - 8) * SEGLEN;
@@ -41,6 +41,14 @@ const target = () => paint(256, (x) => {
   x.beginPath(); x.arc(128, 128, 112, 0, 7); x.fill(); x.stroke();
   x.lineWidth = 12;
   for (const a of [0, 1.571, 3.142, 4.712]) { x.beginPath(); x.moveTo(128 + Math.cos(a) * 60, 128 + Math.sin(a) * 60); x.lineTo(128 + Math.cos(a) * 112, 128 + Math.sin(a) * 112); x.stroke(); }
+});
+/** A stone out of the volcano: a black crust, fire in its cracks. */
+const crust = () => paint(256, (x) => {
+  x.fillStyle = '#6f3520'; x.fillRect(0, 0, 256, 256); x.lineCap = 'round';
+  for (const [w, c] of [[17, '#7a1a04'], [9, '#ff5a0c'], [4, '#ffe08a']]) {
+    x.strokeStyle = c; x.lineWidth = w;
+    for (let i = 0; i < 15; i++) { let a = i * 2.4, px = (i * 97) % 256, py = (i * 61) % 256; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 4; k++) { a += Math.sin(i * 7.3 + k * 2.1); px += Math.cos(a) * 30; py += Math.sin(a) * 30; x.lineTo(px, py); } x.stroke(); }
+  }
 });
 /** The front of a blast: a soft ring, brightest at its outer edge. */
 const wave = () => paint(256, (x) => {
@@ -97,16 +105,16 @@ function twister() {
     const at = Array.from({ length: 25 }, (_, i) => { const h = i / 24; return new THREE.Vector2(wide * (480 * Math.exp(-h * 22) + 340 + 520 * h + 1700 * h ** 2.4), h * TALL); });
     return new THREE.Mesh(new THREE.LatheGeometry(at, 28), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { ...shared, uTurn: { value: turn }, uK: { value: 1 } },
-      vertexShader: `uniform float uT, uK; varying float vDepth, vRim; varying vec2 vUv;
+      vertexShader: `uniform float uT, uK; varying float vDepth, vRim; varying vec2 vUv; varying vec3 vAt;
         void main(){
           vUv = uv; float h = position.y / ${TALL}.;
           vec3 p = position * vec3(uK, .25 + .75 * uK, uK);
           p.xz += h * vec2(sin(uT * 2.3 - h * 4.6), cos(uT * 1.9 - h * 3.9)) * 620.;
-          vec4 mv = modelViewMatrix * vec4(p, 1.); vDepth = -mv.z;
+          vec4 mv = modelViewMatrix * vec4(p, 1.); vDepth = -mv.z; vAt = mv.xyz;
           vRim = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: HEAD + `uniform float uTurn, uK; varying float vRim; varying vec2 vUv;
+      fragmentShader: HEAD + `uniform float uTurn, uK; varying float vRim; varying vec2 vUv; varying vec3 vAt;
         void main(){
           float h = vUv.y;
           vec2 at = vec2(vUv.x * 2. - uT * uTurn, h * 1.1);
@@ -114,7 +122,7 @@ function twister() {
           float band = smoothstep(.36, .62, b), thick = .3 + .7 * smoothstep(.34, .6, a * .45 + b * .55);
           vec3 dust = mix(vec3(.13, .1, .075), vec3(.7, .57, .41), band * .8 + a * .2);
           vec3 light = uAmb * .75 + uSunCol * (.16 + .2 * vRim) + uLamp * .12 * (1. - h) + vec3(.05, .045, .04);
-          gl_FragColor = vec4(dust * light + uFlash * .5, thick * smoothstep(0., .42, vRim) * (1. - smoothstep(.6, 1., h)) * smoothstep(2200., 6500., vDepth) * .97 * uK);${FINISH}
+          gl_FragColor = vec4(dust * light + uFlash * .5, thick * smoothstep(.04, .5, min(vRim, abs(dot(normalize(cross(dFdx(vAt), dFdy(vAt))), normalize(vAt))))) * (1. - smoothstep(.6, 1., h)) * smoothstep(2200., 6500., vDepth) * .97 * uK);${FINISH}
         }`,
     }));
   };
@@ -170,7 +178,7 @@ class Shards {
   }
 }
 
-const GOLD = [[2.6, 1.6, 0.25], [1.6, 0.5, 2.8], [2.6, 2.4, 1.6]], FIRE = [[3, 1.1, 0.2], [3, 2, 0.7], [1.2, 1.1, 1]], ZAP = [[0.7, 1.6, 4], [2.6, 3, 4]], ICE = [[0.3, 1.8, 2.6], [1.8, 2.6, 2.8]], OIL = [[1, 0.25, 1.9], [0.1, 0.5, 1.6], [0.5, 1.3, 0.6]], DUST = [[0.7, 0.5, 0.3], [0.4, 0.3, 0.2], [1, 0.85, 0.6]];
+const GOLD = [[2.6, 1.6, 0.25], [1.6, 0.5, 2.8], [2.6, 2.4, 1.6]], FIRE = [[3, 1.1, 0.2], [3, 2, 0.7], [1.2, 1.1, 1]], ZAP = [[0.7, 1.6, 4], [2.6, 3, 4]], ICE = [[0.3, 1.8, 2.6], [1.8, 2.6, 2.8]], OIL = [[1, 0.25, 1.9], [0.1, 0.5, 1.6], [0.5, 1.3, 0.6]], FOAM = [[0.5, 0.75, 0.85], [0.9, 1.05, 1.1], [0.25, 0.5, 0.6]], DUST = [[0.7, 0.5, 0.3], [0.4, 0.3, 0.2], [1, 0.85, 0.6]];
 /** What each event in G.rum.fx looks like: shards, a wave over the road (how wide it gets, its colour), a scar, puffs of dust. */
 const SHOW = {
   box: { n: 34, wide: 1.1, high: 4200, up: 700, colors: GOLD, wave: [2600, 1.4, 0.8, 0.2] },
@@ -180,6 +188,8 @@ const SHOW = {
   splash: { n: 26, wide: 0.7, high: 3000, colors: OIL },
   bolt: { n: 46, wide: 1.8, high: 6200, colors: ZAP, wave: [6200, 0.6, 1.3, 3], scar: 1700, dust: 6 },
   hammer: { n: 54, wide: 2, high: 6600, along: 1500, colors: FIRE, wave: [9000, 2.4, 1.1, 0.4], scar: 3000, dust: 12 },
+  rock: { n: 44, wide: 1.7, high: 5600, along: 1200, colors: FIRE, wave: [5600, 2.6, 0.8, 0.15], scar: 2600, dust: 9 },
+  surf: { n: 40, wide: 0.9, high: 4600, along: 1300, up: 900, colors: FOAM, dust: 5 },
   wave: { n: 60, wide: 2.6, high: 3200, along: 3400, colors: ICE, wave: [WAVE_R * Z_STRETCH * 2, 0.6, 1.9, 3], dust: 14 },
   whirl: { n: 20, wide: 0.7, high: 5200, colors: DUST, dust: 8, ride: true },
   twister: { n: 34, wide: 1.5, high: 7600, along: 1500, colors: DUST, dust: 10, ride: true },
@@ -194,6 +204,9 @@ export class Rumble {
     this.boxes.mesh.layers.enable(LIT);
     this.oil = new Many(scene, flat(ROADW * 0.44, SEG_R * 3.4), decal(puddle()), 16);
     this.oil.mesh.renderOrder = 2;
+    const lump = new THREE.IcosahedronGeometry(640, 2), P = lump.attributes.position;
+    for (let i = 0; i < P.count; i++) { const k = 0.82 + 0.2 * Math.sin(P.getX(i) * 0.013 + 1) * Math.cos(P.getY(i) * 0.016) + 0.12 * Math.sin(P.getZ(i) * 0.021); P.setXYZ(i, P.getX(i) * k, P.getY(i) * k, P.getZ(i) * k); }
+    this.stones = new Many(scene, lump, new THREE.MeshBasicMaterial({ map: crust(), color: new THREE.Color(1.7, 1.5, 1.4) }), 6);
     const pool = (make) => Array.from({ length: POOL }, () => { const m = make(); m.visible = false; scene.add(m); return m; }), mark = target();
     this.marks = pool(() => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; return m; });
     this.hammers = pool(hammer); this.bolts = pool(bolt); this.funnels = pool(twister); this.keys = pool(spanner);
@@ -202,6 +215,7 @@ export class Rumble {
     const ring = wave(), burnt = scar();
     this.waves = pool(() => { const m = new THREE.Mesh(flat(1), decal(ring)); m.material.blending = THREE.AdditiveBlending; m.renderOrder = 4; m.t = 9; return m; });
     this.scars = pool(() => { const m = new THREE.Mesh(flat(1), decal(burnt)); m.renderOrder = 1; m.t = 9; return m; });
+    this.spots = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(flat(1), decal(mark)); m.renderOrder = 3; m.visible = false; scene.add(m); return m; });      // where one will come down
     this.next = 0;
     this.shards = new Shards(scene, shards);
     // the rivals' shields: like the player's own
@@ -226,15 +240,15 @@ export class Rumble {
 
   update(dt, t, world, racing) {
     const { glows } = world;
-    for (const m of [...this.marks, ...this.hammers, ...this.bolts, ...this.shells, ...this.funnels, ...this.keys, ...this.dots]) m.visible = false;
-    this.boxes.mesh.count = this.oil.mesh.count = this.bits.mesh.count = 0;
+    for (const m of [...this.marks, ...this.hammers, ...this.bolts, ...this.shells, ...this.funnels, ...this.keys, ...this.dots, ...this.spots]) m.visible = false;
+    this.stones.mesh.count = this.boxes.mesh.count = this.oil.mesh.count = this.bits.mesh.count = 0;
     if (racing && G.rum) {
       if (G.state === ST.COUNT) for (const m of [...this.waves, ...this.scars]) m.t = 9;      // a new race, a clean road
       for (const e of G.rum.fx.splice(0)) this.play(e, world);
-      this.pose(G.rum, dt, t, glows); this.twist(G.rum, dt, t, world); this.spanners(G.rum, t, glows);
+      this.pose(G.rum, dt, t, glows); this.twist(G.rum, dt, t, world); this.spanners(G.rum, t, glows); this.fallout(G.rum, dt, t, glows);
     }
     this.shards.update(dt); this.spread(dt, racing && G.rum);
-    this.bits.mesh.instanceMatrix.needsUpdate = this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
+    this.stones.mesh.instanceMatrix.needsUpdate = this.bits.mesh.instanceMatrix.needsUpdate = this.boxes.mesh.instanceMatrix.needsUpdate = this.oil.mesh.instanceMatrix.needsUpdate = true;
   }
 
   play({ kind, z, x, v }, world) {
@@ -275,8 +289,12 @@ export class Rumble {
       if (b.gone > 0) { b.grown = 0; continue; }
       b.grown = Math.min(1, (b.grown ?? 1) + dt * 2.6);         // back again: it springs up a little too large
       if (!seen(dz)) continue;
-      const k = b.grown, size = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2, near = clamp(1 - dz / 9000, 0, 1);
-      const { x, y, z, heading } = sample(rowForDz(dz), b.x, ROAD_TOP + 560 + Math.sin(t * 3 + b.x * 3) * (70 + 60 * near), ROADW);
+      const air = Math.max(b.air ?? 0, 0), k = b.grown, size = (b.gold ? 1.45 : 1) * (1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2), near = clamp(1 - dz / 9000, 0, 1);
+      const { x, y, z, heading } = sample(rowForDz(dz), b.x, ROAD_TOP + (b.gold ? 720 + 2300 * air : 560) + Math.sin(t * 3 + b.x * 3) * (70 + 60 * near), ROADW);
+      if (b.gold) {                                          // a pillar of light over it, and the spot it is coming down on
+        for (let q = 1; q < 6; q++) glows.add(x, y + q * 900, z, 900, 0.9 / q, 0.6 / q, 0.1 / q);
+        if (air) { const m = this.spots[5]; this.lay(m, dz, b.x, 20, 1); m.scale.setScalar(1500); m.material.color.setRGB(2.4, 1.7, 0.3); m.visible = true; }
+      }
       this.boxes.add({ x, y, z }, heading + t * 1.6 + b.x, size);
       const beat = 1 + near * 0.6 * Math.sin(t * 8 + b.x * 3);
       glows.add(x, y, z, 1100 * size, 0.55 * beat, 0.3 * beat, 0.06);
@@ -321,6 +339,22 @@ export class Rumble {
       }
       if (dt > 0) for (let n = 0; n < 2; n++) world.smoke.puff(G.pos + dz + rnd(-260, 260), w.x + rnd(-0.32, 0.32), w.v * 0.9, 1);
       if (dt > 0 && Math.random() < dt * 9) this.shards.burst(G.pos + dz, w.x, 3, { wide: 0.6, high: 7000, along: 700, vz: w.v, colors: DUST });
+    });
+  }
+  /** Stones out of the crater: a glowing spot first, then it comes down in a slant and lies there burning. */
+  fallout(R, dt, t, glows) {
+    R.rocks.slice(0, 6).forEach((o, i) => {
+      const dz = wrapDz(o.z), left = ROCK_T - o.t, S = this.stones, q = S.o;
+      if (!seen(dz)) return;
+      const air = Math.max(left, 0), p = sample(rowForDz(dz), o.x, ROAD_TOP + 190 + 17000 * air, ROADW), fade = clamp((ROCK_LIFE - o.t) * 1.2, 0, 1);
+      q.position.set(p.x + 5200 * air, p.y, p.z + 3600 * air); q.rotation.set(o.x * 9 + air * 7, o.x * 5, air * 5); q.scale.setScalar(air ? 1 : fade); q.updateMatrix(); S.mesh.setMatrixAt(S.mesh.count++, q.matrix);
+      if (air) {
+        const m = this.spots[i]; this.lay(m, dz, o.x, 20, 1); m.scale.setScalar(1500 + 900 * (1 - air / ROCK_T)); m.material.color.setRGB(3.2, 0.9, 0.12).multiplyScalar(0.65 + 0.35 * Math.sin(t * 20)); m.visible = true;
+        for (let k = 0; k < 5; k++) { const w = 1 - k * 0.18; glows.add(q.position.x + 520 * k, q.position.y + 1700 * k * 0.55, q.position.z + 360 * k, 1700 * w, 1.6 * w, 0.5 * w, 0.08 * w); }
+      } else {
+        const k = fade * (0.8 + 0.2 * Math.sin(t * 9 + i)); glows.add(p.x, p.y + 900, p.z, 1900, 0.5 * k, 0.14 * k, 0.02 * k);
+        if (dt > 0 && Math.random() < dt * 5) this.shards.burst(o.z, o.x, 2, { wide: 0.3, high: 3200, up: 300, along: 200, colors: FIRE, life: 0.6 });
+      }
     });
   }
   /** Only near by do they give themselves away with a glint. */

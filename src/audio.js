@@ -266,8 +266,8 @@ export const Snd = {
     this.bed('crowd', crowd * 0.4);
     this.bed('sea', zone.side === 'sea' ? 0.3 * out : 0);
     this.bed('city', zone.side !== 'sea' ? Math.min(zone.city, 1) * 0.22 * out : 0);
-    this.bed('night', zone.city < 0.5 && !zone.day && zone.weather !== 'snow' ? 0.22 * out : 0);
-    this.bed('birds', zone.day ? 0.34 * out : 0); this.bed('water', water * 0.5 * out);
+    this.bed('night', zone.city < 0.5 && !zone.day && !zone.lava && zone.weather !== 'snow' ? 0.22 * out : 0);
+    this.bed('birds', zone.day ? 0.34 * out : 0); this.bed('water', zone.lava ? 0 : water * 0.5 * out);
     if (zone.side === 'sea' && out && Math.random() < 0.0012) this.play('gull', 0.25, 1, Math.random() * 1.6 - 0.8);
   },
   setRoom(inside) { if (this.ctx) this.room.gain.setTargetAtTime(inside ? 0.16 : 0, this.ctx.currentTime, inside ? 0.12 : 0.3); },

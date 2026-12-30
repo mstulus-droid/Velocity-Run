@@ -104,5 +104,11 @@ export const VALLEY = {
     edge: 0xffb347, lamp: 0xffb066, ground: 0x1c2c18, asphalt: 0x2a2c30,
     far: 0x1c3040, near: 0x0d1c1c, hemi: 0x86a4d4, win: 0xffd2a0 },
 };
+/* A volcano at night: black rock, and lava where the valley has its river. lava: 1 = the land glows (land.js, wild.js) */
+export const CRATER = { id: 'Kawah Naga', en: 'Dragon Crater', weather: 'ember', city: 0, flora: 'none', side: 'wild', wild: 1, lava: 1, mist: 0.55,
+  aurora: 0, sun: 0.02, sunY: 0.3, sunK: 0.75, cloud: 0.85, stars: 0.25, wet: 0.04, shade: 0xffe2d8, shine: 0xfff0dc,
+  top: 0x0b0a1a, mid: 0x2b1838, low: 0x8a2c1e, fog: 0x2c1620, sunA: 0xffc490, sunB: 0xff7a3c, halo: 0x5a1c0c,
+  edge: 0xff6a1f, lamp: 0xffd2a0, ground: 0x1c1614, asphalt: 0x2b2726,
+  far: 0x2a1c26, near: 0x170f16, hemi: 0x9a90b8, win: 0xffb070 };
 export const zoneIndex = (L) => Math.floor((L - 1) / 2) % ZONES.length;
 export const zoneOf = (L) => ZONES[zoneIndex(L)];

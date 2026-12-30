@@ -114,6 +114,13 @@ function broad(share, size) {
   return p.done();
 }
 function bush() { const p = new Plant(); crown(p, [0, 330, 0], [560, 420], 13, 430, 1); return p.done(); }
+/** What the fire has left of a tree. */
+function snag() {
+  const p = new Plant();
+  p.wood([[0, -200, 0], [60, 900, 20], [-20, 1900, 30], [90, 2700, -20]], 130, 26);
+  for (const [y, a, l, up] of [[1250, 0.4, 700, 500], [1600, 2.6, 620, 620], [2000, 4.4, 480, 560], [2250, 1.5, 330, 420]]) { const c = Math.cos(a), s = Math.sin(a); p.wood([[0, y, 20], [c * l * 0.5, y + up * 0.35, s * l * 0.5], [c * l, y + up, s * l]], 48, 10); }
+  return p.done();
+}
 /** A patch of grass; `blooms`: how many of its tufts carry flowers. */
 function sward(blooms) {
   const p = new Plant();
@@ -165,7 +172,7 @@ export function plants(parent, uniforms, many) {
       varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf;
       void main(){
         vec3 V = normalize(vW - cameraPosition), N = normalize(vN), c; float a = 1.;
-        if (vHow.z > .5) c = vec3(.11, .085, .06) * (.6 + .8 * texture2D(uNoise, vec2(vW.x / 700., vW.y / 2400.)).g);
+        if (vHow.z > .5) c = vec3(.11, .085, .06) * (1. - .75 * uLava) * (.6 + .8 * texture2D(uNoise, vec2(vW.x / 700., vW.y / 2400.)).g);
         else {
           vec4 t = texture2D(uLeaf, vUv); vec2 px = fwidth(vUv) * 1024.;
           a = t.a * (1. + .22 * max(log2(max(px.x, px.y)), 0.));                      // small copies thin out: give them back what they lost
@@ -180,6 +187,6 @@ export function plants(parent, uniforms, many) {
       }`,
   });
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.4, side: THREE.DoubleSide });
-  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['bush', bush(), 130, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
+  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['bush', bush(), 130, depth], ['snag', snag(), 90, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
     .map(([k, geo, max, d]) => [k, new Stand(parent, geo, mat, Math.round(max * many), d)]));
 }

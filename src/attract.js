@@ -18,7 +18,7 @@ export function stage(G) {
   G.cars = rumble ? [] : TRAFFIC.map((kind, i) => ({ kind, z: 0, off: 4000 + i * 5200, x: -0.66, tx: -0.66, speed: 3400, color: [0xe8eaee, 0xaab0b8, 0x16181c][i % 3], wobble: i, blink: 0, signal: 0 }));
   G.rum = rumble ? {
     boxes: race.circuit.boxes.flatMap((seg) => [-0.75, -0.25, 0.25, 0.75].map((x) => ({ z: seg * SEGLEN, x, gone: 0 }))),
-    oils: [], strikes: [], keys: [], fx: [], shieldT: 0, zapT: 0, flash: 0,
+    oils: [], strikes: [], keys: [], fx: [], rocks: [], surf: [], shieldT: 0, zapT: 0, flash: 0,
     twists: [{ dist: -2400, x: 0.5, v: CRUISE, t: 1.5, soon: Infinity }],
   } : null;
   act(G, 0);

@@ -84,7 +84,7 @@ function turnTo(side) {
   UI.turnMenu(side);
   turning = setTimeout(() => {
     turning = 0;
-    if (G.state !== ST.MENU || busy()) { UI.showMenu(G); return; }
+    if (G.state !== ST.MENU || busy()) { G.side = side; return; }      // something else was opened meanwhile; closing it leads to this side
     setScene(side);
   }, UI.TURN);
 }
