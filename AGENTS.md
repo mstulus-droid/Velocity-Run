@@ -70,5 +70,6 @@ Balapan jalanan malam dalam 3D sungguhan (Three.js): lawan 5 pembalap sampai gar
 - Kualitas grafis tersimpan di `vr_quality`; uji yang mengubahnya harus menghapusnya lagi.
 - Layar judul (`#menu`): judul, pemilih level `#race`, pekerjaan `#jobs`, `#btnPlay`, dan `#btnShop`. Garasi = `#shopOv` (`#shopTop`, `#shopInfo`, `#strip`), hasil balapan = `#overOv`. Kaca buram menu sengaja tipis supaya jalan 3D terlihat.
 - `#mirror` hanya bingkai (HUD disembunyikan = `mirrorOn` harus mati, kalau tidak spion menutupi seluruh layar); isinya digambar WebGL di belakangnya (`renderRear`), jadi posisi CSS-nya menentukan letak gambarnya.
+- Spion tidak boleh menutupi jalan di depan (permintaan pemilik 30 Des 2026, terutama di HP). Di HP mendatar cakrawala ada di sepertiga atas layar, jadi spionnya kecil di tepi atas dan sisa jarak turun ke bawahnya. Munculnya hanya lewat `chased()` di `game.js`: lawan sudah dekat, atau akan sampai dalam 2,5 detik. Dijaga `touch.mjs`.
 - `.overlay:not(.on) *` wajib `pointer-events:none`: tombol overlay yang transparan dulu menangkap ketukan.
 - `.backlink` (z-index 31, di atas overlay) hanya tampil saat `#menu.on`. Di HP mendatar kartu hasil dulu lebih tinggi dari layar, tombolnya jatuh tepat di bawah tautan itu; di 390 tautan menimpa bilah KM/H.

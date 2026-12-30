@@ -92,6 +92,14 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   const boxes = await vr(() => ['#arrows', '#btnGas', '#btnBrake', '#btnNitro', '.hudbtns', '#speedRow', '#bottles'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { s, l: b.left, r: b.right, t: b.top, b: b.bottom }; }));
   for (const a of boxes) for (const b of boxes) if (a.s < b.s) assert(a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t, `${a.s} overlaps ${b.s} at ${width}`);
 
+  // the mirror: only for somebody about to come past, and never in front of the road ahead
+  const behind = (metres) => vr((m) => new Promise((done) => { let n = 0; const { G } = __vr, step = () => { G.rivals.forEach((r, i) => Object.assign(r, { dist: G.distM * 110 - (i ? 60000 : m * 110), v: G.speed, spin: null })); n++ < 40 ? requestAnimationFrame(step) : done(document.getElementById('hud').classList.contains('chased')); }; step(); }), metres);
+  assert.equal(await behind(70), false, 'no mirror for somebody far behind');
+  assert.equal(await behind(15), true, 'the mirror for somebody close');
+  await shot('spion');
+  const [low, far] = await vr(() => [Math.max(...['mirror', 'hLeft', 'lvlBar'].map((id) => document.getElementById(id).getBoundingClientRect().bottom)), __vr.world.project(__vr.G.pos + 16000, 0).y * innerHeight]);
+  assert(low < far - 8, `the mirror ends at ${low.toFixed(0)}, the road ahead begins at ${far.toFixed(0)}`);
+
   // remembered
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__vr);

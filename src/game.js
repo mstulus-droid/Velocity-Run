@@ -439,6 +439,13 @@ export function newGame(race = raceOf(G.level)) {
   Snd.startEngine(G.rivals, !!track.wild); Snd.music('race', race.level);
 }
 
+/** Is somebody about to come past? Close behind us, or there within moments; once seen, kept in sight a little longer. */
+function chased() {
+  if (![ST.PLAY, ST.CRASH, ST.PAUSE].includes(G.state)) return false;
+  const more = G.chased ? 1.5 : 1;
+  return G.rivals.some((r) => { const gap = -r.dz; return !r.out && gap > 0 && (gap < 2800 * more || (gap < 7000 * more && gap < (r.v - G.speed) * 2.5 * more)); });
+}
+
 const raceProgress = () => clamp(G.race.mode === 'knockout' ? G.raceT / (KO_FIRST + KO_EVERY * (G.rivals.length - 1)) : G.distM / G.raceLen, 0, 1);
 const running = () => G.rivals.filter((r) => !r.out);
 
@@ -962,6 +969,6 @@ function hud() {
     time: G.raceT, coins: G.coinCount * COIN, kmh: G.kmh, nitro: G.nitro, tank: G.tank, needGas: G.state === ST.COUNT || G.idleT !== 0, boosting: G.boosting, left: G.raceLen - G.distM,
     gear: G.stats.electric ? 'D' : G.gear + 1, comboP: G.fever > 0 ? G.fever / FEVER_T : G.comboT / COMBO_T, draft: G.draft,
     // a knockout has no line to be near to: the bar shows 300 m either way
-    dots: G.rivals.map((r) => (r.out ? null : clamp(ko ? 0.5 + r.dz / UNITS_PER_M / 600 : r.dist / UNITS_PER_M / G.raceLen, 0, 1))), me: ko ? 0.5 : raceProgress(), danger: G.rivals.some((r) => !r.out && r.dz < 0 && r.dz > -9000),
+    dots: G.rivals.map((r) => (r.out ? null : clamp(ko ? 0.5 + r.dz / UNITS_PER_M / 600 : r.dist / UNITS_PER_M / G.raceLen, 0, 1))), me: ko ? 0.5 : raceProgress(), danger: G.chased = chased(),
   });
 }

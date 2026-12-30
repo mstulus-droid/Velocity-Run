@@ -386,9 +386,9 @@ export class World {
     const F = this.fleet, L = this.glows;
     this.chaserLight = null; this.mirrorOn = false;
     if (!racing) return;
+    this.mirrorOn = !!G.chased;
     for (const r of G.rivals) {
       const row = path.playerRow + r.dz / SEGLEN, kind = F.racer(r.car);
-      if (r.dz < 600 && r.dz > -9000 && !r.out && G.state !== ST.ARRIVE && G.state !== ST.OVER) this.mirrorOn = true;
       if (row < 1 || row > ROAD_ROWS - 8) continue;
       const p = stand(row, r.x), tilt = tiltOf(p.slope, r.yaw), boost = r.boostT > 0 && r.v > 3000, brake = r.braking || r.spin ? 1 : 0;
       r.dip = (r.dip || 0) + ((r.braking ? 0.03 : boost ? -0.03 : 0) - (r.dip || 0)) * Math.min(1, dt * 6);
