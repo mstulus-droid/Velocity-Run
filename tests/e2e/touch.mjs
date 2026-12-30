@@ -97,8 +97,8 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
   assert.equal(await behind(70), false, 'no mirror for somebody far behind');
   assert.equal(await behind(15), true, 'the mirror for somebody close');
   await shot('spion');
-  const [low, far] = await vr(() => [Math.max(...['mirror', 'hLeft', 'lvlBar'].map((id) => document.getElementById(id).getBoundingClientRect().bottom)), __vr.world.project(__vr.G.pos + 16000, 0).y * innerHeight]);
-  assert(low < far - 8, `the mirror ends at ${low.toFixed(0)}, the road ahead begins at ${far.toFixed(0)}`);
+  const low = await vr(() => Math.max(...['mirror', 'hLeft', 'lvlBar'].map((id) => document.getElementById(id).getBoundingClientRect().bottom)));
+  assert(low < height * 0.25, `the mirror and what hangs below it reach down to ${low.toFixed(0)} of ${height}: over a crest the road begins at a third`);
 
   // remembered
   await page.reload({ waitUntil: 'networkidle' });
