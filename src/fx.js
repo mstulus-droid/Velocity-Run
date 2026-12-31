@@ -26,6 +26,7 @@ export function resizeFx() {
 }
 
 export function setProjector(fn) { project = fn; }
+export const where = (z, laneX) => project && project(z, laneX);
 
 export function spark(sx, sy, opts = {}) {
   parts.push({

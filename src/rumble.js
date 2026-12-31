@@ -438,10 +438,10 @@ export function updateRumble(G, dt, hurt) {
     FX.pop(lap === LAPS ? t('lastLap') : t('lap').replace('{n}', lap + '/' + LAPS), 0.36, lap === LAPS ? '#ffd23f' : '#ffffff', 1.9); FX.ring(lap === LAPS ? '#ffd23f' : '#ffffff'); Snd.bottle();
   }
   R.flash = Math.max(0, R.flash - dt * 2.2); R.zapT = Math.max(0, R.zapT - dt);
-  if (R.rollT > 0) {                                         // the button runs through the powers and stops at ours
+  if (R.rollT > 0) {                                         // it runs through the powers, slower and slower, and stops at ours
     R.rollT -= dt;
-    if (R.rollT > 0) UI.rollPower(POWERS[Math.floor(R.rollT * 15) % POWERS.length]);
-    else if (R.mine) { UI.setPower(R.mine); Snd.shield(); FX.pop(t('pw_' + R.mine), 0.46, '#ffd23f', 1.3); }
+    if (R.rollT > 0) UI.rollPower(POWERS[(POWERS.indexOf(R.mine) + Math.floor((R.rollT / ROLL) ** 2 * 11)) % POWERS.length]);
+    else if (R.mine) { UI.setPower(R.mine); Snd.shield(); }
   }
   if (R.shieldT > 0 && (R.shieldT -= dt) <= 0 && G.shield) { G.shield = false; UI.setShield(false); }
 
@@ -457,7 +457,7 @@ export function updateRumble(G, dt, hurt) {
       if (b.gold && !c) { G.nmScore += DROP_PAY; FX.pop(t('dropGot') + ' +' + DROP_PAY, 0.34, '#ffd23f', 1.6); }
       if (!c && R.mine) break;                               // the pay, but the power in hand stays
       if (c) { c.power = kind; c.powerIn = rnd(1.5, 6); c.tries = 0; } else {
-        R.mine = kind; R.rollT = ROLL; Snd.bottle();
+        R.mine = kind; R.rollT = ROLL; UI.takePower(FX.where(b.z, b.x)); Snd.bottle();
       }
       break;
     }

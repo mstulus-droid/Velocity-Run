@@ -9,7 +9,7 @@ import { MEDAL, stakeOf } from './races.js';
 import { save, owns, PARTS, PART_MAX, partLevel, partPrice, statsOf, powerOf, ratingOf, classOf, withPart, jobGoal, jobPay, trial, trialPrice, lookOf, gotLook, nextGoal, record } from './save.js';
 import { talkBefore, bossCar } from './rivals.js';
 import { POWERS, LAPS, RUMBLES, CUP, KEY_COUNT } from './rumble.js';
-import { icon } from './icons.js';
+import { icon, powerIcon } from './icons.js';
 import { STAGES, CLASSES, cupOpen, cupRun, cupTable } from './cup.js';
 import { outline } from './minimap.js';
 
@@ -224,18 +224,40 @@ export const coin = () => replay($('hCoins'));
 export function setPower(kind, on) {
   const b = $('btnPower');
   if (on !== undefined) b.hidden = !on;
-  b.classList.remove('roll'); b.classList.toggle('full', !!kind);
-  b.setAttribute('aria-label', kind ? t('pw_' + kind) : t('pw_none'));
-  b.firstElementChild.replaceChildren(...(kind ? [icon(kind)] : []));
-  if (kind) replay(b);
+  b.setAttribute('aria-label', kind ? t('pw_' + kind) : t('pw_none')); b.classList.remove('wait');
+  const g = $('gotIt'), put = () => { g.hidden = true; b.classList.toggle('full', !!kind); wear(b, kind); if (kind) replay(b); };
+  flight?.cancel(); flight = null;
+  if (!kind || g.hidden) return put();
+  // it has stopped at ours: it swells over the car, then drops into the button in an arc
+  const r = b.getBoundingClientRect(), to = [r.x + r.width / 2, r.y + r.height / 2];
+  wear(g, kind); g.classList.add('won');
+  flight = g.animate([
+    { transform: at(...hover, 1), easing: 'cubic-bezier(.2,1.6,.4,1)' }, { transform: at(...hover, 1.4), offset: 0.38, easing: 'ease-in' },
+    { transform: at((hover[0] + to[0]) / 2, Math.min(hover[1], to[1]) - 26, 1.15), offset: 0.7 }, { transform: at(...to, 0.8) },
+  ], { duration: 680, fill: 'forwards' });
+  flight.onfinish = put;
+}
+let flight = null, hover = [0, 0];
+const at = (x, y, k) => `translate(${x}px,${y}px) translate(-50%,-50%) scale(${k})`;
+/** A power's picture, colour and name on the button or on what flies to it. */
+function wear(box, kind) {
+  box.dataset.kind = kind || '';
+  box.firstElementChild.replaceChildren(...(kind ? [powerIcon(kind)] : []));
+  box.querySelector('b').textContent = kind ? t('pw_' + kind) : '';
+}
+/** Out of the box that was hit, at `p` on the screen (0..1), and up over the car. */
+export function takePower(p) {
+  const g = $('gotIt');
+  hover = [innerWidth / 2, innerHeight * 0.45]; g.hidden = false; g.classList.remove('won'); $('btnPower').classList.add('wait');
+  flight?.cancel();
+  flight = g.animate([{ transform: at((p?.x ?? 0.5) * innerWidth, (p?.y ?? 0.7) * innerHeight, 0.3) }, { transform: at(...hover, 1) }], { duration: 300, easing: 'cubic-bezier(.2,1.5,.4,1)', fill: 'forwards' });
 }
 
 /** Still running through what it could be. */
 export function rollPower(kind) {
-  const b = $('btnPower');
-  if (b.dataset.at === kind && b.classList.contains('roll')) return;
-  b.dataset.at = kind; b.classList.add('roll');
-  b.firstElementChild.replaceChildren(icon(kind));
+  const g = $('gotIt');
+  if (g.dataset.kind === kind) return;
+  wear(g, kind); g.querySelector('svg').animate([{ transform: 'translateY(-22%)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], 70);
 }
 /** The edge of the screen while something is about to land on the player: 'bolt', 'locked', 'bumper' or ''. */
 export function setAlert(what) { const h = $('hud'); if (h.dataset.alert !== what) h.dataset.alert = what; }
@@ -272,7 +294,7 @@ function showRumble(G) {
   $('rumInfo').replaceChildren(...[cup && t('cupRace').replace('{n}', run.i + 1 + '/' + STAGES.length), cup && cityName(race.zone), t('laps').replace('{n}', LAPS), fmtDist(race.len), t('prizeFor').replace('{n}', num(prize(race.level, 1))), best && t('bestTime').replace('{t}', fmtTime(best))].filter(Boolean).map((x) => el('span', '', x)));
   $('rumList').replaceChildren(...POWERS.map((kind) => {
     const b = el('button', 'pow');
-    b.append(icon(kind)); b.setAttribute('aria-label', t('pw_' + kind)); mark(b, kind === power);
+    b.append(powerIcon(kind)); b.dataset.kind = kind; b.setAttribute('aria-label', t('pw_' + kind)); mark(b, kind === power);
     b.onclick = () => { power = kind === power ? null : kind; showRumble(G); };
     return b;
   }));

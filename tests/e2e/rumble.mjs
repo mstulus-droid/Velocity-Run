@@ -69,7 +69,7 @@ const results = await page.evaluate(async () => {
   is('our bumper throws who we run into, spinning, and the next one for more', rammed.hits === 2 && rammed.high > 2500 && rammed.turned >= 2 && rammed.pay >= 1500 && !rammed.own, JSON.stringify(rammed));
   is('without it nobody flies', plain.hits === 0 && plain.high === 0, JSON.stringify(plain));
   is('a shield takes the first knock', kept2.hits <= 2 && G.rivals[0].shieldT <= 0, JSON.stringify(kept2));
-  begin(); run(9, () => far()); Object.assign(G.rivals[0], { dist: G.distM * 110 + 3500, v: G.speed, x: 0, vx: 0, spin: null, bottles: 0 }); G.rum.boxes = []; G.rum.mine = 'bumper'; press();
+  begin(); run(9, () => far()); G.speed = 7000; Object.assign(G.rivals[0], { dist: G.distM * 110 + 3500, v: G.speed, x: 0, vx: 0, spin: null, bottles: 0 }); G.rum.boxes = []; G.rum.mine = 'bumper'; press();
   { let got = 0; run(6, () => { others(); G.playerX = G.vx = 0; if (!G.rivals[0].spin) G.rivals[0].x = 0; if (!got && G.rum.hits) got = G.raceT; }); is('a car 30 m ahead at full speed is caught in time', got > 0, got); }
   begin(); run(3, () => far()); G.rum.mine = 'bumper'; press(); run(2, () => far()); const alone = G.rum.hunt; Object.assign(G.rivals[0], { dist: G.distM * 110 + 4000, v: G.speed }); run(0.1, () => far(1)); const after = G.rum.hunt; run(4.5, () => far());
   is('it pulls us towards somebody ahead, not away from the rest, and wears off', !alone && after && G.rum.ramT <= 0 && !G.rum.hunt);

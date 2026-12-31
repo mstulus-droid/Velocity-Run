@@ -119,6 +119,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 .bar.thin i{background:#fff}
 #shieldIco{position:absolute;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:16px;font-size:13px;font-weight:700;color:var(--cyan);display:none;text-shadow:0 1px 4px rgba(0,0,0,.8)}
 #shieldIco.on{display:block}
+#shieldIco:has(~ #touchHint.on){bottom:calc(162px + env(safe-area-inset-bottom,0px))}
 
 .hudbtns{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:12px;display:flex;gap:10px}
 .iconbtn{pointer-events:auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--glass);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s}
@@ -132,14 +133,24 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 #btnNitro.ready{box-shadow:0 0 20px rgba(127,233,255,.4)}
 #btnNitro.boost{background:var(--cyan);color:#032028;box-shadow:0 0 34px rgba(127,233,255,.75)}
 #btnPower{position:absolute;bottom:calc(156px + env(safe-area-inset-bottom,0px));right:12px;width:74px;height:74px;border-radius:50%;border:2px dashed rgba(255,197,61,.45);background:rgba(40,24,0,.45);color:var(--yellow);pointer-events:auto;cursor:pointer;touch-action:none}
-#btnPower svg{display:block;width:40px;height:40px;margin:auto}
+#btnPower svg{display:block;width:50px;height:50px;margin:auto}
+/* tiap power punya warna sendiri, di tombolnya dan di yang terbang ke tombol */
+[data-kind=twister]{--pc:#2f8f63}[data-kind=bolt]{--pc:#5a35d6}[data-kind=bumper]{--pc:#d0382a}[data-kind=wave]{--pc:#c02a86}[data-kind=oil]{--pc:#d98a14}[data-kind=shield]{--pc:#146a9c}
+#btnPower b,#gotIt b{position:absolute;left:50%;transform:translateX(-50%);padding:2px 6px;border-radius:4px;background:#10131c;color:#fff;font:700 11px/1.2 'Outfit',sans-serif;white-space:nowrap}
+#btnPower b{bottom:-7px}
+#btnPower b:empty,#gotIt:not(.won) b{display:none}
+#gotIt{position:fixed;left:0;top:0;width:66px;height:66px;border-radius:50%;border:3px solid #fff;background:var(--pc);display:grid;place-items:center;overflow:hidden;z-index:5;pointer-events:none;will-change:transform}
+#gotIt[hidden]{display:none}
+#gotIt svg{display:block;width:50px;height:50px}
+#gotIt.won{overflow:visible;box-shadow:0 0 0 5px color-mix(in srgb,var(--pc) 45%,transparent),0 0 40px #fff}
+#gotIt b{bottom:-9px}
 #btnPower kbd{position:absolute;right:-4px;top:-4px;padding:3px 8px;border-radius:5px;border:1px solid var(--yellow);background:#1c1200;font:700 12px 'JetBrains Mono',monospace}
-#btnPower.full{border-style:solid;background:rgba(70,42,0,.8);box-shadow:0 0 26px rgba(255,197,61,.6)}
-#btnPower.on{animation:gotPower .5s cubic-bezier(.16,1,.3,1)}
-@keyframes gotPower{from{transform:scale(1.7) rotate(-14deg);box-shadow:0 0 60px var(--yellow)}}
-#btnPower.roll{border-style:solid;background:rgba(70,42,0,.8)}
-#btnPower.roll svg{animation:rollIcon .07s linear}
-@keyframes rollIcon{from{transform:translateY(-60%);opacity:.2}}
+#btnPower.full{border:3px solid #fff;background:var(--pc);box-shadow:0 0 22px var(--pc)}
+#btnPower.full.on{animation:gotPower .45s cubic-bezier(.2,1.6,.4,1)}
+#btnPower.full.on::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:4px solid #fff;animation:gotRing .5s ease-out forwards}
+@keyframes gotPower{from{transform:scale(.72)}}
+@keyframes gotRing{to{transform:scale(2);opacity:0}}
+#btnPower.wait{border-color:#fff}
 #btnNitro svg,#btnGas,#btnBrake,#arrows,.btn.btnSteer{display:none}
 /* layar sentuh: pedal gas dan rem untuk jempol kanan, nitro bulat kecil di kiri atas gas. Kotak #pedals lebih luas
    daripada pedalnya karena jempol sering meleset; input.js memilih yang terdekat */
@@ -158,7 +169,8 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 @keyframes gasPulse{to{border-color:var(--green);box-shadow:0 0 30px rgba(61,255,176,.8)}}
 .touch #pedals #btnNitro{right:calc(var(--gas) + 20px);bottom:106px;width:56px;height:56px;padding:0}
 .touch #pedals #btnPower{right:calc(12px + (var(--gas) - 62px)/2);bottom:143px;width:62px;height:62px;padding:0}
-.touch #btnPower svg{width:34px;height:34px}
+.touch #btnPower svg{width:40px;height:40px}
+#btnPower.full svg,#gotIt.won svg{position:relative;top:-4px}
 .touch #btnPower kbd{display:none}
 .touch #btnNitro span{display:none}
 .touch #btnNitro svg{display:block;width:26px;height:26px;margin:auto}
@@ -308,9 +320,9 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 .m1{color:#ffd23f}.m2{color:#d5dce6}.m3{color:#d98a4a}.cls.on svg{color:inherit}
 #cupNow{margin:6px 0}
 #rumList{margin-top:9px}
-.pow{width:48px;height:48px;border:0;border-radius:5px;background:var(--ink);color:var(--sun);display:grid;place-items:center;cursor:pointer}
-.pow svg,#btnPower svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.pow svg{width:32px;height:32px}
+.pow{width:48px;height:48px;border:0;border-radius:5px;background:var(--pc);color:var(--sun);display:grid;place-items:center;cursor:pointer}
+.pow svg,#btnPower svg,#gotIt svg{stroke:#10131c;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.pow svg{width:36px;height:36px}
 #rumWhat{min-height:2.56em;max-width:66ch;margin-top:8px}
 #rumKeys{max-width:74ch;font-size:16px;color:#d6e2cf}
 
@@ -342,7 +354,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
   #raceRule,#raceInfo,#rumInfo,#raceUI .jobs,#raceUI .talk{font-size:15px}#raceUI .jobs{margin-top:2px;gap:0 14px}
   #btnPlay{padding:17px 24px 15px;font-size:36px}#rumStart{padding:18px 16px;font-size:19px}.pane .go{gap:9px}
   #rumName{margin:15px 0 7px;font-size:30px}.track{width:82px;padding:5px 3px 6px;font-size:14px}.track svg{width:30px;height:30px;margin-bottom:2px}
-  .pow{width:44px;height:44px}.pow svg{width:28px;height:28px}#rumList{margin-top:5px;gap:6px}#rumWhat{margin-top:4px}#rumKeys{display:none}
+  .pow{width:44px;height:44px}.pow svg{width:32px;height:32px}#rumList{margin-top:5px;gap:6px}#rumWhat{margin-top:4px}#rumKeys{display:none}
   #cupNow{margin:3px 0}
 }
 /* HP tegak: dunia atas dan bawah. Yang tidak dipilih tersisa di tepinya sendiri */
@@ -649,6 +661,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
   </svg>
   <div id="combo">COMBO ×2</div>
   <div id="lvlBanner"><b></b><i></i><span></span></div>
+  <div id="gotIt" hidden><i></i><b></b></div>
   <div id="shieldIco">◈ <span data-key="shield">PERISAI</span></div>
   <div id="touchHint">◄ <span data-key="steer2">HP: GESER</span> ►</div>
   <div id="speedWrap">
@@ -660,7 +673,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
     <button id="btnGas" data-key="gas">GAS</button>
     <button id="btnBrake" data-key="brake">REM</button>
     <button id="btnNitro" aria-label="Nitro"><span>NITRO</span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 1c1 5 6 7 6 13a7 7 0 0 1-14 0c0-3 1-5 3-7 0 2 1 3 2 3 2-2 1-6 3-9zm-1 12c-2 2-3 3-3 5a3 3 0 0 0 6 0c0-2-2-3-3-5z"/></svg><b></b></button>
-    <button id="btnPower" hidden><i></i><kbd>E</kbd></button>
+    <button id="btnPower" hidden><i></i><b></b><kbd>E</kbd></button>
   </div>
   <div id="arrows"><b>◄</b><b>►</b></div>
   <div class="hudbtns">

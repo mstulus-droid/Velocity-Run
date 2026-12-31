@@ -94,9 +94,9 @@ function gap(a, b) {
   if (d > track.length / 2) d -= track.length;
   return d;
 }
-function laneBusy(z, lx) {
+function laneBusy(z, lx, self) {
   if (closedLane(z, lx, 12)) return true;
-  for (const c of G.cars) if (!c.fly && Math.abs(gap(c.z, z)) < SEGLEN * 9 && Math.abs(c.x - lx) < 0.5) return true;
+  for (const c of G.cars) if (c !== self && !c.fly && Math.abs(gap(c.z, z)) < SEGLEN * 9 && Math.abs(c.x - lx) < 0.5) return true;
   for (const r of G.rivals) if (Math.abs(gap((G.pos + r.dz + track.length) % track.length, z)) < SEGLEN * 7 && Math.abs(r.x - lx) < 0.5) return true;
   return false;
 }
@@ -118,13 +118,14 @@ let lastPlaced = null;
 function placeCar(c, zMin = SEGLEN * 185, zMax = SEGLEN * 400) {
   const D = G.diff;
   const mate = lastPlaced;
-  const convoy = mate && mate !== c && !mate.fly && Math.random() < D.convoy && wrapDz(mate.z) > SEGLEN * 185;
+  const beside = mate && mate !== c && !mate.fly && Math.random() < D.convoy && wrapDz(mate.z) > SEGLEN * 185 ? LANE_X.find((l) => !laneBusy(mate.z, l)) : undefined;
+  const convoy = beside !== undefined;
   let z, lx;
   if (convoy) {                       // side by side with the previous car
     z = mate.z;
-    lx = LANE_X.find((l) => !laneBusy(z, l)) ?? anyLane();
+    lx = beside;
   } else {
-    for (let i = 0; i < 6; i++) { z = (G.pos + rnd(zMin, zMax)) % track.length; lx = anyLane(); if (!laneBusy(z, lx)) break; }
+    for (let i = 0; i < 24; i++) { z = (G.pos + rnd(zMin, zMax)) % track.length; lx = anyLane(); if (!laneBusy(z, lx)) break; }
   }
   if (closedLane(z, lx, 12)) lx = 0;
   const truck = Math.random() < D.truck, called = !truck && !convoy && Math.random() < D.rescue && !G.cars.some((o) => KINDS[o.kind]?.rescue);
@@ -224,8 +225,9 @@ function driveCar(c, dt) {
     }
     if (closedLane(c.z, c.x, 60)) {        // road works ahead: out of this lane, or wait until there is room
       const w = track.works.find((o) => Math.abs(o.lane - c.x) < 0.4 && gap(c.z, o.to * SEGLEN) > 0), room = gap(c.z, w.from * SEGLEN) - SEGLEN * 9;
-      dodge = !laneBusy(c.z, 0) && !closedLane(c.z, 0, 12);
-      if (!dodge) want = Math.min(want, Math.max(room, 0) * 1.2);
+      dodge = !laneBusy(c.z, 0, c) && !closedLane(c.z, 0, 12);
+      want = Math.min(want, Math.max(room * 0.6, dodge ? 400 : 0));      // no speeding up before it is out of the lane
+      if (dodge && c.tx) { c.tx = 0; c.signal = 0; c.changeT = rnd(2.5, 7); c.blink = -Math.sign(w.lane); }
     }
     c.braking = want < c.speed * 0.93;
     c.speed += (want - c.speed) * Math.min(1, dt * 2.5);

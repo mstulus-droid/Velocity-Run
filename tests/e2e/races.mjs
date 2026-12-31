@@ -54,8 +54,8 @@ const results = await page.evaluate(() => {
   place(board.z / SEG - 6, board.x); G.speed = 7000; G.rivals.forEach((r) => { r.dist = 1e7; }); alone();
   const v0 = G.speed; run(0.35, alone);
   is('a board costs speed, not the race', board.fly && G.speed < v0 * 0.75 && G.state === ST.PLAY, Math.round(G.speed));
-  let inClosed = 0;
-  for (let L = 3; L <= 9; L += 2) { begin(L); newGame(); G.countT = 0.001; run(45, () => { G.graceT = 9; G.playerX = 0; for (const o of G.cars) if (!o.fly && !o.wreck) for (const k of track.works) if (Math.abs(k.lane - o.x) < 0.3 && o.z / SEG > k.from + 1 && o.z / SEG < k.to) inClosed++; }); }
+  let inClosed = 0;      // not counting who is next to us: we cannot be hurt here and push them about
+  for (let L = 3; L <= 9; L += 2) { begin(L); newGame(); G.countT = 0.001; run(45, () => { G.graceT = 9; G.playerX = 0; for (const o of G.cars) if (!o.fly && !o.wreck && Math.abs(o.z - G.pos) > 12 * SEG) for (const k of track.works) if (Math.abs(k.lane - o.x) < 0.3 && o.z / SEG > k.from + 1 && o.z / SEG < k.to) inClosed++; }); }
   is('traffic keeps out of closed lanes', inClosed === 0, inClosed);
 
   /* rain halfway */

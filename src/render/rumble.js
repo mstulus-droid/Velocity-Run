@@ -18,13 +18,13 @@ function paint(w, draw) {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return map;
 }
-/** The box: a dark face, a bright frame and a bolt on every side. */
+/** The box: a dark face, a bright frame and a question mark on every side (a bolt there looked like a promise of thunder). */
 const face = () => paint(128, (x) => {
   x.fillStyle = '#2a0f52'; x.fillRect(0, 0, 128, 128);
   x.strokeStyle = '#ffc42e'; x.lineWidth = 16; x.strokeRect(8, 8, 112, 112);
-  x.fillStyle = '#fff6d8'; x.beginPath();
-  for (const [a, b] of [[74, 24], [36, 72], [60, 72], [52, 106], [92, 56], [67, 56]]) x.lineTo(a, b);
-  x.fill();
+  x.strokeStyle = x.fillStyle = '#fff6d8'; x.lineWidth = 15; x.lineCap = x.lineJoin = 'round';
+  x.beginPath(); x.arc(64, 48, 19, -2.9, 0.75); x.quadraticCurveTo(64, 68, 64, 77); x.stroke();
+  x.beginPath(); x.arc(64, 98, 9, 0, 7); x.fill();
 });
 /** A puddle with ragged edges and the colours oil has in the light. */
 const puddle = () => paint(256, (x) => {
