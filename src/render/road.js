@@ -104,7 +104,7 @@ export class Road {
     this.uniforms = {
       ...shared,
       uAsphalt: { value: pal.asphalt }, uEdge: { value: pal.edge }, uLow: { value: pal.low }, uGround: { value: pal.ground }, uWin: { value: pal.win },
-      uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uCity: { value: 0 },
+      uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uSand: { value: 0 }, uSea: { value: 0 }, uPetals: { value: 0 }, uCity: { value: 0 },
       uCar: { value: new THREE.Vector4() }, uChaser: { value: new THREE.Vector4() }, uLampsOn: { value: 1 }, uKerb: { value: 0 }, uWild: { value: 0 },
       uMirror: { value: null }, uMirrorOn: { value: 0 }, uPlane: { value: ROAD_TOP },
     };
@@ -112,7 +112,7 @@ export class Road {
 
     this.surface = new Ribbon([[-WALL, ROAD_TOP], [0, ROAD_TOP], [WALL, ROAD_TOP]], make(`
       varying vec3 vRoad, vW; varying vec4 vMir;
-      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uMirrorOn, uKerb, uWild; uniform sampler2D uMirror;
+      uniform vec3 uAsphalt, uEdge, uLow; uniform float uWet, uRain, uSnow, uSand, uPetals, uMirrorOn, uKerb, uWild; uniform sampler2D uMirror;
       float line(float x, float at, float half_){ float w = fwidth(x); return smoothstep(half_ + w, max(half_ - w, 0.), abs(x - at)) * min(1., half_ / w * 1.6); }
       void main(){
         vec2 at = vRoad.xy; float x = abs(at.x);
@@ -144,6 +144,7 @@ export class Road {
         float drift = smoothstep(1.12, 1.56, x + (broad.b - .5) * .5);
         c = mix(c, vec3(.55, .62, .68), uSnow * max(drift, smoothstep(.62, .3, track + .35 * broad.g) * .06));
         c = mix(c, vec3(.36, .23, .14), uSand * drift * .8);
+        c = mix(c, vec3(.8, .42, .54) * (.7 + .6 * fine.g), uPetals * (1. - vRoad.z) * drift * smoothstep(.5, .6, texture2D(uNoise, at * vec2(5.5, 1.6)).r * .55 + broad.g * .25 + drift * .2) * .85);      // blown together under the walls; the lanes stay clear, or it looks like oil
 
         // out in the country a short cut is a track of earth and stones, with a ridge of grass between the ruts
         float path_ = uWild * smoothstep(1.5, 1.62, x + (fine.g - .5) * .16);
@@ -251,7 +252,7 @@ export class Road {
 
     /* ground: pavement, sand, snow or sea */
     const land = make(`
-      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uGround, uLow, uWin, uEdge; uniform float uSnow, uSand, uSea, uCity, uWet, uMirrorOn; uniform sampler2D uMirror;
+      varying vec3 vRoad, vW; varying vec4 vMir; uniform vec3 uGround, uLow, uWin, uEdge; uniform float uSnow, uSand, uSea, uPetals, uCity, uWet, uMirrorOn; uniform sampler2D uMirror;
       void main(){
         vec2 at = vRoad.xy; float x = abs(at.x);
         vec3 V = normalize(cameraPosition - vW);
@@ -260,6 +261,10 @@ export class Road {
         float slab = max(step(.97, fract(at.x * 3.)), step(.96, fract(at.y)));
         pave = mix(pave, uGround * 2.1 * (.8 + .4 * a.r) * (1. - .35 * slab), smoothstep(2.75, 2.7, x));
         vec3 sand = uGround * (.55 + .9 * b.g) * (.85 + .3 * sin(at.x * 34. + b.b * 22. + a.g * 3.) * exp(-vDepth / 16000.));
+        // a lawn, with the blossom lying where it fell
+        vec3 lawn = mix(vec3(.05, .085, .03), vec3(.13, .17, .055), a.g * .6 + b.g * .5) * (.8 + .4 * a.r);
+        lawn = mix(lawn, vec3(.74, .38, .5) * (.7 + .5 * a.b), smoothstep(.5, .72, a.r * .45 + b.b * .55 + .16 * smoothstep(5., 2., x)) * .85);
+        pave = mix(pave, lawn, uPetals);
         vec3 snow = uGround * (.62 + .6 * b.g) + step(.985, a.r) * .4 * exp(-vDepth / 9000.);
         vec3 c = mix(mix(pave, sand, max(uSand, uSea * .6)), snow, uSnow);
         vec3 l = uAmb * .75 + uSunCol * .3 + lampLight(vec2(at.x * .85, at.y)) * smoothstep(4.5, 1.6, x) + uFlash * vec3(.5, .6, .8);
@@ -293,7 +298,7 @@ export class Road {
   update({ car, chaser, mirror, lightsOnly, plane, rain, lamps }) {
     const u = this.uniforms, s0 = path.segIndex[0];
     for (let i = 0; i < ROWS; i++) this.inside[i] = track.segments[path.segIndex[i]].tunnel ? 1 : 0;
-    u.uWet.value = pal.wet; u.uRain.value = rain; u.uSnow.value = pal.snow; u.uSand.value = pal.sand; u.uSea.value = pal.sea; u.uCity.value = pal.city;
+    u.uWet.value = pal.wet; u.uRain.value = rain; u.uSnow.value = pal.snow; u.uSand.value = pal.sand; u.uSea.value = pal.sea; u.uPetals.value = pal.petals; u.uCity.value = pal.city;
     u.uCar.value.set(car.lat, s0 + car.row, car.on, 0);
     u.uChaser.value.set(chaser?.lat ?? 0, s0 + (chaser?.row ?? 0), chaser?.on ?? 0, 0);
     u.uMirror.value = mirror; u.uMirrorOn.value = mirror ? (lightsOnly ? 2 : 1) : 0;

@@ -54,7 +54,7 @@ export const ZONES = [
     top: 0x070a1e, mid: 0x3a1746, low: 0xe8622e, fog: 0x3b1c3c, sunA: 0xffd9a0, sunB: 0xff5a2a, halo: 0xff6a3c,
     edge: 0xff2e7a, lamp: 0xffb066, ground: 0x15121a, asphalt: 0x2a2930,
     far: 0x2a1838, near: 0x140d1e, hemi: 0xb06a90, win: 0xffd2a0 },
-  { id: 'Bukit Sakura', en: 'Sakura Hills', weather: 'petal', city: 0.3, flora: 'sakura', side: 'pave',
+  { id: 'Bukit Sakura', en: 'Sakura Hills', weather: 'petal', city: 0.12, flora: 'none', side: 'pave', grow: 'sakura', petals: 1,
     aurora: 0, sun: 0.14, sunY: 0.09, sunK: 2, cloud: 0.4, stars: 0.3, wet: 0.2,
     top: 0x1a1c50, mid: 0x6a4a8e, low: 0xff9ab0, fog: 0x7a5a80, sunA: 0xfff0e6, sunB: 0xffa8b8, halo: 0xff8aa8,
     edge: 0xff7ac0, lamp: 0xffd2c0, ground: 0x2c3a26, asphalt: 0x302e38,

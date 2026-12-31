@@ -8,11 +8,11 @@ import { hash, HEAD, FINISH } from './geo.js';
 import { LIGHT } from './road.js';
 import { LAND, mix } from './land.js';
 
-const CELL = { leaf: [0, 0.5], fir: [0.5, 0.5], grass: [0, 0], bloom: [0.5, 0] };
+const T3 = 1 / 3, CELL = { leaf: [0, 0.5], fir: [T3, 0.5], grass: [0, 0], bloom: [T3, 0], cherry: [2 * T3, 0.5] };
 
-/** One picture with all of them, 2 x 2. */
+/** One picture with all of them, 3 x 2. */
 function leafTexture() {
-  const S = 1024, h = S / 2, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = 1024, h = S / 2, c = document.createElement('canvas'); c.width = S * 1.5; c.height = S;
   const x = c.getContext('2d'); let seed = 5; const r = (b, a) => b + (a - b) * hash(seed++);
   const cell = (cx, cy, draw) => { x.save(); x.beginPath(); x.rect(cx * h + 4, cy * h + 4, h - 8, h - 8); x.clip(); x.translate(cx * h, cy * h); draw(); x.restore(); };
   // a bunch of broad leaves, the dark ones behind
@@ -51,13 +51,22 @@ function leafTexture() {
       x.fillStyle = '#d98a12'; x.beginPath(); x.arc(px, py, k * 0.45, 0, 7); x.fill();
     }
   });
+  // cherry blossom: bunches of small five-petalled flowers, the ones at the back in shade
+  cell(2, 0, () => {
+    for (let i = 0; i < 300; i++) {
+      const a = r(0, 6.283), d = Math.sqrt(r(0, 1)) * h * 0.41, k = r(8, 14), px = h / 2 + Math.cos(a) * d, py = h / 2 + Math.sin(a) * d, t = i / 300;
+      x.fillStyle = `hsl(${r(334, 348)},${r(50, 70)}%,${70 + 17 * t + r(0, 7)}%)`;
+      for (let p = 0; p < 5; p++) { const b = a + p * 1.2566; x.beginPath(); x.arc(px + Math.cos(b) * k * 0.8, py + Math.sin(b) * k * 0.8, k * 0.62, 0, 7); x.fill(); }
+      x.fillStyle = `hsl(340,58%,${62 + 10 * t}%)`; x.beginPath(); x.arc(px, py, k * 0.26, 0, 7); x.fill();
+    }
+  });
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
   tex.premultiplyAlpha = true;          // so that small copies keep the colour of the leaves and do not fade to black
   return tex;
 }
 
 const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); }, times = (v, k) => v.map((x) => x * k);
-/** Collects cards and wood into one geometry. aHow: how far it sways, how much light reaches it (`root`: at its lower end), 1 = wood. */
+/** Collects cards and wood into one geometry. aHow: how far it sways, how much light reaches it (`root`: at its lower end), 1 = wood, -1 = blossom. */
 class Plant {
   constructor() { this.pos = []; this.nor = []; this.uv = []; this.how = []; this.idx = []; }
   /** A picture around `mid`, `w` and `h` its half sides as vectors, `n` where it faces for the light. */
@@ -65,7 +74,7 @@ class Plant {
     const b = this.pos.length / 3, [cu, cv] = CELL[cell], q = 0.006;
     for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       this.pos.push(...mid.map((m, k) => m + w[k] * i + h[k] * j)); this.nor.push(...n);
-      this.uv.push(cu + (i > 0 ? 0.5 - q : q), cv + (j > 0 ? 0.5 - q : q)); this.how.push(j > 0 ? sway1 : sway0, j > 0 ? light : root, 0);
+      this.uv.push(cu + (i > 0 ? T3 - q : q), cv + (j > 0 ? 0.5 - q : q)); this.how.push(j > 0 ? sway1 : sway0, j > 0 ? light : root, cell === 'cherry' ? -1 : 0);
     }
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
@@ -73,7 +82,7 @@ class Plant {
     const N = 6, b = this.pos.length / 3;
     points.forEach((p, i) => { for (let k = 0; k < N; k++) {
       const a = (k / N) * 6.283, r = mix(r0, r1, i / (points.length - 1));
-      this.pos.push(p[0] + Math.cos(a) * r, p[1], p[2] + Math.sin(a) * r); this.nor.push(Math.cos(a), 0.1, Math.sin(a)); this.uv.push(0.25, 0.75); this.how.push(p[1] / 9000, 0.8, 1);      // that spot is all leaf, or the shadow would have no trunk
+      this.pos.push(p[0] + Math.cos(a) * r, p[1], p[2] + Math.sin(a) * r); this.nor.push(Math.cos(a), 0.1, Math.sin(a)); this.uv.push(T3 / 2, 0.75); this.how.push(p[1] / 9000, 0.8, 1);      // that spot is all leaf, or the shadow would have no trunk
       if (i) { const o = b + (i - 1) * N, c = (k + 1) % N; this.idx.push(o + k, o + c, o + N + c, o + k, o + N + c, o + N + k); }
     } });
   }
@@ -100,17 +109,27 @@ function fir(tiers, arms, wide) {
   return p.done();
 }
 /** Bunches of leaves over a round crown. */
-function crown(p, [cx, cy, cz], [rx, ry], n, size, salt) {
+function crown(p, [cx, cy, cz], [rx, ry], n, size, salt, cell = 'leaf') {
   for (let i = 0; i < n; i++) {
     const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996 + salt, r = Math.sqrt(1 - y * y), out = [Math.cos(a) * r, y, Math.sin(a) * r], k = 0.5 + 0.55 * hash(i * 7 + salt * 100), s = size * (0.8 + 0.45 * hash(i * 3 + 5));
     const side = unit([-out[2] + 0.001, 0.3 * (hash(i + 900) - 0.5), out[0]]), up = unit([out[1] * side[2] - out[2] * side[1], out[2] * side[0] - out[0] * side[2], out[0] * side[1] - out[1] * side[0]]);
-    p.card('leaf', [cx + out[0] * rx * k, cy + y * ry * k, cz + out[2] * rx * k], times(side, s), times(up, s), unit([out[0], y + 0.35, out[2]]), 0.3, 0.55, clamp(0.52 + 0.5 * y * k + 0.2 * (k - 0.6), 0.3, 1));
+    p.card(cell, [cx + out[0] * rx * k, cy + y * ry * k, cz + out[2] * rx * k], times(side, s), times(up, s), unit([out[0], y + 0.35, out[2]]), 0.3, 0.55, clamp(0.52 + 0.5 * y * k + 0.2 * (k - 0.6), 0.3, 1));
   }
 }
 function broad(share, size) {
   const p = new Plant();
   p.wood([[0, -200, 0], [40, 900, 20], [-30, 2100, 0], [30, 3100, 30]], 170, 60); p.wood([[0, 1500, 0], [600, 2400, 200]], 80, 35); p.wood([[0, 1700, 0], [-560, 2500, -260]], 80, 35);
   crown(p, [0, 3250, 0], [1350, 1150], 34 * share, 720 * size, 0); crown(p, [760, 2500, 260], [760, 600], 12 * share, 560 * size, 2); crown(p, [-720, 2600, -300], [760, 620], 12 * share, 560 * size, 4);
+  return p.done();
+}
+/** A cherry tree: it forks low and spreads into a wide, flat umbrella of blossom. */
+function cherry(share, size) {
+  const p = new Plant();
+  p.wood([[0, -200, 0], [50, 600, 20], [-30, 1250, 0]], 190, 120);
+  const arms = [[0.3, 1250, 2500], [1.6, 950, 2750], [2.7, 1300, 2450], [4, 1000, 2800], [5.2, 1200, 2550]];
+  for (const [a, l, y] of arms) { const c = Math.cos(a), s = Math.sin(a); p.wood([[-20, 1050, 0], [c * l * 0.35, 1650, s * l * 0.35], [c * l, y, s * l]], 95, 28); }
+  crown(p, [0, 3150, 0], [1150, 620], 24 * share, 640 * size, 0, 'cherry');
+  arms.forEach(([a, l, y], i) => crown(p, [Math.cos(a) * l, y + 130, Math.sin(a) * l], [720, 430], 11 * share, 520 * size, i + 1, 'cherry'));
   return p.done();
 }
 function bush() { const p = new Plant(); crown(p, [0, 330, 0], [560, 420], 13, 430, 1); return p.done(); }
@@ -151,7 +170,7 @@ export class Stand {
   end() { this.mesh.instanceMatrix.needsUpdate = this.spot.needsUpdate = true; }
 }
 
-/** fir, broad, bush, grass and bloom, each a Stand; firFar and broadFar are the same trees out of fewer cards.   `many`: a share of the full number. */
+/** fir, broad, cherry, bush, grass and bloom, each a Stand; firFar, broadFar and cherryFar are the same trees out of fewer cards.   `many`: a share of the full number. */
 export function plants(parent, uniforms, many) {
   const map = leafTexture();
   const mat = new THREE.ShaderMaterial({
@@ -169,18 +188,18 @@ export function plants(parent, uniforms, many) {
         vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: LAND + `
-      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf;
+      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf; uniform float uPetals;
       void main(){
         vec3 V = normalize(vW - cameraPosition), N = normalize(vN), c; float a = 1.;
         if (vHow.z > .5) c = vec3(.11, .085, .06) * (1. - .75 * uLava) * (.6 + .8 * texture2D(uNoise, vec2(vW.x / 700., vW.y / 2400.)).g);
         else {
-          vec4 t = texture2D(uLeaf, vUv); vec2 px = fwidth(vUv) * 1024.;
+          vec4 t = texture2D(uLeaf, vUv); vec2 px = fwidth(vUv) * vec2(1536., 1024.);
           a = t.a * (1. + .22 * max(log2(max(px.x, px.y)), 0.));                      // small copies thin out: give them back what they lost
           a = (a - .45) / max(fwidth(a), .02) + .5; if (a < .3) discard;
-          c = t.rgb / max(t.a, .02); c *= c * mix(vec3(.8, .95, .75), vec3(1.25, 1.02, .6), vSpot.x);
+          c = t.rgb / max(t.a, .02); c *= c * (vHow.z < -.5 ? mix(vec3(1.05, .78, .9), vec3(1.1, 1.02, 1.04), vSpot.x) : mix(vec3(.8, .95, .75), vec3(1.25, 1.02, .6), vSpot.x) * mix(vec3(1.), vec3(.42, .56, .62), uPetals));
         }
-        float sun = max(dot(N, uSunDir) * .75 + .25, 0.) * vCloud, through = (1. - vHow.z) * pow(max(dot(V, uSunDir), 0.), 2.5);
-        vec3 l = (uAmb * (.6 + .4 * N.y) * (1. + .5 * uDay) + uSunCol * sun * mix(.5, 1.15, uDay) + uSunCol * vec3(1.05, 1.2, .35) * through * mix(.5, 1.5, uDay)) * vHow.y + uFlash * vec3(.4, .5, .7);
+        float sun = max(dot(N, uSunDir) * .75 + .25, 0.) * vCloud, through = step(vHow.z, .5) * pow(max(dot(V, uSunDir), 0.), 2.5);
+        vec3 l = (uAmb * (.6 + .4 * N.y) * (1. + .5 * uDay) + uSunCol * sun * mix(.5, 1.15, uDay) + uSunCol * (vHow.z < -.5 ? vec3(1.3, .85, .95) : vec3(1.05, 1.2, .35)) * through * mix(.5, 1.5, uDay)) * vHow.y + uFlash * vec3(.4, .5, .7);
         l += vLamp;
         gl_FragColor = vec4(mist(c * l, vW.y - uHere, vSpot.yz), min(a, 1.));
         gl_FragColor.rgb *= 1. - .5 * uSand;      // beside a city's road at night the leaves are not on show
@@ -188,6 +207,6 @@ export function plants(parent, uniforms, many) {
       }`,
   });
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.4, side: THREE.DoubleSide });
-  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['bush', bush(), 130, depth], ['snag', snag(), 90, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
+  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['bush', bush(), 130, depth], ['cherry', cherry(1, 1), 60, depth], ['cherryFar', cherry(0.5, 1.4), 130, depth], ['snag', snag(), 90, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
     .map(([k, geo, max, d]) => [k, new Stand(parent, geo, mat, Math.round(max * many), d)]));
 }

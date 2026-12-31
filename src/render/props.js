@@ -72,15 +72,7 @@ function cactus() {
   const tip = (x, y, r) => tinted(placed(new THREE.SphereGeometry(r, 8, 6), x, y, 0), G);
   return concat([tube([[0, 0, 0], [0, 900, 0], [10, 1900, 0]], 125, 115, G), tip(10, 1900, 115), arm(1, 850, 850), tip(360, 1700, 75), arm(-1, 600, 700), tip(-360, 1300, 75)]);
 }
-function sakura() {
-  const parts = [tube([[0, 0, 0], [40, 500, 0], [-60, 1150, 30]], 105, 65, 0x3a2824, 5), tube([[0, 800, 0], [-300, 1300, 40], [-560, 1650, 60]], 55, 25, 0x3a2824, 4), tube([[0, 900, 0], [260, 1350, -40], [520, 1600, -60]], 55, 25, 0x3a2824, 4)];
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4, r = i ? 560 : 0, y = 1650 + (i % 3) * 230;
-    parts.push(tinted(placed(rough(new THREE.IcosahedronGeometry(470 - (i % 3) * 60, 2), 150), Math.cos(a) * r, y, Math.sin(a) * r), [0xe890b0, 0xf4b4cc, 0xd87aa0][i % 3]));
-  }
-  return concat(parts);
-}
-const FLORA = { palm, pine, tree, cactus, sakura };
+const FLORA = { palm, pine, tree, cactus };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
