@@ -25,27 +25,12 @@ const tube = (points, r0, r1, hex, seg = 8) => {
   return tinted(g, hex);
 };
 
-function palm() {
-  const parts = [tube([[0, 0, 0], [60, 900, 0], [220, 1900, 0], [470, 2850, 0]], 95, 55, 0x4a3a2c, 10)];
-  for (let i = 0; i < 15; i++) {
-    const a = (i / 15) * 6.283 + hash(i) * 0.3, rise = 0.2 + hash(i + 40) * 0.9, len = 1150 + hash(i + 80) * 350, N = 7, pos = [], idx = [];
-    for (let k = 0; k <= N; k++) {              // a folded leaf that arches and hangs
-      const t = k / N, r = len * Math.sin(Math.min(t * 1.45, 1.5)) * 0.95, y = Math.sin(rise) * len * t - len * 1.05 * t * t, w = 150 * Math.sin(Math.PI * Math.min(1, t * 0.93 + 0.08)) ** 0.7;
-      pos.push(-w, y - w * 0.55, r, 0, y, r, w, y - w * 0.55, r);
-      if (k < N) { const b = k * 3; idx.push(b, b + 1, b + 3, b + 1, b + 4, b + 3, b + 1, b + 2, b + 4, b + 2, b + 5, b + 4); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    parts.push(tinted(placed(g, 470, 2850, 0, 0, a, 0), i % 3 ? 0x35582a : 0x4a6a30));
-  }
-  return concat(parts);
-}
 function cactus() {
   const G = 0x4d6040, arm = (s, y, h) => tube([[0, y, 0], [s * 260, y + 40, 0], [s * 360, y + 230, 0], [s * 360, y + h, 0]], 85, 75, G, 8);
   const tip = (x, y, r) => tinted(placed(new THREE.SphereGeometry(r, 8, 6), x, y, 0), G);
   return concat([tube([[0, 0, 0], [0, 900, 0], [10, 1900, 0]], 125, 115, G), tip(10, 1900, 115), arm(1, 850, 850), tip(360, 1700, 75), arm(-1, 600, 700), tip(-360, 1300, 75)]);
 }
-const FLORA = { palm, cactus };
+const FLORA = { cactus };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],

@@ -49,7 +49,7 @@ export const LEVEL_NOTE = { 1: 'lvStart', 2: 'lvSignal', 3: 'lvTruck', 4: 'lvCon
    cloud, stars, wet: 0..1; optional: neon (lit signs) and haze (light hanging under
    the lamps), 0..1, and shade/shine, the tint of the picture's dark and bright parts */
 export const ZONES = [
-  { id: 'Senja Neon', en: 'Neon Dusk', weather: 'none', city: 1, flora: 'palm', side: 'pave', neon: 1, haze: 0.35, shade: 0xf4e4ff, shine: 0xfff2e4,
+  { id: 'Senja Neon', en: 'Neon Dusk', weather: 'none', city: 1, flora: 'none', side: 'pave', grow: 'palms', neon: 1, haze: 0.35, shade: 0xf4e4ff, shine: 0xfff2e4,
     aurora: 0, sun: 0.2, sunY: 0.045, sunK: 1.5, cloud: 0.55, stars: 0.35, wet: 0.35,
     top: 0x070a1e, mid: 0x3a1746, low: 0xe8622e, fog: 0x3b1c3c, sunA: 0xffd9a0, sunB: 0xff5a2a, halo: 0xff6a3c,
     edge: 0xff2e7a, lamp: 0xffb066, ground: 0x15121a, asphalt: 0x2a2930,
@@ -69,7 +69,7 @@ export const ZONES = [
     top: 0x04060c, mid: 0x0d1828, low: 0x24405c, fog: 0x15243a, sunA: 0xe8f6ff, sunB: 0x6a9ac8, halo: 0x2a5a8a,
     edge: 0x00c8ff, lamp: 0xffd2a4, ground: 0x0a0e14, asphalt: 0x1c2026,
     far: 0x101c2c, near: 0x080e18, hemi: 0x5a7aa8, win: 0xffd6a0 },
-  { id: 'Rimba Kabut', en: 'Misty Jungle', weather: 'firefly', city: 0, flora: 'palm', side: 'sand', grow: 'jungle', mist: 0.6,
+  { id: 'Rimba Kabut', en: 'Misty Jungle', weather: 'firefly', city: 0, flora: 'none', side: 'sand', grow: 'jungle', mist: 0.6,
     aurora: 0, sun: 0, sunY: 0.25, sunK: 0.7, cloud: 0.8, stars: 0.2, wet: 0.6,
     top: 0x04120e, mid: 0x0c2a20, low: 0x3c7a58, fog: 0x1c4434, sunA: 0xe8ffe0, sunB: 0x9ae0a8, halo: 0x3a8a60,
     edge: 0xb8ff3a, lamp: 0xe8ffc8, ground: 0x1c3018, asphalt: 0x24292a,
