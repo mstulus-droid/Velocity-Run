@@ -267,8 +267,11 @@ export class Road {
         pave = mix(pave, lawn, uPetals);
         // snow blown into drifts: their slopes catch the light, the hollows are blue
         vec2 dr = vec2(at.x * .16, at.y / 24.); float d0 = texture2D(uNoise, dr).g, slope = (d0 - texture2D(uNoise, dr + vec2(.03, .012)).g) * 5. + (a.g - .5) * .35 * exp(-vDepth / 9000.);
+        // on the coast: a beach on the side of the sea, a paved promenade on the other
+        vec3 beach = mix(vec3(.3, .225, .15), vec3(.5, .39, .27), b.g * .6 + a.g * .5) * (.86 + .14 * sin(at.x * 30. + b.b * 18.)) * mix(1., .5, smoothstep(2.85, 3.35, x + (b.b - .5) * .4));
+        sand = mix(sand, at.x < 0. ? beach : mix(vec3(.2, .17, .15), vec3(.3, .26, .22), a.g) * (1. - .3 * slab), uSea);
         vec3 snow = uGround * mix(vec3(.5, .62, .8), vec3(1.12), clamp(.5 + slope + .5 * (d0 - .5), 0., 1.)) + step(.985, a.r) * .5 * exp(-vDepth / 9000.);
-        vec3 c = mix(mix(pave, sand, max(uSand, uSea * .6)), snow, uSnow);
+        vec3 c = mix(mix(pave, sand, max(uSand, uSea)), snow, uSnow);
         vec3 l = uAmb * .75 + uSunCol * .3 + lampLight(vec2(at.x * .85, at.y)) * smoothstep(4.5, 1.6, x) + uFlash * vec3(.5, .6, .8);
         l += uWin * uCity * .22 * smoothstep(5.5, 2.5, x);
         l += uSnow * uEdge * .5 * pow(texture2D(uNoise, vec2(at.x * .03 + uT * .012, at.y / 96. - uT * .008)).g, 2.);      // the northern lights wander over it
@@ -277,7 +280,7 @@ export class Road {
         col = mix(col, uLow * .5 + uWin * .08, clamp(film * pow(1. - clamp(V.y, 0., 1.), 3.), 0., .7));
         // the sea: swell, the sky at a glancing angle, the sun's road
         float shore = 3.4 + .5 * b.b + .12 * sin(uT * .7 + at.y * .26);
-        float sea = uSea * smoothstep(shore, shore + .15, x);
+        float sea = uSea * smoothstep(shore, shore + .15, -at.x);
         if (sea > .001) {
           vec2 p = vec2(at.x * .2, at.y * .055);          // seconds of swell, fixed to the coast
           p.y = at.y / 24.;

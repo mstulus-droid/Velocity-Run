@@ -37,6 +37,16 @@ function wheel() {
   }));
 }
 
+/** The same things for a coast road in town, once along it: the wheel ahead soon after the start. */
+let coast = null, laid = null;
+function along(S) {
+  if (laid === S) return coast;
+  const n = S.length, open = (at) => { let i = at % n; while ([-12, 0, 12, 40].some((d) => S[(i + d + n) % n].tunnel)) i = (i + 10) % n; return i; };
+  laid = S; coast = { wheel: open(260), light: open(1050), boats: [] };
+  for (let i = 40; i < n; i += 75 + Math.round(60 * hash(i))) if (!S[i].tunnel && Math.abs(i - coast.wheel) > 40 && Math.abs(i - coast.light) > 25) coast.boats.push([i, -6.5 - 6 * hash(i + 3)]);
+  return coast;
+}
+
 export class Bay {
   constructor(scene) {
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true }), lit = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -105,7 +115,7 @@ export class Bay {
   }
 
   update(t, glows, racing) {
-    const H = track.circuit?.harbour;
+    const H = track.circuit ? track.circuit.harbour : G.race?.zone.side === 'sea' ? along(track.segments) : null;
     this.group.visible = !!H;
     if (!H) return;
     const n = track.segments.length, rowOf = (seg) => (((seg - path.segIndex[0]) % n) + n) % n, near = (row) => row > 2 && row < ROWS - 3;

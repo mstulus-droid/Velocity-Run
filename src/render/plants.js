@@ -8,7 +8,7 @@ import { hash, HEAD, FINISH } from './geo.js';
 import { LIGHT } from './road.js';
 import { LAND, mix } from './land.js';
 
-const T3 = 1 / 3, CELL = { leaf: [0, 0.5], fir: [T3, 0.5], grass: [0, 0], bloom: [T3, 0], cherry: [2 * T3, 0.5] };
+const T3 = 1 / 3, CELL = { leaf: [0, 0.5], fir: [T3, 0.5], grass: [0, 0], bloom: [T3, 0], cherry: [2 * T3, 0.5], frond: [2 * T3, 0] };
 
 /** One picture with all of them, 3 x 2. */
 function leafTexture() {
@@ -60,6 +60,14 @@ function leafTexture() {
       x.fillStyle = `hsl(340,58%,${62 + 10 * t}%)`; x.beginPath(); x.arc(px, py, k * 0.26, 0, 7); x.fill();
     }
   });
+  // half the leaf of a palm on either side of its rib, the stem at the bottom: long blades that hang a little
+  cell(2, 1, () => {
+    for (let i = 0; i < 40; i++) for (const s of [-1, 1]) {
+      const t = i / 40, y = h * (0.97 - 0.93 * t), l = h * 0.47 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.86)) ** 0.6 * r(0.82, 1), up = l * (0.35 + 0.6 * t);
+      x.fillStyle = `hsl(${r(74, 104)},${r(30, 46)}%,${r(26, 58)}%)`; x.beginPath(); x.moveTo(h / 2, y + 5); x.quadraticCurveTo(h / 2 + s * l * 0.55, y - up * 0.75 - 5, h / 2 + s * l, y - up * 0.8); x.quadraticCurveTo(h / 2 + s * l * 0.5, y - up * 0.5 + 5, h / 2, y - 5); x.fill();
+    }
+    x.strokeStyle = 'hsl(66,38%,56%)'; x.lineWidth = 7; x.beginPath(); x.moveTo(h / 2, h); x.lineTo(h / 2, h * 0.05); x.stroke();
+  });
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
   tex.premultiplyAlpha = true;          // so that small copies keep the colour of the leaves and do not fade to black
   return tex;
@@ -77,6 +85,18 @@ class Plant {
       this.uv.push(cu + (i > 0 ? T3 - q : q), cv + (j > 0 ? 0.5 - q : q)); this.how.push(j > 0 ? sway1 : sway0, j > 0 ? light : root, cell === 'cherry' ? -1 : 0);
     }
     this.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  /** The leaf of a palm: rises from `from`, arches over and hangs; folded along its rib. */
+  frond(from, yaw, rise, len, wide, steps) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), b = this.pos.length / 3, [cu, cv] = CELL.frond, q = 0.006;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, out = len * (t - 0.22 * t * t * t), y = from[1] + len * (rise * t - (0.42 + rise * 0.5) * t * t);
+      for (const k of [-1, 0, 1]) {
+        this.pos.push(from[0] + c * out - s * wide * k, y - Math.abs(k) * wide * (0.15 + 0.45 * t), from[2] + s * out + c * wide * k);
+        this.nor.push(...unit([c * 0.35 - s * k * 0.5, 0.85, s * 0.35 + c * k * 0.5])); this.uv.push(cu + T3 / 2 + k * (T3 / 2 - q), cv + q + t * (0.5 - 2 * q)); this.how.push(0.1 + 1.5 * t * t, 0.4 + 0.6 * t, 0);
+        if (i && k < 1) { const o = b + (i - 1) * 3 + k + 1; this.idx.push(o, o + 1, o + 4, o, o + 4, o + 3); }
+      }
+    }
   }
   wood(points, r0, r1) {
     const N = 6, b = this.pos.length / 3;
@@ -132,6 +152,12 @@ function cherry(share, size) {
   arms.forEach(([a, l, y], i) => crown(p, [Math.cos(a) * l, y + 130, Math.sin(a) * l], [720, 430], 11 * share, 520 * size, i + 1, 'cherry'));
   return p.done();
 }
+function palm(leaves, steps, wide) {
+  const p = new Plant(), top = [430, 3350, 60];
+  p.wood([[0, -200, 0], [40, 700, 0], [150, 1700, 20], [300, 2600, 40], top], 125, 62);
+  for (let i = 0; i < leaves; i++) p.frond(top, i * 2.39996, 1.25 - 1.45 * (i / leaves) + 0.15 * hash(i), 1750 + 400 * hash(i + 20), 270 * wide, steps);
+  return p.done();
+}
 function bush() { const p = new Plant(); crown(p, [0, 330, 0], [560, 420], 13, 430, 1); return p.done(); }
 /** What the fire has left of a tree. */
 function snag() {
@@ -170,7 +196,7 @@ export class Stand {
   end() { this.mesh.instanceMatrix.needsUpdate = this.spot.needsUpdate = true; }
 }
 
-/** fir, broad, cherry, bush, grass and bloom, each a Stand; firFar, broadFar and cherryFar are the same trees out of fewer cards.   `many`: a share of the full number. */
+/** fir, broad, cherry, palm, bush, grass and bloom, each a Stand; firFar, broadFar, cherryFar and palmFar are the same trees out of fewer cards.   `many`: a share of the full number. */
 export function plants(parent, uniforms, many) {
   const map = leafTexture();
   const mat = new THREE.ShaderMaterial({
@@ -188,7 +214,7 @@ export function plants(parent, uniforms, many) {
         vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: LAND + `
-      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf; uniform float uPetals, uSnow;
+      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf; uniform float uPetals, uSnow, uCity;
       void main(){
         vec3 V = normalize(vW - cameraPosition), N = normalize(vN), c; float a = 1.;
         if (vHow.z > .5) c = vec3(.11, .085, .06) * (1. - .75 * uLava) * (.6 + .8 * texture2D(uNoise, vec2(vW.x / 700., vW.y / 2400.)).g);
@@ -196,7 +222,7 @@ export function plants(parent, uniforms, many) {
           vec4 t = texture2D(uLeaf, vUv); vec2 px = fwidth(vUv) * vec2(1536., 1024.);
           a = t.a * (1. + .22 * max(log2(max(px.x, px.y)), 0.));                      // small copies thin out: give them back what they lost
           a = (a - .45) / max(fwidth(a), .02) + .5; if (a < .3) discard;
-          c = t.rgb / max(t.a, .02); c *= c * (vHow.z < -.5 ? mix(vec3(1.05, .78, .9), vec3(1.1, 1.02, 1.04), vSpot.x) : mix(vec3(.8, .95, .75), vec3(1.25, 1.02, .6), vSpot.x) * mix(vec3(1.), vec3(.42, .56, .62), uPetals));
+          c = t.rgb / max(t.a, .02); c *= c * (vHow.z < -.5 ? mix(vec3(1.05, .78, .9), vec3(1.1, 1.02, 1.04), vSpot.x) : mix(vec3(.8, .95, .75), vec3(1.25, 1.02, .6), vSpot.x) * mix(vec3(1.), vec3(.42, .56, .62), max(uPetals, smoothstep(0., .3, uCity))));
         }
         // snow lies on what looks up, in lumps; the shaded inside of the tree stays green
         float lies = uSnow * smoothstep(.5, .66, texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.6) / 2600.).g * .55 + N.y * .3 + vHow.y * .22 + c.g * .25) * (1. - .65 * step(.5, vHow.z));
@@ -210,6 +236,6 @@ export function plants(parent, uniforms, many) {
       }`,
   });
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.4, side: THREE.DoubleSide });
-  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['bush', bush(), 130, depth], ['cherry', cherry(1, 1), 60, depth], ['cherryFar', cherry(0.5, 1.4), 130, depth], ['snag', snag(), 90, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
+  return Object.fromEntries([['fir', fir(17, 7, 0.62), 130, depth], ['firFar', fir(9, 5, 0.85), 260, depth], ['broad', broad(1, 1), 80, depth], ['broadFar', broad(0.5, 1.35), 150, depth], ['palm', palm(17, 5, 1), 60, depth], ['palmFar', palm(11, 3, 1.35), 110, depth], ['bush', bush(), 130, depth], ['cherry', cherry(1, 1), 60, depth], ['cherryFar', cherry(0.5, 1.4), 130, depth], ['snag', snag(), 90, depth], ['grass', sward(0), 330, null], ['bloom', sward(6), 170, null]]
     .map(([k, geo, max, d]) => [k, new Stand(parent, geo, mat, Math.round(max * many), d)]));
 }

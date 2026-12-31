@@ -24,16 +24,6 @@ const tube = (points, r0, r1, hex, seg = 8) => {
   }
   return tinted(g, hex);
 };
-/** Push the vertices about so nothing looks machined; same spot, same push. */
-function rough(geo, amount) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const k = Math.round(p.getX(i)) * 7 + Math.round(p.getY(i)) * 131 + Math.round(p.getZ(i)) * 1777;
-    p.setXYZ(i, p.getX(i) + (hash(k) - 0.5) * amount, p.getY(i) + (hash(k + 1) - 0.5) * amount, p.getZ(i) + (hash(k + 2) - 0.5) * amount);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
 
 function palm() {
   const parts = [tube([[0, 0, 0], [60, 900, 0], [220, 1900, 0], [470, 2850, 0]], 95, 55, 0x4a3a2c, 10)];
@@ -50,20 +40,12 @@ function palm() {
   }
   return concat(parts);
 }
-function tree() {
-  const parts = [tube([[0, 0, 0], [20, 600, 10], [-20, 1300, 0]], 100, 60, 0x43362a, 5), tube([[0, 900, 0], [230, 1300, 60], [380, 1700, 80]], 50, 25, 0x43362a, 4)];
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.4, r = i ? 430 : 0, y = 1750 + (i % 3) * 330;
-    parts.push(tinted(placed(rough(new THREE.IcosahedronGeometry(520 - (i % 3) * 70, 2), 130), Math.cos(a) * r, y, Math.sin(a) * r), [0x3f5a2c, 0x4d6a34, 0x36502a][i % 3]));
-  }
-  return concat(parts);
-}
 function cactus() {
   const G = 0x4d6040, arm = (s, y, h) => tube([[0, y, 0], [s * 260, y + 40, 0], [s * 360, y + 230, 0], [s * 360, y + h, 0]], 85, 75, G, 8);
   const tip = (x, y, r) => tinted(placed(new THREE.SphereGeometry(r, 8, 6), x, y, 0), G);
   return concat([tube([[0, 0, 0], [0, 900, 0], [10, 1900, 0]], 125, 115, G), tip(10, 1900, 115), arm(1, 850, 850), tip(360, 1700, 75), arm(-1, 600, 700), tip(-360, 1300, 75)]);
 }
-const FLORA = { palm, tree, cactus };
+const FLORA = { palm, cactus };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
