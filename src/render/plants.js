@@ -188,7 +188,7 @@ export function plants(parent, uniforms, many) {
         vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: LAND + `
-      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf; uniform float uPetals;
+      varying vec3 vN, vW, vHow, vSpot, vLamp; varying vec2 vUv; varying float vCloud; uniform sampler2D uLeaf; uniform float uPetals, uSnow;
       void main(){
         vec3 V = normalize(vW - cameraPosition), N = normalize(vN), c; float a = 1.;
         if (vHow.z > .5) c = vec3(.11, .085, .06) * (1. - .75 * uLava) * (.6 + .8 * texture2D(uNoise, vec2(vW.x / 700., vW.y / 2400.)).g);
@@ -198,6 +198,9 @@ export function plants(parent, uniforms, many) {
           a = (a - .45) / max(fwidth(a), .02) + .5; if (a < .3) discard;
           c = t.rgb / max(t.a, .02); c *= c * (vHow.z < -.5 ? mix(vec3(1.05, .78, .9), vec3(1.1, 1.02, 1.04), vSpot.x) : mix(vec3(.8, .95, .75), vec3(1.25, 1.02, .6), vSpot.x) * mix(vec3(1.), vec3(.42, .56, .62), uPetals));
         }
+        // snow lies on what looks up, in lumps; the shaded inside of the tree stays green
+        float lies = uSnow * smoothstep(.5, .66, texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.6) / 2600.).g * .55 + N.y * .3 + vHow.y * .22 + c.g * .25) * (1. - .65 * step(.5, vHow.z));
+        c = mix(c * mix(vec3(1.), vec3(.5, .62, .75), uSnow), vec3(.6, .68, .74), lies);
         float sun = max(dot(N, uSunDir) * .75 + .25, 0.) * vCloud, through = step(vHow.z, .5) * pow(max(dot(V, uSunDir), 0.), 2.5);
         vec3 l = (uAmb * (.6 + .4 * N.y) * (1. + .5 * uDay) + uSunCol * sun * mix(.5, 1.15, uDay) + uSunCol * (vHow.z < -.5 ? vec3(1.3, .85, .95) : vec3(1.05, 1.2, .35)) * through * mix(.5, 1.5, uDay)) * vHow.y + uFlash * vec3(.4, .5, .7);
         l += vLamp;

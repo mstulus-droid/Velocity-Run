@@ -50,15 +50,6 @@ function palm() {
   }
   return concat(parts);
 }
-function pine() {
-  const parts = [tinted(placed(new THREE.CylinderGeometry(50, 90, 700, 7), 0, 350, 0), 0x3a2c22)];
-  for (let i = 0; i < 6; i++) {
-    const t = i / 6, r = 780 * (1 - t) + 120, y = 620 + i * 430;
-    parts.push(tinted(placed(rough(new THREE.ConeGeometry(r, 780, 11, 2, true), 110), 0, y + 200, 0, 0, i), 0x1c3a2c));
-    parts.push(tinted(placed(rough(new THREE.ConeGeometry(r * 0.8, 560, 11, 1, true), 90), 0, y + 340, 0, 0, i), 0xb4c6cf));    // snow lying on the branches
-  }
-  return concat(parts);
-}
 function tree() {
   const parts = [tube([[0, 0, 0], [20, 600, 10], [-20, 1300, 0]], 100, 60, 0x43362a, 5), tube([[0, 900, 0], [230, 1300, 60], [380, 1700, 80]], 50, 25, 0x43362a, 4)];
   for (let i = 0; i < 9; i++) {
@@ -72,7 +63,7 @@ function cactus() {
   const tip = (x, y, r) => tinted(placed(new THREE.SphereGeometry(r, 8, 6), x, y, 0), G);
   return concat([tube([[0, 0, 0], [0, 900, 0], [10, 1900, 0]], 125, 115, G), tip(10, 1900, 115), arm(1, 850, 850), tip(360, 1700, 75), arm(-1, 600, 700), tip(-360, 1300, 75)]);
 }
-const FLORA = { palm, pine, tree, cactus };
+const FLORA = { palm, tree, cactus };
 
 /* ---------- billboards ---------- */
 const ADS = [['OLI KILAT', 'mesin adem, gas terus', '#0b2a4a', '#ffd166'], ['KOPI RADEN', 'buka 24 jam', '#3a1c10', '#ffe3b8'], ['RHADZOR ARCADE', 'main sebentar', '#1a1030', '#ff6a94'],
@@ -213,7 +204,7 @@ export class Props {
             const r = hash(s.index * 3 + k * 977), side = k === 1 ? -pr.side : pr.side;
             if (!k && byCut) continue;
             if (zone.flora === 'none' || (zone.side === 'sea' && k)) break;
-            this.flora[zone.flora].add(sample(i + hash(s.index + k) * 0.9, side * (k ? 2.8 + r * 7 : 2.02 + r * 0.35), -4, ROADW), s.index * 1.7 + k, (0.75 + r * 0.55) * (zone.flora === 'pine' ? 1.15 : 1));
+            this.flora[zone.flora].add(sample(i + hash(s.index + k) * 0.9, side * (k ? 2.8 + r * 7 : 2.02 + r * 0.35), -4, ROADW), s.index * 1.7 + k, (0.75 + r * 0.55));
           }
         } else {
           const p = sample(i, pr.side * 2.75, 0, ROADW), yaw = p.heading + Math.PI + pr.side * 0.22;       // facing the driver

@@ -58,7 +58,7 @@ export class Wild {
     const g = this.group = new THREE.Group(); scene.add(g);
     this.track = null; this.reach = quality.lightsOnly ? 44 : quality.shadow ? 62 : 34;          // rows ahead that get grass
     const u = this.uniforms = {
-      ...shared, uCar: road.uCar, uChaser: road.uChaser, uSand: road.uSand, uPetals: road.uPetals, uLampsOn: { value: 1 }, uLow: { value: pal.low }, uMid: { value: pal.mid },
+      ...shared, uCar: road.uCar, uChaser: road.uChaser, uSand: road.uSand, uPetals: road.uPetals, uSnow: road.uSnow, uLampsOn: { value: 1 }, uLow: { value: pal.low }, uMid: { value: pal.mid },
       uMist: { value: 0 }, uHere: { value: 0 }, uFall: { value: 0 }, uTall: { value: 1 },
     };
     const make = (vertexShader, fragmentShader, more) => new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader: LAND + fragmentShader, ...more });
@@ -74,10 +74,11 @@ export class Wild {
     }
     lump.computeVertexNormals();
     const boulder = make('attribute vec3 aSpot; varying vec3 vN, vW, vSpot, vP; varying float vDepth; void main(){ vSpot = aSpot; vP = position; vN = mat3(instanceMatrix) * normal; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }', `
-      varying vec3 vN, vW, vSpot, vP;
+      varying vec3 vN, vW, vSpot, vP; uniform float uSnow;
       void main(){
         vec3 N = normalize(vN), B, c = stone(vP.xy / 1500. + vP.z / 1900. + vSpot.z * .137, N, B);
-        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8 * (1. - max(uLava, uSand)));          // moss
+        c = mix(c, vec3(.075, .11, .025), smoothstep(.45, .8, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .15) * .8 * (1. - max(uLava, max(uSand, uSnow))));          // moss
+        c = mix(c, vec3(.6, .68, .74), uSnow * smoothstep(.25, .5, N.y + texture2D(uNoise, vP.xz / 1400.).g * .5 - .2));
         gl_FragColor = vec4(mist(c * lit(B, vSpot.yz, .45 + .55 * smoothstep(-260., 220., vP.y)), vW.y - uHere, vSpot.yz), 1.);
         ${FINISH}
       }`);
@@ -333,20 +334,27 @@ export class Wild {
     for (let k = 0; k < 9; k++) put('rock', W.river.to - 2 + (k % 3), L.side * (STREAM + (k < 5 ? -1 : 1) * (1.35 + 0.35 * hash(k))), 1.2 + 1.1 * hash(k + 9), -350 + 900 * hash(k + 3));
   }
 
-  /** Beside an ordinary road through the jungle, the desert or the cherry hills (`grow` in levels.js): the same plants and stones, on flat ground. */
+  /** Beside an ordinary road through the jungle, the desert, the cherry hills or the snow (`grow` in levels.js): the same plants and stones, on flat ground. */
   sow(kind) {
     const S = track.segments, all = this.list = S.map(() => []), jungle = kind === 'jungle';
     S.forEach((s, i) => {
       if (s.tunnel) return;
       for (const side of [-1, 1]) {
-        const r = (m) => hash(i * m + side), far = 3.5 + 8 * r(19) ** 1.3, near = 2.15 + 1.1 * r(31), group = Math.sin(i * 0.05 + side * 1.9);
+        const r = (m) => hash(i * m + side), far = 3.5 + 8 * r(19) ** 1.3, near = 2.15 + 1.1 * r(31), group = Math.sin(i * 0.05 + side * 1.9),
+          sign = S.slice(i, i + 20).some((q) => q.props.some((p) => p.kind === 'sign' && p.side === side));      // before a board nothing tall, so that it can be read
         const put = (what, u, k) => { if (!(s.cut?.side === side && u < 3.6)) all[i].push({ kind: what, lat: side * u, f: r(13) * 0.98, k, y: 0, yaw: r(5) * 6.283, tint: r(3) }); };
         if (kind === 'sakura') {                                   // an avenue, both rows reaching over the road, and orchards behind it
-          const row = (i + (side > 0 ? 4 : 0)) % 9 === 0, sign = S.slice(i, i + 20).some((q) => q.props.some((p) => p.kind === 'sign' && p.side === side));      // the boards can be read
+          const row = (i + (side > 0 ? 4 : 0)) % 9 === 0;
           if (row && !sign && s.cut?.side !== side) put('cherry', 2.3 + 0.2 * r(31), 1.02 + 0.3 * r(29));
           else if (r(11) < 0.1 + 0.09 * group) put('cherry', far + 0.6, 0.9 + 0.5 * r(29));
           if (r(37) < 0.05) put('bush', near + 0.4, 0.55 + 0.5 * r(41));
           if (r(47) < 0.6) put(r(43) < 0.35 ? 'bloom' : 'grass', 1.95 + 1.6 * r(53), 0.7 + 0.5 * r(59));
+        } else if (kind === 'snow') {                              // woods and wide clearings take turns, so that the sky has its share
+          const wood = 0.5 + 0.5 * group;
+          if (r(11) < 0.1 + 0.42 * wood) put('fir', far + (sign ? 2 : 0), 0.85 + 0.95 * r(29) ** 1.5);
+          if (!sign && r(23) < 0.05 + 0.1 * wood) put('fir', 2.5 + 0.8 * r(31), 0.55 + 0.7 * r(41));
+          if (r(73) < 0.07) put('rock', near + 0.5 + 2 * r(61), 0.4 + 1.5 * r(79) ** 2);
+          if (r(17) < 0.02) put('snag', near + 0.8, 0.7 + 0.5 * r(43));
         } else if (jungle) {
           if (r(11) < 0.2 + 0.14 * group) put(r(23) < 0.8 ? 'broad' : 'fir', far, 0.95 + 0.9 * r(29) ** 1.5);
           if (r(37) < 0.3) put('bush', near, 0.7 + 0.8 * r(41));

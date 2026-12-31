@@ -82,7 +82,7 @@ class Streaks {
   }
 }
 
-/* ---------- petals: the same box, but every one is a small leaf that tumbles; all of it worked out on the graphics card ---------- */
+/* ---------- petals and flakes: the same box, but every one is a small leaf that tumbles; all of it worked out on the graphics card ---------- */
 class Petals {
   constructor(scene, n, box) {
     const geo = new THREE.InstancedBufferGeometry(), seed = new Float32Array(n * 4).map(() => Math.random());
@@ -91,15 +91,15 @@ class Petals {
     this.box = box; this.off = new THREE.Vector3();
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uOff: { value: this.off }, uBox: { value: box }, uTail: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uT: shared.uT, uAmb: shared.uAmb, uSunCol: shared.uSunCol },
+      uniforms: { uOff: { value: this.off }, uBox: { value: box }, uTail: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uSize: { value: 1 }, uT: shared.uT, uAmb: shared.uAmb, uSunCol: shared.uSunCol },
       vertexShader: `
-        attribute vec4 aSeed; uniform vec3 uOff, uBox, uTail; uniform float uT; varying float vA, vTurn;
+        attribute vec4 aSeed; uniform vec3 uOff, uBox, uTail; uniform float uT, uSize; varying float vA, vTurn;
         void main(){
           vec3 p = (fract(aSeed.xyz + uOff) - .5) * uBox; float ph = aSeed.w * 40.;
           vA = smoothstep(.5, .3, abs(p.z) / uBox.z); p.z += uBox.z * .5; vA *= smoothstep(1500., 3600., p.z);
           p.xy += 260. * vec2(sin(uT * 1.3 + ph), cos(uT * 1.9 + ph));                          // they swing as they fall
           float a = uT * (1.5 + aSeed.w * 2.) + ph, b = uT * 2.3 + ph * 1.7;
-          vec3 q = position * (30. + 24. * aSeed.w); q.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xy; q.yz = mat2(cos(b), sin(b), -sin(b), cos(b)) * q.yz;
+          vec3 q = position * uSize * (30. + 24. * aSeed.w); q.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xy; q.yz = mat2(cos(b), sin(b), -sin(b), cos(b)) * q.yz;
           vTurn = abs(cos(b));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p + q + uTail * position.y, 1.);      // drawn out a little by the speed
         }`,
@@ -117,11 +117,11 @@ class Petals {
 }
 Petals.prototype.update = Streaks.prototype.update;
 
-// drift (x, y), how long each line smears, brightness, colour
+// drift (x, y), how long each line smears, brightness, colour; `leaf`: not lines but tumbling leaves, this large
 const WEATHER = {
   rain: { x: 1500, y: -26000, smear: 0.028, alpha: 0.3, color: 0xb8d4f0 },
-  snow: { x: 900, y: -2200, smear: 0.007, alpha: 0.95, color: 0xffffff },
-  petal: { x: 2600, y: -2600, smear: 0.0014, alpha: 0.95, color: 0xffc4da },
+  snow: { x: 900, y: -2200, smear: 0.0014, alpha: 0.95, color: 0xffffff, leaf: 0.85 },
+  petal: { x: 2600, y: -2600, smear: 0.0014, alpha: 0.95, color: 0xffc4da, leaf: 1 },
   firefly: { x: 500, y: 260, smear: 0.006, alpha: 1, color: 0xd8ff5a },
   pollen: { x: 700, y: 180, smear: 0.004, alpha: 0.5, color: 0xfff6d8 },
   ember: { x: -1200, y: 2600, smear: 0.012, alpha: 1, color: 0xff8a2a },
@@ -144,9 +144,10 @@ export class Atmos {
     if (!settled && this.level === 0) this.kind = zone.weather;
     const w = WEATHER[this.kind];
     const vz = -speed * Z_STRETCH;
-    const drawn = this.kind === 'petal' ? this.petals : this.weather;
+    const drawn = w?.leaf ? this.petals : this.weather;
     for (const m of [this.weather, this.petals]) if (!w || m !== drawn) m.mesh.visible = false;
     if (w) {
+      if (w.leaf) this.petals.mat.uniforms.uSize.value = w.leaf;
       drawn.mat.uniforms.uColor.value.set(w.color);
       drawn.update(dt, camera, yaw, w.x, w.y, vz, w.smear, w.alpha * this.level * (1 - inside));
     }

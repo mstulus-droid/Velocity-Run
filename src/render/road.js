@@ -265,10 +265,13 @@ export class Road {
         vec3 lawn = mix(vec3(.05, .085, .03), vec3(.13, .17, .055), a.g * .6 + b.g * .5) * (.8 + .4 * a.r);
         lawn = mix(lawn, vec3(.74, .38, .5) * (.7 + .5 * a.b), smoothstep(.5, .72, a.r * .45 + b.b * .55 + .16 * smoothstep(5., 2., x)) * .85);
         pave = mix(pave, lawn, uPetals);
-        vec3 snow = uGround * (.62 + .6 * b.g) + step(.985, a.r) * .4 * exp(-vDepth / 9000.);
+        // snow blown into drifts: their slopes catch the light, the hollows are blue
+        vec2 dr = vec2(at.x * .16, at.y / 24.); float d0 = texture2D(uNoise, dr).g, slope = (d0 - texture2D(uNoise, dr + vec2(.03, .012)).g) * 5. + (a.g - .5) * .35 * exp(-vDepth / 9000.);
+        vec3 snow = uGround * mix(vec3(.5, .62, .8), vec3(1.12), clamp(.5 + slope + .5 * (d0 - .5), 0., 1.)) + step(.985, a.r) * .5 * exp(-vDepth / 9000.);
         vec3 c = mix(mix(pave, sand, max(uSand, uSea * .6)), snow, uSnow);
         vec3 l = uAmb * .75 + uSunCol * .3 + lampLight(vec2(at.x * .85, at.y)) * smoothstep(4.5, 1.6, x) + uFlash * vec3(.5, .6, .8);
         l += uWin * uCity * .22 * smoothstep(5.5, 2.5, x);
+        l += uSnow * uEdge * .5 * pow(texture2D(uNoise, vec2(at.x * .03 + uT * .012, at.y / 96. - uT * .008)).g, 2.);      // the northern lights wander over it
         vec3 col = c * l;
         float film = uWet * uCity * (.35 + .5 * smoothstep(.45, .65, b.g));
         col = mix(col, uLow * .5 + uWin * .08, clamp(film * pow(1. - clamp(V.y, 0., 1.), 3.), 0., .7));

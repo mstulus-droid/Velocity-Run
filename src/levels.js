@@ -79,7 +79,7 @@ export const ZONES = [
     top: 0x04050e, mid: 0x1c1420, low: 0x7a3418, fog: 0x35201c, sunA: 0xfff4dc, sunB: 0xe8c89a, halo: 0xb08050,
     edge: 0xff6a1f, lamp: 0xffb060, ground: 0x3a2418, asphalt: 0x302a28,
     far: 0x3a2018, near: 0x20120e, hemi: 0xc08a68, win: 0xffb27a },
-  { id: 'Lembah Aurora', en: 'Aurora Valley', weather: 'snow', city: 0.12, flora: 'pine', side: 'snow',
+  { id: 'Lembah Aurora', en: 'Aurora Valley', weather: 'snow', city: 0, flora: 'none', side: 'snow', grow: 'snow', wild: 0.55, mist: 0.5,
     aurora: 1, sun: 0, sunY: 0.2, sunK: 0.8, cloud: 0.15, stars: 1, wet: 0.45,
     top: 0x020812, mid: 0x06202c, low: 0x14505a, fog: 0x1a3a44, sunA: 0xf2fff9, sunB: 0xa0e8d8, halo: 0x2a9a88,
     edge: 0x06ffa5, lamp: 0xe8f4ff, ground: 0x8fa8b4, asphalt: 0x23282c,
