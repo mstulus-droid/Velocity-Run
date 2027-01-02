@@ -106,7 +106,7 @@ src/
   ui.js fx.js i18n.js DOM HUD and cards, 2D overlay effects, all copy
   icons.js            line drawings on the garage tiles
   main.js             boot + loop + quality switching
-  opening.js          the Rhadzor Studio opening: when it plays, its sound, skipping it (?opening forces it)
+  opening.js          what follows the poster (assets/poster, originals in poster/): the Rhadzor Studio opening: when it plays, its sound, skipping it (?opening forces it)
   render/
     path.js           the visible window of track as a 3D curve; everything samples it
     road.js           asphalt (wet, reflecting), markings, barriers, ground, sea, tunnels

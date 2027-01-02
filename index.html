@@ -31,16 +31,22 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
   background:radial-gradient(ellipse at center,transparent 58%,rgba(3,2,8,.5) 100%)}
 
 /* ===== PEMBUKA RHADZOR STUDIO (src/opening.js) ===== */
-#opening{--load:0;--dark:0;position:fixed;inset:0;z-index:60;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#05060c;transition:background .5s}
-#opening.ready{background:rgba(5,6,12,.5)}
-#opening.on{background:rgba(5,6,12,var(--dark));transition:none}
-#opening b{font:italic 900 min(64px,11vw)/1 'Saira Extra Condensed',sans-serif;letter-spacing:.02em;color:#fff6ee}
-#opening>i{width:min(260px,56vw);height:4px;background:rgba(255,255,255,.16);transform:skewX(-30deg)}
-#opening>i::after{content:'';display:block;height:100%;background:#ff3b2f;transform-origin:0 50%;transform:scaleX(var(--load));transition:transform .3s}
-#opening button{display:none;align-items:center;gap:14px;padding:20px 38px 18px;border:0;background:#ff3b2f;color:#fff6ee;font:900 46px/.85 'Saira Extra Condensed',sans-serif;text-transform:uppercase;transform:skewX(-10deg);cursor:pointer;animation:beat 1.6s ease-in-out infinite}
+#opening{--load:0;--dark:0;position:fixed;inset:0;z-index:60;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(5vh,env(safe-area-inset-top,0px) + 18px) 20px max(7vh,env(safe-area-inset-bottom,0px) + 22px);background:#05060c;overflow:hidden}
+#opening picture,#opening picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 74%}
+#opening picture{transition:opacity .45s}
+#opening picture::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(4,5,11,.62),rgba(4,5,11,0) 34%,rgba(4,5,11,0) 66%,rgba(4,5,11,.8))}
+#opening b{position:relative;font:900 min(150px,13vw,27vh)/.8 'Saira Extra Condensed',sans-serif;color:#fff6ee;white-space:nowrap;transform:skewX(-10deg);text-shadow:0 3px 22px rgba(0,0,0,.65)}
+#opening b span{color:#ff3b2f}
+#opening>i,#opening>i::after{--lamps:repeating-linear-gradient(90deg,#000 0 calc(100%/15 - 5px),transparent 0 calc(100%/15));-webkit-mask:var(--lamps);mask:var(--lamps)}
+#opening>i{position:relative;width:min(430px,78vw);height:20px;margin-bottom:22px;background:rgba(255,246,238,.24);transform:skewX(-10deg)}
+#opening>i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#ffc21a 45%,#ff3b2f 75%);clip-path:inset(0 calc(100% - 100%*var(--load)) 0 0);transition:clip-path .3s}
+#opening button{position:relative;display:none;align-items:center;gap:14px;padding:20px 38px 18px;border:0;background:#ff3b2f;color:#fff6ee;font:900 46px/.85 'Saira Extra Condensed',sans-serif;text-transform:uppercase;transform:skewX(-10deg);cursor:pointer;animation:beat 1.6s ease-in-out infinite}
 #opening button svg{width:30px;height:34px;fill:currentColor}
 #opening.ready>i{display:none}#opening.ready button{display:flex}
-#opening.on>*{display:none!important}
+#opening.on{background:rgba(5,6,12,var(--dark))}
+#opening.on>:not(picture){display:none!important}#opening.on picture{opacity:0}
+@media (max-aspect-ratio:4/5){#opening{padding-top:max(8vh,env(safe-area-inset-top,0px) + 30px)}#opening b{font-size:min(31vw,19vh);text-align:center}#opening b span{display:block}}
+@media (max-height:480px){#opening button{padding:13px 28px 11px;font-size:34px}}
 @keyframes beat{50%{transform:skewX(-10deg) scale(1.06)}}
 @media (prefers-reduced-motion:reduce){#opening button{animation:none}}
 
@@ -658,8 +664,12 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 <body>
 <canvas id="game"></canvas>
 <!-- Pembuka Rhadzor Studio. Ditulis di sini supaya tampil sebelum kode apa pun; alat uji dan CrazyGames langsung ke gim. -->
-<div id="opening"><b>VELOCITY RUN</b><i></i><button><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M0 0L30 17L0 34Z"/></svg><span data-key="begin">Mulai</span></button></div>
-<script>if(!/[?&]opening(=|&|$)/.test(location.search)&&(navigator.webdriver||/(^|\.)crazygames\./.test(location.hostname)))document.getElementById('opening').remove();</script>
+<div id="opening"><picture><source media="(max-aspect-ratio:4/5)" srcset="assets/poster/tall.webp"><img src="assets/poster/wide.webp" alt="" fetchpriority="high"></picture><b>VELOCITY <span>RUN</span></b><i></i><button><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M0 0L30 17L0 34Z"/></svg><span data-key="begin">Mulai</span></button></div>
+<script>if(!/[?&]opening(=|&|$)/.test(location.search)&&(navigator.webdriver||/(^|\.)crazygames\./.test(location.hostname)))document.getElementById('opening').remove();
+else{ // the lamps follow the files as they arrive; from there src/opening.js goes on
+  const cover=document.getElementById('opening'),files=Object.keys(JSON.parse(document.querySelector('script[type=importmap]').textContent).imports).length;let had=0;
+  new PerformanceObserver((l,o)=>{if(cover.dataset.going)return o.disconnect();had+=l.getEntries().filter((e)=>/\/(src|vendor)\/.*\.js/.test(e.name)).length;cover.style.setProperty('--load',Math.min(1,had/files)*.4);}).observe({type:'resource',buffered:true});
+}</script>
 <canvas id="fx"></canvas>
 <div class="vignette"></div>
 <div id="flash"></div>
@@ -849,7 +859,12 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 </div>
 
 <script>if(document.getElementById('opening'))document.getElementById('menu').classList.remove('on');</script>
-<script type="module" src="./src/main.js?v=8"></script>
+<script>function again(e){console.error(e);const o=document.getElementById('opening');if(!o)return;o.classList.add('ready');o.onclick=()=>location.reload();o.querySelector('button span').textContent=localStorage.getItem('rhadzor-lang')==='en'?'Try again':'Coba lagi';}</script>
+<script type="module">
+  const poster = document.querySelector('#opening img');      // first, or on a slow line it waits behind the code
+  new Promise((ok) => { if (!poster || poster.complete) ok(); else { poster.onload = poster.onerror = ok; setTimeout(ok, 3000); } })
+    .then(() => import('./src/main.js?v=8')).catch(again);
+</script>
 <script>if(location.hostname.endsWith('.rhadzor.id')){const s=document.createElement('script');s.type='module';s.src='https://akun.rhadzor.id/simpan.js';document.head.append(s);}</script>
 </body>
 </html>

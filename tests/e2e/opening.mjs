@@ -28,6 +28,7 @@ const plain = await visit('test drivers go straight to the game', '/', {}, (p) =
 const played = await visit('played to the end', '/?opening', {}, async (p) => {
   await until(p, 'waiting');
   assert.equal(await p.locator('#opening button').innerText(), 'MULAI');
+  assert.ok(await p.evaluate(() => document.querySelector('#opening img').naturalWidth), 'the poster is missing');
   assert.equal(await p.evaluate(() => document.getElementById('menu').classList.contains('on')), false, 'the menu must stay away, or the account button shows');
   const from = Date.now(); await p.locator('#opening button').click({ force: true }); await until(p, 'over');
   const s = (Date.now() - from) / 1000; assert.ok(s > 8 && s < 14, `it took ${s} s`);

@@ -2,7 +2,8 @@ VELOCITY RUN: SOUND, MUSIC AND CAR CREDITS
 
 Everything here is cut from a recording or from a finished piece of music; no
 sound was synthesised for the game, but for the voice that says the studio's name
-in the opening (studio.mp3), made with Cartesia. Changes made: engines were trimmed, joined,
+in the opening (studio.mp3), made with Cartesia. The poster (poster/*.webp) was made
+with Gemini. Changes made: engines were trimmed, joined,
 filtered and levelled, the idles evened to one rpm, and wind and cabin noise
 taken out of f4, v8f and ev. Other sounds were trimmed, faded, filtered and
 levelled; the loops were joined end to start. Mist City, Neon City, Maximum

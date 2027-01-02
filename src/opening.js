@@ -1,7 +1,7 @@
 // The Rhadzor Studio opening: when it plays, its clock, its sound, and the way out
 // of it. What it looks like is render/intro.js.
 //
-// index.html covers the page while it loads and decides whether there is an opening
+// index.html covers the page with the poster while it loads and decides whether there is an opening
 // at all (test drivers go straight to the game). The tap on Start lets the browser
 // make sound; any tap or key after that skips. `?opening` forces it, and then
 // __vr.opening.freeze(seconds) holds one moment for a picture.
@@ -14,6 +14,7 @@ import { $ } from './i18n.js';
 import { Intro, AT, LENGTH } from './render/intro.js';
 
 const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const FILES = 30;                      // models and textures the opening waits for, about
 const STILL = 5;                       // the moment shown to those who asked for less motion
 
 export class Opening {
@@ -30,14 +31,18 @@ export class Opening {
     this.cover.onclick = () => this.press();
     this.prepare().catch((e) => { console.warn('opening skipped', e); this.finish(); });
   }
-  bar(k) { this.cover.style.setProperty('--load', k); }
+  bar(k) { this.cover.dataset.going = 1; this.cover.style.setProperty('--load', 0.4 + 0.6 * k); }      // the first 0.4 were the files, in index.html
 
   /** Everything loaded and every kind of moment drawn once, so that nothing is built in the middle of it. */
   async prepare() {
     const { world, R, scene } = this;
     this.bar(0.15);
     world.update(0, 0);
-    for (let i = 0; !scene.ready; i++) { if (i > 150) throw new Error('the cars did not arrive'); this.bar(0.15 + 0.35 * (1 - Math.exp(-i / 20))); await rest(100); }
+    for (let had = 0, since = Date.now(); !scene.ready; await rest(100)) {
+      const n = performance.getEntriesByType('resource').filter((e) => e.name.includes('/assets/cars/')).length;
+      if (n > had) { had = n; since = Date.now(); this.bar(0.15 + 0.35 * Math.min(1, n / FILES)); }
+      if (Date.now() - since > 30000) throw new Error('the cars did not arrive');
+    }
     world.update(0, 0);
     this.bar(0.55); await R.prepare();
     for (const [i, t] of [1.7, 2.9, 4.8, 5.9, 7.5, 0].entries()) {
@@ -63,7 +68,7 @@ export class Opening {
 
   /** One frame, from the game's loop. */
   frame(dt) {
-    if (this.state === 'loading') return;
+    if (this.state === 'loading' || this.state === 'waiting') return;      // the poster hides it
     if (this.state === 'playing') {
       const s = this.scene, t = this.R.calm ? STILL : (s.t += dt);
       while (this.cues.length && this.cues[0][0] <= t) this.cues.shift()[1]();
