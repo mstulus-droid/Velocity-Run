@@ -12,7 +12,7 @@ import { Items } from './items.js';
 import { Props } from './props.js';
 import { City } from './city.js';
 import { Neon } from './neon.js';
-import { makePlayerCar, wearCar, loadCar, Fleet, Glows, Surroundings, sweepBy, tailMat, brakeMat } from './vehicles.js';
+import { makePlayerCar, wearCar, loadCar, Fleet, Glows, Surroundings, sweepBy, passBy, tailMat, brakeMat } from './vehicles.js';
 import { Smoke, SkidMarks } from './tyres.js';
 import { Atmos, glidePalette, pal } from './atmos.js';
 import { Gates } from './gates.js';
@@ -147,6 +147,7 @@ export class World {
     this.garage.setQuality(q);
     this.sun.castShadow = q.shadow > 0;
     this.glows.strength.value = q.bloom ? 1 : 0.4;          // without the HDR frame overlapping glows clip to white
+    this.wild.shafts.strength = q.bloom ? 1 : 0.3;          // the same for the sunbeams
     this.road.shade.visible = q.shadow > 0;
     if (q.shadow && this.sun.shadow.mapSize.x !== q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
   }
@@ -266,6 +267,7 @@ export class World {
       this.rolled += (speed * dt) / UNITS_PER_M;
     }
     sweepBy(this.rolled, pp.heading, this._c = (this._c ?? new THREE.Color()).copy(pal.lamp).multiplyScalar(this.inside > 0.5 ? 1.4 : 1));
+    passBy(1 - this.inside);
 
     const air = racing && G.air ? G.air : null;
     this.player.position.set(pp.x, pp.y + (air ? air.y : 0), pp.z);

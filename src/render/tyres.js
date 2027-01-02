@@ -8,6 +8,7 @@ import { sample, rowForDz } from './path.js';
 import { wrapDz } from '../game.js';
 
 import { ROAD_TOP } from './road.js';
+import { shared } from './geo.js';
 
 export class Smoke {
   constructor(scene, n) {
@@ -15,16 +16,17 @@ export class Smoke {
     this.p = Array.from({ length: n }, () => ({ life: 0 }));
     this.next = 0;
     this.pos = new Float32Array(n * 3);
-    this.look = new Float32Array(n * 2);     // size, opacity
+    this.look = new Float32Array(n * 4);     // size, opacity, age 0..1, and a number of its own, so that no two billow alike
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aLook', new THREE.BufferAttribute(this.look, 2).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aLook', new THREE.BufferAttribute(this.look, 4).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uColor: { value: new THREE.Color() }, uScale: { value: 1 } },
+      uniforms: { ...shared, uColor: { value: new THREE.Color() }, uScale: { value: 1 } },
       vertexShader: `
-        attribute vec2 aLook; uniform float uScale; varying float vA;
+        attribute vec4 aLook; uniform float uScale; uniform vec3 uSunDir; varying float vA; varying vec2 vOwn; varying vec3 vSun;
         void main(){
+          vOwn = aLook.zw; vSun = mat3(viewMatrix) * uSunDir;
           vec4 mv = modelViewMatrix * vec4(position, 1.);
           gl_Position = projectionMatrix * mv;
           // test depth as if a little nearer, or the road slices each puff in half
@@ -34,10 +36,17 @@ export class Smoke {
           vA = aLook.y * smoothstep(500., 2200., -mv.z);     // no puff right in the lens
         }`,
       fragmentShader: `
-        uniform vec3 uColor; varying float vA;
+        uniform vec3 uColor, uAmb, uSunCol; uniform sampler2D uNoise; uniform float uDay; varying float vA; varying vec2 vOwn; varying vec3 vSun;
         void main(){
-          float d = length(gl_PointCoord - .5) * 2.;
-          gl_FragColor = vec4(uColor * (1.15 - .4 * gl_PointCoord.y), vA * pow(max(1. - d, 0.), 1.4));
+          // a ball of smoke: noise eats into its edge, more as it ages, and its lumps are lit from the side of the sun
+          vec2 p = vec2(gl_PointCoord.x, 1. - gl_PointCoord.y) * 2. - 1.; float d = length(p), a = vOwn.y * 6.283 + vOwn.x * (vOwn.y - .5) * 2.;
+          vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * p * .2 + vOwn.y * vec2(7.3, 3.1);
+          float big = texture2D(uNoise, q).g, fine = texture2D(uNoise, q * 2.7 + vOwn.x * .12).b, lump = big * .6 + fine * .4;
+          float body = smoothstep(0., .6, 1. - d + (lump - .5) * 1.5 * min(1., d * 2.) - .18 * vOwn.x) * smoothstep(1., .8, d);
+          if (body * vA < .004) discard;
+          vec3 N = normalize(vec3(p + (vec2(big, fine) - .5) * 1.6, .75));
+          vec3 light = uAmb * (1.1 + .5 * N.y) + uSunCol * (.25 + .75 * max(dot(N, vSun), 0.)) * mix(.55, .8, uDay);
+          gl_FragColor = vec4(uColor * light * (.7 + .6 * lump), vA * body);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -53,13 +62,13 @@ export class Smoke {
   puff(z, lat, vz, strength) {
     this.p[this.next] = {
       z, lat, vz, up: 30, vlat: (Math.random() - 0.5) * 0.35, vup: 260 + Math.random() * 500,
-      life: 1, rate: 1 / (0.45 + Math.random() * 0.5), a: 0.32 * strength, size: 190 + Math.random() * 130,
+      life: 1, rate: 1 / (0.45 + Math.random() * 0.5), a: 0.42 * strength, size: 230 + Math.random() * 150, own: Math.random(),
     };
     this.next = (this.next + 1) % this.n;
   }
 
   update(dt, camera, viewH, tint) {
-    this.mat.uniforms.uColor.value.setRGB(0.55, 0.55, 0.6).lerp(tint, 0.6);
+    this.mat.uniforms.uColor.value.setRGB(0.95, 0.95, 0.97).lerp(tint, 0.15);
     this.mat.uniforms.uScale.value = viewH / (2 * Math.tan((camera.fov * Math.PI) / 360));
     for (let i = 0; i < this.n; i++) {
       const p = this.p[i];
@@ -69,11 +78,11 @@ export class Smoke {
         p.lat += p.vlat * dt; p.up += p.vup * dt;
       }
       const dz = p.life > 0 ? wrapDz(p.z) : -1e9;
-      if (dz < -SEGLEN * 30) { p.life = 0; this.look[i * 2 + 1] = 0; continue; }
+      if (dz < -SEGLEN * 30) { p.life = 0; this.look[i * 4 + 1] = 0; continue; }
       const s = sample(rowForDz(dz), p.lat, ROAD_TOP + p.up, ROADW);
       this.pos[i * 3] = s.x; this.pos[i * 3 + 1] = s.y; this.pos[i * 3 + 2] = s.z;
-      this.look[i * 2] = p.size * (1 + (1 - p.life) * 3.2);
-      this.look[i * 2 + 1] = p.a * Math.min(1, p.life * 1.4);
+      this.look[i * 4] = p.size * (1 + (1 - p.life) * 4);
+      this.look[i * 4 + 1] = p.a * Math.min(1, p.life * 1.4); this.look[i * 4 + 2] = 1 - p.life; this.look[i * 4 + 3] = p.own;
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.aLook.needsUpdate = true;

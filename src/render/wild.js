@@ -7,8 +7,8 @@ import { ROADW as U, SEG_R, clamp } from '../config.js';
 import { path, ROWS, sample, rowForDz } from './path.js';
 import { track } from '../track.js';
 import { G, wrapDz } from '../game.js';
-import { concat, placed, tinted, hash, shared, FINISH } from './geo.js';
-import { ROAD_TOP, WALL } from './road.js';
+import { concat, placed, tinted, hash, shared, HEAD, FINISH } from './geo.js';
+import { ROAD_TOP, WALL, LIGHT } from './road.js';
 import { Many } from './props.js';
 import { pal } from './atmos.js';
 import { Land, LAND, survey, WATER, RIVER_W, STREAM } from './land.js';
@@ -16,6 +16,47 @@ import { Stand, plants } from './plants.js';
 
 const box = (w, h, d, x, y, z, hex, rz = 0) => tinted(placed(new THREE.BoxGeometry(w, h, d), x, y, z, 0, 0, rz), hex);
 const PLACE = 'varying float vDepth; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; ';
+
+/* ---------- sunbeams: through the crowns of the nearest trees, down to where their shadow lies ---------- */
+class Shafts {
+  constructor(parent, uniforms, max) {
+    this.max = max; this.n = 0; this.strength = 1;
+    const quad = new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), geo = new THREE.InstancedBufferGeometry(); geo.index = quad.index; geo.attributes = { ...quad.attributes };
+    this.at = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); this.spot = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aAt', this.at); geo.setAttribute('aSpot', this.spot);
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...uniforms, uBeam: (this.power = { value: 0 }) },
+      vertexShader: HEAD + LIGHT + `
+        attribute vec4 aAt; attribute vec3 aSpot; uniform float uBeam; varying vec2 vUv; varying float vK, vOwn;
+        void main(){
+          // a sheet hung along the light, always turned flat to the eye
+          vec3 top = aAt.xyz, mid = top - uSunDir * aAt.w * .5, see = normalize(mid - cameraPosition), wide = normalize(cross(uSunDir, see));
+          vec3 w = top - uSunDir * aAt.w * (1. - position.y) + wide * position.x * (600. + 700. * aSpot.x) * (1.25 - .25 * position.y);
+          vUv = vec2(position.x, position.y); vOwn = aSpot.x; vec4 mv = viewMatrix * vec4(w, 1.); vDepth = -mv.z;
+          // strongest against the sun; gone under a cloud, in the lens and far away
+          vK = uBeam * (.45 + .55 * pow(max(dot(see, uSunDir), 0.), 2.)) * smoothstep(.38, .8, clouds(aSpot.yz)) * smoothstep(1500., 6000., vDepth) * smoothstep(52000., 26000., vDepth);
+          gl_Position = projectionMatrix * mv;
+          // test depth as if nearer: it hangs in front of the leaves it came through
+          vec4 n = projectionMatrix * (mv + vec4(0., 0., 1400., 0.)); if (n.w > 60.) gl_Position.z = n.z / n.w * gl_Position.w;
+        }`,
+      fragmentShader: HEAD + `
+        varying vec2 vUv; varying float vK, vOwn;
+        void main(){
+          // split by the twigs it came through, and never quite still
+          float rays = texture2D(uNoise, vec2(vUv.x * .16 + vOwn * 7., vOwn * 3. + uT * .012)).g * .65 + texture2D(uNoise, vec2(vUv.x * .5 + vOwn * 5., uT * .02)).b * .35;
+          float a = smoothstep(.34, .64, rays) * smoothstep(1., .45, abs(vUv.x)) * smoothstep(0., .35, vUv.y) * smoothstep(1., .75, vUv.y);
+          gl_FragColor = vec4(uSunCol * a * vK, 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.layers.set(1); parent.add(this.mesh);
+  }
+  begin(power) { this.power.value = power * this.strength; this.n = 0; }
+  /** From the crown of a tree at `p`, `tall` above the ground. */
+  add(p, tall, tint, lat, seg) { if (this.n >= this.max) return; this.at.setXYZW(this.n, p.x, p.y + tall, p.z, tall / shared.uSunDir.value.y); this.spot.setXYZ(this.n++, tint, lat, seg); }
+  end() { this.mesh.geometry.instanceCount = this.n; this.at.needsUpdate = this.spot.needsUpdate = true; }
+}
 
 /* ---------- cloth: the sun, or a lamp inside, shines through it ---------- */
 /** `parts`: [geometry, colour, how much it waves, how it glows at night]. */
@@ -65,6 +106,7 @@ export class Wild {
     const thin = { transparent: true, depthWrite: false, side: THREE.DoubleSide };
     this.ground = new Land(g, u);
     this.plants = plants(g, u, quality.lightsOnly ? 0.75 : quality.shadow ? 1 : 0.55);
+    this.shafts = new Shafts(g, u, quality.lightsOnly ? 24 : quality.shadow ? 40 : 10);
 
     /* boulders */
     const lump = new THREE.IcosahedronGeometry(1, 5), P = lump.attributes.position;
@@ -414,6 +456,7 @@ export class Wild {
   stand(s0, glows, night) {
     const all = [...Object.values(this.plants), this.rocks, this.spires], me = path.playerRow, last = me + this.reach;
     for (const s of all) s.begin();
+    this.shafts.begin(track.wild && !track.wild.lava ? 0.46 * pal.day + 0.17 * (1 - pal.day) : 0);
     this.posts.mesh.count = this.lights.mesh.count = 0;
     this.flame.color.copy(pal.lamp).multiplyScalar(night > 0.5 ? 4.5 : 0.35);
     for (let i = 0; i < ROWS - 1; i++) {
@@ -428,10 +471,12 @@ export class Wild {
         const low = e.kind === 'grass' || e.kind === 'bloom';
         if (low && (i > last || i < me - 12)) continue;
         const p = sample(i + e.f, e.lat, e.y - (low ? 0 : 60), U);
+        if (this.shafts.power.value && i > me && e.tint < 0.6 && Math.abs(e.lat) < 7 && (e.kind === 'fir' || e.kind === 'broad')) this.shafts.add(p, 3900 * e.k, e.tint / 0.6, e.lat, s0 + i + e.f);
         ((i > me + 26 && this.plants[e.kind + 'Far']) || this.plants[e.kind] || (e.kind === 'spire' ? this.spires : this.rocks)).add(p, p.heading + e.yaw, e.k, low ? e.k * clamp((last - i) / 14, 0.05, 1) : e.k, e, s0 + i + e.f);
       }
     }
     for (const s of all) s.end();
+    this.shafts.end();
     for (const m of [this.posts, this.lights]) m.mesh.instanceMatrix.needsUpdate = true;
   }
 

@@ -51,6 +51,11 @@ export class Surroundings {
 /** Street lamps sweeping over the paint as the car passes under them. */
 const sweep = { uRoll: { value: 0 }, uHead: { value: 0 }, uSweep: { value: new THREE.Color() } };
 export const sweepBy = (roll, heading, color) => { sweep.uRoll.value = roll; sweep.uHead.value = heading; sweep.uSweep.value.copy(color); };
+/** What stands beside the road slides over paint and glass: trees, or in town facades with lit windows.
+    Worked out per pixel, so that no scene is drawn twice. */
+const passing = { uNoise: shared.uNoise, uAmb: shared.uAmb, uSunCol: shared.uSunCol, uWin: { value: pal.win }, uMid: { value: pal.mid }, uPass: { value: 0 }, uTown: { value: 0 } };
+/** `on`: 1 under the open sky, 0 in a tunnel and in the garage. */
+export const passBy = (on) => { passing.uPass.value = on; passing.uTown.value = Math.min(1, pal.city * 1.6); };
 /** Traffic that comes between the camera and the player's car turns into a screen-door ghost. */
 export const ghosts = { uGhost: { value: 1 } };         // 0 = draw them solid (the mirror)
 const ghostly = (sh) => {
@@ -73,8 +78,8 @@ const ghostly = (sh) => {
     }`);
 };
 const underLamps = (sh) => {
-  Object.assign(sh.uniforms, sweep);
-  sh.fragmentShader = 'uniform float uRoll, uHead; uniform vec3 uSweep;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  Object.assign(sh.uniforms, sweep, passing);
+  sh.fragmentShader = 'uniform float uRoll, uHead, uPass, uTown; uniform vec3 uSweep, uAmb, uSunCol, uWin, uMid; uniform sampler2D uNoise;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     // the sun and the lamps are already in the reflected surroundings: keep only a trace of their direct glint
     reflectedLight.directSpecular *= .04;
     #ifdef USE_CLEARCOAT
@@ -82,6 +87,27 @@ const underLamps = (sh) => {
     #endif
     {
       vec3 rw = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+      if (uPass > .01) {
+        float c = cos(uHead), s = sin(uHead);
+        vec2 q = vec2(rw.x * c - rw.z * s, rw.x * s + rw.z * c) / max(rw.y, .06) * 7.;       // metres beside and along the road, 7 m up
+        float beside = abs(q.x), away = length(q); q.y += uRoll * .35;                      // slower than the road, or it flickers
+        float n = textureLod(uNoise, q / vec2(18., 46.), 1.).g * .6 + textureLod(uNoise, q / vec2(5., 19.), 2.).b * .4;
+        float wood = smoothstep(0., .07, n - .5 + (beside - 4.) * .05), wall = smoothstep(4.5, 5.2, beside + 3. * (step(.5, fract(q.y / 34.)) - .5));
+        // windows, drawn out into streaks by the speed
+        vec2 cell = vec2(q.x / .9, q.y / 13. + fract(sin(floor(q.x / .9) * 12.98) * 43758.5)), f = abs(fract(cell) - .5);
+        float lit = step(.5, fract(sin(dot(floor(cell), vec2(12.98, 78.2))) * 43758.5)) * smoothstep(.4, .1, f.x) * smoothstep(.5, .1, f.y) * smoothstep(60., 15., away);
+        float cover = mix(wood, wall, uTown), glassy = smoothstep(.25, .17, roughness) * (1. - metalness);
+        vec3 there = mix((uAmb * .5 + uSunCol * .12) * vec3(.5, .62, .3) * (.5 + n), uAmb * .2 + uWin * lit * .5, uTown);
+        float fr = mix(.05, .2, glassy) + .8 * pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
+        vec3 seen = mix((uMid + uAmb) * (1.5 - rw.y) * (.35 + n) * glassy, there, cover) * fr * uPass;
+        reflectedLight.indirectSpecular *= 1. - .65 * cover * uPass * (1. - roughness);
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect *= 1. - .8 * cover * uPass;
+          reflectedLight.indirectSpecular += seen * material.clearcoat;
+        #else
+          reflectedLight.indirectSpecular += seen * smoothstep(.45, .2, roughness);
+        #endif
+      }
       if (rw.y > .05) {
         float c = cos(uHead), s = sin(uHead);
         vec2 r = vec2(rw.x * c - rw.z * s, rw.x * s + rw.z * c) / rw.y * 7.;       // metres on the plane the lamps hang in

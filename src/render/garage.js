@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { clamp } from '../config.js';
 import { LOOKS } from '../cars.js';
 import { placed, tinted, concat, shared } from './geo.js';
-import { sweepBy } from './vehicles.js';
+import { sweepBy, passBy } from './vehicles.js';
 
 const W = 5200, D = 6200, H = 2750;            // half width, half depth, height of the room
 const box = (w, h, l, x, y, z, hex, ry = 0) => tinted(placed(new THREE.BoxGeometry(w, h, l), x, y, z, 0, ry), hex);
@@ -228,7 +228,7 @@ export class Garage {
     const flame = this.part === 'flame' && world.look ? LOOKS.flame[world.look.flame].v ?? 0x1a7dff : null;
     if (flame !== null) u.flameMat.uniforms.uHot.value.set(flame).multiplyScalar(1.8);
     for (const f of u.flames) { f.visible = flame !== null; f.scale.set(1, 0.42 + Math.random() * 0.14, 1); }
-    sweepBy(0, 0, BLACK);
+    sweepBy(0, 0, BLACK); passBy(0);
 
     this.idle += dt;
     if (this.part === 'cars' && this.idle > 2.5) this.turned += dt * 0.16;
