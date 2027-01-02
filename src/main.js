@@ -17,6 +17,7 @@ import { World } from './render/world.js';
 import { dailyRace } from './races.js';
 import { rumbleRace } from './rumble.js';
 import { cupRace, picked } from './cup.js';
+import { Opening } from './opening.js';
 
 /* ---------- quality: pick once from the device, drop if the frame rate says so ---------- */
 function detectQuality() {
@@ -187,6 +188,7 @@ function loop(now) {
   last = now;
   if (dt < 0) dt = 0;
   if (dt > 0.05) dt = 0.05;
+  if (opening) { opening.frame(dt); return; }
   if (G.state !== ST.PAUSE) update(dt);
   if (G.state === ST.MENU) act(G, dt);      // the drive behind the title screen
   world.showroom = isOn('dayOv') && G.state === ST.MENU;
@@ -212,9 +214,12 @@ function loop(now) {
 
 applyLang();
 refreshLabels();
-toMenu('home');
-world.update(0, 0); R.prepare();         // also what is out of sight, or the first pickup stops the race for a moment
+const title = () => { toMenu('home'); world.update(0, 0); };
+// index.html has taken the cover away where there is no opening
+let opening = null;
+if ($('opening')) opening = new Opening(world, R, () => { opening = null; buildTrack({ cuts: true, works: true }); title(); });
+else { title(); R.prepare(); }         // also what is out of sight, or the first pickup stops the race for a moment
 requestAnimationFrame(loop);
 
 // exposed for the e2e scripts
-window.__vr = { goFull, G, ST, newGame, setLevel, setScene, setCar, dailyRace, rumbleRace, cupRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };
+window.__vr = { opening, goFull, G, ST, newGame, setLevel, setScene, setCar, dailyRace, rumbleRace, cupRace, toMenu, update, input, world, renderer: R, track, save, cars: CARS, Snd };

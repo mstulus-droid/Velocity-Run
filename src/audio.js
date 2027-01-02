@@ -215,6 +215,13 @@ export const Snd = {
     this.play(name + pick(n), vol, rate * (0.94 + Math.random() * 0.12), pan);
   },
 
+  /** A whole file, once: the studio's name in the opening. */
+  async say(name, vol = 1.1) {
+    const buffer = await this.decode(name); if (!buffer) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = buffer; g.gain.value = vol;
+    s.connect(g).connect(this.out); s.start();
+  },
+
   /* ---------- engine and road ---------- */
   setCar(id) {
     this.car = id;

@@ -106,6 +106,7 @@ src/
   ui.js fx.js i18n.js DOM HUD and cards, 2D overlay effects, all copy
   icons.js            line drawings on the garage tiles
   main.js             boot + loop + quality switching
+  opening.js          the Rhadzor Studio opening: when it plays, its sound, skipping it (?opening forces it)
   render/
     path.js           the visible window of track as a 3D curve; everything samples it
     road.js           asphalt (wet, reflecting), markings, barriers, ground, sea, tunnels
@@ -116,6 +117,7 @@ src/
     tyres.js items.js smoke and skid marks; coins and pickups
     atmos.js          palette blending between cities, rain, snow, petals, fireflies, embers
     gates.js          start and finish gantries
+    intro.js          what the opening looks like: the logo across a wet street, the car, its beams
     garage.js         the garage: a room of its own, and where its camera looks for each part
     rumble.js         boxes, spanners, oil, marks, bumper, bolt, twister and wave of the rumble; shards, waves and scars of every hit
     bay.js            the harbour of the bay circuit: big wheel, lighthouse, boats, and the wave over the wall
@@ -147,6 +149,7 @@ node tests/e2e/balance.mjs 10 6 1 2   # 10 races by bots of three skill levels: 
 node tests/e2e/career.mjs regular 40 1   # the economy: a bot starts with nothing and spends what it wins over 40 races
 node tests/e2e/races.mjs      # rules of every kind of race, bosses, ghost, short cuts, road works, rain
 node tests/e2e/rumble.mjs 6 3 1 1   # the rumble's rules, then 6 races per bot: level 3, car 1, parts at 1 (CLASS=0..2: in a class of the cup)
+node tests/e2e/opening.mjs    # the opening: played, skipped, held still, and nothing left behind
 node tests/e2e/solid.mjs      # nobody inside anybody, no accident closes the road
 npm run perf                  # frame time and draw calls per quality setting
 npm run shots                 # writes review screenshots to tests/e2e/shots/

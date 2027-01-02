@@ -95,7 +95,7 @@ class Spring {
 export class World {
   constructor(R, quality) {
     const { scene, camera } = R;
-    Object.assign(this, { R, scene, camera, quality, warp: 0, wet: 0, plane: ROAD_TOP, mirrorOn: false, showroom: false, inGarage: false });
+    Object.assign(this, { R, scene, camera, quality, warp: 0, wet: 0, plane: ROAD_TOP, mirrorOn: false, showroom: false, inGarage: false, intro: null });
     scene.fog = new THREE.Fog(0, shared.uFogRange.value.x, shared.uFogRange.value.y);
     shared.uFog.value = scene.fog.color;
 
@@ -199,7 +199,7 @@ export class World {
       return;
     }
     rebuildPath(G.pos);
-    const racing = G.state !== ST.MENU, cast = racing || !this.showroom;      // the title screen has company on the road too
+    const racing = G.state !== ST.MENU, cast = !this.intro && (racing || !this.showroom);      // the title screen has company on the road too
     if (racing && this.shift) { this.shift = null; this.camera.clearViewOffset(); }
     this.light(dt, t);
     this.glows.begin();
@@ -215,15 +215,15 @@ export class World {
     this.rumble.update(dt, t, this, cast);
     this.road.uniforms.uKerb.value = cast && G.rum ? 1 : 0;
     this.poseTraffic(dt, t, cast);
-    const pp = this.posePlayer(dt, t, racing);
+    const pp = this.intro ? this.intro.pose(dt, this) : this.posePlayer(dt, t, racing);
     this.poseRivals(dt, t, cast);
     this.fireworks(dt, racing);
     this.fleet.end(); this.glows.end();
     this.road.update({
-      car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: 1 - 0.95 * pal.day * (1 - this.inside) },
+      car: { lat: racing ? G.playerX : pp.lat, row: racing ? path.playerRow : pp.row, on: this.intro ? 0 : 1 - 0.95 * pal.day * (1 - this.inside) },
       chaser: this.chaserLight, mirror: this.R.reflection, lightsOnly: this.R.q.lightsOnly, plane: this.plane = pp.ground, rain: this.zone.weather === 'rain' ? 1 : 0, lamps: 1 - this.inside,
     });
-    this.poseCamera(dt, t, racing, pp);
+    if (this.intro) { this.smoke.update(dt, this.camera, this.R.renderer.domElement.height, pal.fog); this.intro.look(this, dt, t, pp); } else this.poseCamera(dt, t, racing, pp);
     this.lastState = G.state;
   }
 

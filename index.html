@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#07060d">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Six drivers, one finish line, and a road full of traffic. Finish on the podium, level up, and spend the winnings on sixteen cars, their parts and their paint.">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;900&family=JetBrains+Mono:wght@400;700&family=Orbitron:wght@700;900&family=Exo+2:ital,wght@0,500;0,600;1,600;1,800&family=Saira+Extra+Condensed:wght@700;900&family=Dela+Gothic+One&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,20 @@ canvas#game{display:block;position:fixed;inset:0;width:100%;height:100%}
 canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10;touch-action:none}
 .vignette{position:fixed;inset:0;pointer-events:none;z-index:15;
   background:radial-gradient(ellipse at center,transparent 58%,rgba(3,2,8,.5) 100%)}
+
+/* ===== PEMBUKA RHADZOR STUDIO (src/opening.js) ===== */
+#opening{--load:0;--dark:0;position:fixed;inset:0;z-index:60;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:#05060c;transition:background .5s}
+#opening.ready{background:rgba(5,6,12,.5)}
+#opening.on{background:rgba(5,6,12,var(--dark));transition:none}
+#opening b{font:italic 900 min(64px,11vw)/1 'Saira Extra Condensed',sans-serif;letter-spacing:.02em;color:#fff6ee}
+#opening>i{width:min(260px,56vw);height:4px;background:rgba(255,255,255,.16);transform:skewX(-30deg)}
+#opening>i::after{content:'';display:block;height:100%;background:#ff3b2f;transform-origin:0 50%;transform:scaleX(var(--load));transition:transform .3s}
+#opening button{display:none;align-items:center;gap:14px;padding:20px 38px 18px;border:0;background:#ff3b2f;color:#fff6ee;font:900 46px/.85 'Saira Extra Condensed',sans-serif;text-transform:uppercase;transform:skewX(-10deg);cursor:pointer;animation:beat 1.6s ease-in-out infinite}
+#opening button svg{width:30px;height:34px;fill:currentColor}
+#opening.ready>i{display:none}#opening.ready button{display:flex}
+#opening.on>*{display:none!important}
+@keyframes beat{50%{transform:skewX(-10deg) scale(1.06)}}
+@media (prefers-reduced-motion:reduce){#opening button{animation:none}}
 
 /* ===== HUD ===== */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:20;display:none;font-family:'JetBrains Mono',monospace;--top:max(10px,env(safe-area-inset-top,0px) + 4px)}
@@ -597,6 +611,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
     "./src/input.js": "./src/input.js?v=8",
     "./src/levels.js": "./src/levels.js?v=8",
     "./src/minimap.js": "./src/minimap.js?v=8",
+    "./src/opening.js": "./src/opening.js?v=8",
     "./src/races.js": "./src/races.js?v=8",
     "./src/render/atmos.js": "./src/render/atmos.js?v=8",
     "./src/render/bay.js": "./src/render/bay.js?v=8",
@@ -604,6 +619,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
     "./src/render/garage.js": "./src/render/garage.js?v=8",
     "./src/render/gates.js": "./src/render/gates.js?v=8",
     "./src/render/geo.js": "./src/render/geo.js?v=8",
+    "./src/render/intro.js": "./src/render/intro.js?v=8",
     "./src/render/items.js": "./src/render/items.js?v=8",
     "./src/render/land.js": "./src/render/land.js?v=8",
     "./src/render/neon.js": "./src/render/neon.js?v=8",
@@ -641,6 +657,9 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
 </head>
 <body>
 <canvas id="game"></canvas>
+<!-- Pembuka Rhadzor Studio. Ditulis di sini supaya tampil sebelum kode apa pun; alat uji dan CrazyGames langsung ke gim. -->
+<div id="opening"><b>VELOCITY RUN</b><i></i><button><svg viewBox="0 0 30 34" aria-hidden="true"><path d="M0 0L30 17L0 34Z"/></svg><span data-key="begin">Mulai</span></button></div>
+<script>if(!/[?&]opening(=|&|$)/.test(location.search)&&(navigator.webdriver||/(^|\.)crazygames\./.test(location.hostname)))document.getElementById('opening').remove();</script>
 <canvas id="fx"></canvas>
 <div class="vignette"></div>
 <div id="flash"></div>
@@ -829,6 +848,7 @@ canvas#fx{display:block;position:fixed;inset:0;width:100%;height:100%;z-index:10
   </div>
 </div>
 
+<script>if(document.getElementById('opening'))document.getElementById('menu').classList.remove('on');</script>
 <script type="module" src="./src/main.js?v=8"></script>
 <script>if(location.hostname.endsWith('.rhadzor.id')){const s=document.createElement('script');s.type='module';s.src='https://akun.rhadzor.id/simpan.js';document.head.append(s);}</script>
 </body>

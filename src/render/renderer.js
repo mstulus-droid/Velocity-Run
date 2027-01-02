@@ -159,7 +159,8 @@ export class Renderer {
   render(world) {
     if (this.waiting) return;
     const room = world.inGarage ? world.garage : null, scene = this.shot.scene = room ? room.scene : this.scene;
-    this.tint.uShade.value = room ? PLAIN : pal.shade; this.tint.uShine.value = room ? PLAIN : pal.shine;
+    const plain = room || world.intro;      // the logo keeps its own colours
+    this.tint.uShade.value = plain ? PLAIN : pal.shade; this.tint.uShine.value = plain ? PLAIN : pal.shine;
     if (room) {
       room.mirror.value = this.under.texture; room.shine.value = this.q.mirror ? 1 : 0;
       if (this.q.mirror) this.renderUnder(0, scene, 0);
